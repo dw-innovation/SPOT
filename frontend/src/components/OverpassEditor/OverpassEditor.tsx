@@ -28,7 +28,7 @@ const OverpassEditor = () => {
         enableLiveAutocompletion: true,
       }}
       width="100%"
-      height="300px"
+      height="200px"
     />
   );
 };
