@@ -91,7 +91,7 @@ def merge_kg(input_file, output_file):
 def create_kg(wikidata_ref, mapping_ref, osm_ref, output_file):
     wiki_g = Graph()
 
-    WD = Namespace("file://wiki.openstreetmap.org/entity/")
+    WD = Namespace("https://wiki.openstreetmap.org/entity/")
     WIKIBASE =  Namespace("http://wikiba.se/ontology#")
     WIKIDATA = Namespace("http://www.wikidata.org/entity/")
 
