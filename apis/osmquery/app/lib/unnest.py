@@ -1,10 +1,12 @@
 from .utils import cleanQuery
 
-def unnest(subqueries):
-    union_subqueries = " UNION ALL ".join([cleanQuery(subquery) for subquery in subqueries])
-    unnestedQuery = f"""WITH NestedResults AS (
-                        {union_subqueries}
-                    )
+def unnest(ctes):
+
+    ctes_str = ",\n".join([cleanQuery(cte) for cte in ctes])
+
+    concatenated = f"""{ctes_str}
+    SELECT * FROM RelationalCTE;"""
+    unnestedQuery = f"""{ctes_str}
                     SELECT
                         unnested.node_id,
                         nodes.tags,
@@ -12,4 +14,4 @@ def unnest(subqueries):
                     FROM NestedResults,
                     LATERAL unnest(NestedResults.nodes) AS unnested(node_id)
                     JOIN nodes ON unnested.node_id = nodes.node_id;"""
-    return unnestedQuery
+    return concatenated # skip unnestedQuery for now
