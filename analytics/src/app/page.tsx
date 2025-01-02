@@ -9,7 +9,6 @@ import PromptsOverTimeChart from "@/charts/PromptsOverTime";
 import DateRangePickerModal from "@/components/DatePickerModal";
 import TopUsersTable from "@/components/TopUsersTable";
 import { set } from "date-fns";
-import { type RangeKeyDict } from "react-date-range";
 import { SingleResultOf } from "@/types/shared";
 import { getTopUsers } from "@/actions/topUsers";
 
@@ -18,6 +17,7 @@ const DashboardContent = () => {
     "2024-12-03",
     new Date().toISOString()
   );
+  const [timeUnit, setTimeUnit] = useState<"day" | "month">("day");
 
   const [usersPerDay, setUsersPerDay] = useState<
     SingleResultOf<typeof getUsersOverTime>[] | null
@@ -52,8 +52,8 @@ const DashboardContent = () => {
         if (!startDate || !endDate) throw new Error("Invalid date range");
 
         const [usersData, promptsData, topUsersData] = await Promise.all([
-          getUsersOverTime({ startDate, endDate }),
-          getPromptsOverTime({ startDate, endDate }),
+          getUsersOverTime({ startDate, endDate, timeUnit }),
+          getPromptsOverTime({ startDate, endDate, timeUnit }),
           getTopUsers({ startDate, endDate }),
         ]);
 
@@ -67,14 +67,7 @@ const DashboardContent = () => {
       }
     };
     fetchData();
-  }, [dateRange]);
-
-  const handleDateChange = (ranges: RangeKeyDict) => {
-    const { selection } = ranges;
-    if (selection) {
-      setDateRange({ ...dateRange, ...selection });
-    }
-  };
+  }, [dateRange, timeUnit]);
 
   return (
     <div>
@@ -88,22 +81,31 @@ const DashboardContent = () => {
         <div>
           Selected Range:{" "}
           <strong>
-            {" "}
             {dateRange.startDate?.toLocaleDateString()} -{" "}
             {dateRange.endDate?.toLocaleDateString()}
           </strong>
         </div>
+        {(["day", "month"] as Array<"day" | "month">).map((unit) => (
+          <button
+            onClick={() => setTimeUnit(unit)}
+            key={unit}
+            className={`px-4 py-2 rounded ${
+              unit === timeUnit ? "bg-blue-500 text-white" : "bg-gray-200"
+            }`}
+          >
+            {unit}
+          </button>
+        ))}
       </div>
 
       <DateRangePickerModal
         show={showDatePicker}
         dateRange={dateRange}
         onClose={() => setShowDatePicker(false)}
-        onConfirm={(updatedRange) => {
-          setDateRange(updatedRange);
+        onConfirm={(dateRange) => {
+          setDateRange(dateRange);
           setShowDatePicker(false);
         }}
-        onDateChange={handleDateChange}
       />
 
       <div className="grid grid-cols-2 gap-6 mt-10">

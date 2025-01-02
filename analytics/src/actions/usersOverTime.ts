@@ -6,9 +6,11 @@ import { SingleResultOf } from "@/types/shared";
 export const getUsersOverTime = async ({
   startDate,
   endDate,
+  timeUnit,
 }: {
   startDate?: string;
   endDate?: string;
+  timeUnit: "day" | "month";
 }): Promise<{ date: string; count: number }[]> => {
   try {
     const { collection } = await connectToDatabase();
@@ -44,7 +46,12 @@ export const getUsersOverTime = async ({
       {
         $group: {
           _id: {
-            date: { $dateToString: { format: "%Y-%m-%d", date: "$isoDate" } },
+            date: {
+              $dateToString: {
+                format: timeUnit === "day" ? "%Y-%m-%d" : "%Y-%m",
+                date: "$isoDate",
+              },
+            },
             username: "$username",
           },
         },

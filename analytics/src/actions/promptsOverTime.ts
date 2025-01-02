@@ -6,9 +6,11 @@ import { SingleResultOf } from "@/types/shared";
 export const getPromptsOverTime = async ({
   startDate,
   endDate,
+  timeUnit,
 }: {
   startDate?: string;
   endDate?: string;
+  timeUnit: "day" | "month";
 }): Promise<{ date: string; count: number }[]> => {
   try {
     const { collection } = await connectToDatabase();
@@ -44,7 +46,10 @@ export const getPromptsOverTime = async ({
       {
         $group: {
           _id: {
-            $dateToString: { format: "%Y-%m-%d", date: "$isoDate" },
+            $dateToString: {
+              format: timeUnit === "day" ? "%Y-%m-%d" : "%Y-%m",
+              date: "$isoDate",
+            },
           },
           count: { $sum: 1 },
         },
