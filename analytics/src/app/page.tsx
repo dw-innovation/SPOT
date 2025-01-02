@@ -1,101 +1,151 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import { useState, Suspense, useEffect } from "react";
+import { useDateRange } from "@/hooks/useDateRange";
+import { getUsersOverTime } from "@/actions/usersOverTime";
+import { getPromptsOverTime } from "@/actions/promptsOverTime";
+import UsersOverTimeChart from "@/charts/UsersOverTime";
+import PromptsOverTimeChart from "@/charts/PromptsOverTime";
+import DateRangePickerModal from "@/components/DatePickerModal";
+import TopUsersTable from "@/components/TopUsersTable";
+import { set } from "date-fns";
+import { type RangeKeyDict } from "react-date-range";
+import { SingleResultOf } from "@/types/shared";
+import { getTopUsers } from "@/actions/topUsers";
+
+const DashboardContent = () => {
+  const { dateRange, setDateRange } = useDateRange(
+    "2024-12-03",
+    new Date().toISOString()
+  );
+
+  const [usersPerDay, setUsersPerDay] = useState<
+    SingleResultOf<typeof getUsersOverTime>[] | null
+  >(null);
+  const [promptsPerDay, setPromptsPerDay] = useState<
+    SingleResultOf<typeof getPromptsOverTime>[] | null
+  >(null);
+  const [topUsers, setTopUsers] = useState<
+    SingleResultOf<typeof getTopUsers>[] | null
+  >(null);
+  const [showDatePicker, setShowDatePicker] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    const fetchData = async () => {
+      setIsLoading(true);
+      try {
+        const endDateTime =
+          dateRange.endDate &&
+          set(dateRange.endDate, {
+            hours: 23,
+            minutes: 59,
+            seconds: 59,
+            milliseconds: 999,
+          });
+
+        const startDate = dateRange.startDate
+          ? dateRange.startDate.toISOString()
+          : null;
+        const endDate = endDateTime ? endDateTime.toISOString() : null;
+
+        if (!startDate || !endDate) throw new Error("Invalid date range");
+
+        const [usersData, promptsData, topUsersData] = await Promise.all([
+          getUsersOverTime({ startDate, endDate }),
+          getPromptsOverTime({ startDate, endDate }),
+          getTopUsers({ startDate, endDate }),
+        ]);
+
+        setUsersPerDay(usersData);
+        setPromptsPerDay(promptsData);
+        setTopUsers(topUsersData);
+      } catch (error) {
+        console.error("Error fetching data:", error);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+    fetchData();
+  }, [dateRange]);
+
+  const handleDateChange = (ranges: RangeKeyDict) => {
+    const { selection } = ranges;
+    if (selection) {
+      setDateRange({ ...dateRange, ...selection });
+    }
+  };
+
   return (
-    <div className="grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20 font-[family-name:var(--font-geist-sans)]">
-      <main className="flex flex-col gap-8 row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="list-inside list-decimal text-sm text-center sm:text-left font-[family-name:var(--font-geist-mono)]">
-          <li className="mb-2">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] px-1 py-0.5 rounded font-semibold">
-              src/app/page.tsx
-            </code>
-            .
-          </li>
-          <li>Save and see your changes instantly.</li>
-        </ol>
-
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:min-w-44"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
+    <div>
+      <div className="my-5 flex gap-2 items-center">
+        <button
+          className="bg-blue-500 text-white p-2 rounded"
+          onClick={() => setShowDatePicker(true)}
+        >
+          Select Date Range
+        </button>
+        <div>
+          Selected Range:{" "}
+          <strong>
+            {" "}
+            {dateRange.startDate?.toLocaleDateString()} -{" "}
+            {dateRange.endDate?.toLocaleDateString()}
+          </strong>
         </div>
-      </main>
-      <footer className="row-start-3 flex gap-6 flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
+      </div>
+
+      <DateRangePickerModal
+        show={showDatePicker}
+        dateRange={dateRange}
+        onClose={() => setShowDatePicker(false)}
+        onConfirm={(updatedRange) => {
+          setDateRange(updatedRange);
+          setShowDatePicker(false);
+        }}
+        onDateChange={handleDateChange}
+      />
+
+      <div className="grid grid-cols-2 gap-6 mt-10">
+        {isLoading ? (
+          <p className="text-center">Loading data...</p>
+        ) : (
+          <>
+            <div>
+              <h2 className="text-xl font-bold">Users Over Time</h2>
+              {usersPerDay ? (
+                <UsersOverTimeChart data={usersPerDay} />
+              ) : (
+                <p>No data available.</p>
+              )}
+            </div>
+            <div>
+              <h2 className="text-xl font-bold">Prompts Over Time</h2>
+              {promptsPerDay ? (
+                <PromptsOverTimeChart data={promptsPerDay} />
+              ) : (
+                <p>No data available.</p>
+              )}
+            </div>
+            <div className="col-span-2">
+              <h2 className="text-xl font-bold">Prompts Over Time</h2>
+              {topUsers ? (
+                <TopUsersTable topUsers={topUsers} />
+              ) : (
+                <p>No data available.</p>
+              )}
+            </div>
+          </>
+        )}
+      </div>
     </div>
+  );
+};
+
+export default function Dashboard() {
+  return (
+    <Suspense fallback={<p>Loading...</p>}>
+      <DashboardContent />
+    </Suspense>
   );
 }
