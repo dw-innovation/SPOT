@@ -102,7 +102,7 @@ const DashboardContent = () => {
           </button>
         ))}
         <button
-          className="px-4 py-2 rounded  bg-blue-500 text-white justify-self-end"
+          className="px-4 py-2 rounded  bg-blue-500 text-white ml-auto"
           onClick={handleDownload}
         >
           download prompts
