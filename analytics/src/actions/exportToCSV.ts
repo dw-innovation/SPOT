@@ -13,9 +13,32 @@ export const exportToCSV = async ({
   try {
     const { collection } = await connectToDatabase();
 
-    const documents = await collection.find({}).toArray();
+    const pipeline = [
+      ...(startDate && endDate
+        ? [
+            {
+              $match: {
+                timestamp: {
+                  $gte: startDate,
+                  $lte: endDate,
+                },
+              },
+            },
+          ]
+        : []),
+    ];
 
-    const header = Object.keys(documents[0] || {});
+    const documents = await collection.aggregate(pipeline).toArray();
+
+    const header = [
+      "_id",
+      "timestamp",
+      "imr",
+      "inputSentence",
+      "modelVersion",
+      "status",
+      "username",
+    ];
     const rows = documents.map((doc) =>
       header.map((key) => (doc[key] !== undefined ? doc[key] : ""))
     );
