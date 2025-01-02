@@ -1,7 +1,15 @@
+"use server";
+
 import { connectToDatabase } from "@/lib/db";
 import { stringify } from "csv-stringify/sync";
 
-export const exportToCSV = async (): Promise<string> => {
+export const exportToCSV = async ({
+  startDate,
+  endDate,
+}: {
+  startDate?: string;
+  endDate?: string;
+}): Promise<string> => {
   try {
     const { collection } = await connectToDatabase();
 
