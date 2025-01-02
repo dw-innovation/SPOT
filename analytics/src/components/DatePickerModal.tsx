@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { DateRangePicker, Range, RangeKeyDict } from "react-date-range";
 
 interface DateRangePickerModalProps {
@@ -5,7 +6,6 @@ interface DateRangePickerModalProps {
   dateRange: Range;
   onClose: () => void;
   onConfirm: (updatedRange: Range) => void;
-  onDateChange: (ranges: RangeKeyDict) => void;
 }
 
 const DateRangePickerModal = ({
@@ -13,8 +13,16 @@ const DateRangePickerModal = ({
   dateRange,
   onClose,
   onConfirm,
-  onDateChange,
 }: DateRangePickerModalProps) => {
+  const [pendingDateRange, setPendingDateRange] = useState<Range>(dateRange);
+
+  const handleDateChange = (ranges: RangeKeyDict) => {
+    const { selection } = ranges;
+    if (selection) {
+      setPendingDateRange({ ...dateRange, ...selection });
+    }
+  };
+
   return show ? (
     <div
       className="fixed inset-0 bg-gray-900 bg-opacity-50 flex justify-center items-center z-50"
@@ -25,8 +33,8 @@ const DateRangePickerModal = ({
         onClick={(e) => e.stopPropagation()}
       >
         <DateRangePicker
-          ranges={[dateRange]}
-          onChange={onDateChange}
+          ranges={[pendingDateRange]}
+          onChange={handleDateChange}
           moveRangeOnFirstSelection={false}
           months={2}
           direction="horizontal"
@@ -41,7 +49,8 @@ const DateRangePickerModal = ({
           </button>
           <button
             className="bg-green-500 text-white px-4 py-2 rounded"
-            onClick={() => onConfirm(dateRange)}
+            onClick={() => pendingDateRange && onConfirm(pendingDateRange)}
+            disabled={!pendingDateRange}
           >
             Confirm
           </button>
