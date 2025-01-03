@@ -10,8 +10,8 @@ import DateRangePickerModal from "@/components/DatePickerModal";
 import TopUsersTable from "@/components/TopUsersTable";
 import { SingleResultOf } from "@/types/shared";
 import { getTopUsers } from "@/actions/topUsers";
-import { exportToCSV } from "@/actions/exportToCSV";
 import { formatDateRange } from "@/lib/utils";
+import DownloadButton from "@/components/DownloadButton";
 
 const DashboardContent = () => {
   const { dateRange, setDateRange } = useDateRange(
@@ -58,22 +58,6 @@ const DashboardContent = () => {
     fetchData();
   }, [dateRange, timeUnit]);
 
-  const handleDownload = async () => {
-    const { startDate, endDate } = formatDateRange(dateRange);
-    if (!startDate || !endDate) throw new Error("Invalid date range");
-
-    const data = await exportToCSV({ startDate, endDate });
-    const blob = new Blob([data], { type: "text/csv" });
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `prompts_${startDate}_to_${endDate}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    window.URL.revokeObjectURL(url);
-  };
-
   return (
     <div>
       <div className="my-5 flex gap-2 items-center w-full">
@@ -101,12 +85,7 @@ const DashboardContent = () => {
             {unit}
           </button>
         ))}
-        <button
-          className="px-4 py-2 rounded  bg-blue-500 text-white ml-auto"
-          onClick={handleDownload}
-        >
-          download prompts
-        </button>
+        <DownloadButton dateRange={dateRange} />
       </div>
 
       <DateRangePickerModal
