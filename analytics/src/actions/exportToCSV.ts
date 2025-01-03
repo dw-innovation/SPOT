@@ -1,6 +1,7 @@
 "use server";
 
 import { connectToDatabase } from "@/lib/db";
+import { validateDateRange } from "@/lib/inputValidation";
 import { stringify } from "csv-stringify/sync";
 
 export const exportToCSV = async ({
@@ -13,14 +14,22 @@ export const exportToCSV = async ({
   try {
     const { collection } = await connectToDatabase();
 
+    const parsedInput = validateDateRange({
+      startDate,
+      endDate,
+    });
+
+    const { startDate: parsedStartDate, endDate: parsedEndDate } =
+      parsedInput.data;
+
     const pipeline = [
       ...(startDate && endDate
         ? [
             {
               $match: {
                 timestamp: {
-                  $gte: startDate,
-                  $lte: endDate,
+                  $gte: parsedStartDate,
+                  $lte: parsedEndDate,
                 },
               },
             },

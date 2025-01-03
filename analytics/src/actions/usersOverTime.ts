@@ -1,6 +1,7 @@
 "use server";
 
 import { connectToDatabase } from "@/lib/db";
+import { validateDateRangeTimeUnit } from "@/lib/inputValidation";
 import { SingleResultOf } from "@/types/shared";
 
 export const getUsersOverTime = async ({
@@ -13,16 +14,28 @@ export const getUsersOverTime = async ({
   timeUnit: "day" | "month";
 }): Promise<{ date: string; count: number }[]> => {
   try {
+    const parsedInput = validateDateRangeTimeUnit({
+      startDate,
+      endDate,
+      timeUnit,
+    });
+
+    const {
+      startDate: parsedStartDate,
+      endDate: parsedEndDate,
+      timeUnit: parsedTimeUnit,
+    } = parsedInput.data;
+
     const { collection } = await connectToDatabase();
 
     const pipeline = [
-      ...(startDate && endDate
+      ...(parsedStartDate && parsedEndDate
         ? [
             {
               $match: {
                 timestamp: {
-                  $gte: startDate,
-                  $lte: endDate,
+                  $gte: parsedStartDate,
+                  $lte: parsedEndDate,
                 },
               },
             },
@@ -48,7 +61,7 @@ export const getUsersOverTime = async ({
           _id: {
             date: {
               $dateToString: {
-                format: timeUnit === "day" ? "%Y-%m-%d" : "%Y-%m",
+                format: parsedTimeUnit === "day" ? "%Y-%m-%d" : "%Y-%m",
                 date: "$isoDate",
               },
             },

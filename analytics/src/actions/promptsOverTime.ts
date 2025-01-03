@@ -1,6 +1,7 @@
 "use server";
 
 import { connectToDatabase } from "@/lib/db";
+import { validateDateRange } from "@/lib/inputValidation";
 import { SingleResultOf } from "@/types/shared";
 
 export const getPromptsOverTime = async ({
@@ -15,14 +16,22 @@ export const getPromptsOverTime = async ({
   try {
     const { collection } = await connectToDatabase();
 
+    const parsedInput = validateDateRange({
+      startDate,
+      endDate,
+    });
+
+    const { startDate: parsedStartDate, endDate: parsedEndDate } =
+      parsedInput.data;
+
     const pipeline = [
       ...(startDate && endDate
         ? [
             {
               $match: {
                 timestamp: {
-                  $gte: startDate,
-                  $lte: endDate,
+                  $gte: parsedStartDate,
+                  $lte: parsedEndDate,
                 },
               },
             },
