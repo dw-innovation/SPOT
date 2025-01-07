@@ -11,7 +11,7 @@ import TopUsersTable from "@/components/TopUsersTable";
 import { SingleResultOf } from "@/types/shared";
 import { getTopUsers } from "@/actions/topUsers";
 import { formatDateRange } from "@/lib/utils";
-import DownloadButton from "@/components/DownloadButton";
+import DownloadButton from "@/components/DownloadXLSXButton";
 
 const DashboardContent = () => {
   const { dateRange, setDateRange } = useDateRange(
