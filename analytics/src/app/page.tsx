@@ -6,12 +6,16 @@ import { getUsersOverTime } from "@/actions/usersOverTime";
 import { getPromptsOverTime } from "@/actions/promptsOverTime";
 import UsersOverTimeChart from "@/charts/UsersOverTime";
 import PromptsOverTimeChart from "@/charts/PromptsOverTime";
+import FeedbackOverTimeChart from "@/charts/FeedbackOverTime";
 import DateRangePickerModal from "@/components/DatePickerModal";
 import TopUsersTable from "@/components/TopUsersTable";
 import { SingleResultOf } from "@/types/shared";
 import { getTopUsers } from "@/actions/topUsers";
 import { formatDateRange } from "@/lib/utils";
 import DownloadButton from "@/components/DownloadXLSXButton";
+import { getThumbsFeedbackOverTime } from "@/actions/feedbackOverTime";
+import { getTextFeedbackWithThumbs } from "@/actions/feedback";
+import FeedbackTable from "@/components/FeedbackTable";
 
 const DashboardContent = () => {
   const { dateRange, setDateRange } = useDateRange(
@@ -29,6 +33,12 @@ const DashboardContent = () => {
   const [topUsers, setTopUsers] = useState<
     SingleResultOf<typeof getTopUsers>[] | null
   >(null);
+  const [feedbackPerDay, setFeedbackPerDay] = useState<
+    SingleResultOf<typeof getThumbsFeedbackOverTime>[] | null
+  >(null);
+  const [feedback, setFeedback] = useState<
+    SingleResultOf<typeof getTextFeedbackWithThumbs>[] | null
+  >(null);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -40,15 +50,25 @@ const DashboardContent = () => {
 
         if (!startDate || !endDate) throw new Error("Invalid date range");
 
-        const [usersData, promptsData, topUsersData] = await Promise.all([
+        const [
+          usersData,
+          promptsData,
+          topUsersData,
+          feedbackData,
+          textFeedbackData,
+        ] = await Promise.all([
           getUsersOverTime({ startDate, endDate, timeUnit }),
           getPromptsOverTime({ startDate, endDate, timeUnit }),
           getTopUsers({ startDate, endDate }),
+          getThumbsFeedbackOverTime({ startDate, endDate, timeUnit }),
+          getTextFeedbackWithThumbs({ startDate, endDate }),
         ]);
 
         setUsersPerDay(usersData);
         setPromptsPerDay(promptsData);
         setTopUsers(topUsersData);
+        setFeedbackPerDay(feedbackData);
+        setFeedback(textFeedbackData);
       } catch (error) {
         console.error("Error fetching data:", error);
       } finally {
@@ -70,8 +90,8 @@ const DashboardContent = () => {
         <div>
           Selected Range:{" "}
           <strong>
-            {dateRange.startDate?.toLocaleDateString()} -{" "}
-            {dateRange.endDate?.toLocaleDateString()}
+            {dateRange.startDate?.toLocaleDateString("en-GB")} -{" "}
+            {dateRange.endDate?.toLocaleDateString("en-GB")}
           </strong>
         </div>
         {(["day", "month"] as Array<"day" | "month">).map((unit) => (
@@ -123,6 +143,21 @@ const DashboardContent = () => {
               <h2 className="text-xl font-bold">Prompts Over Time</h2>
               {topUsers ? (
                 <TopUsersTable topUsers={topUsers} />
+              ) : (
+                <p>No data available.</p>
+              )}
+            </div>
+            <div className="col-span-1">
+              <h2 className="text-xl font-bold">Feedback Over Time</h2>
+              {feedbackPerDay ? (
+                <FeedbackOverTimeChart data={feedbackPerDay} />
+              ) : (
+                <p>No data available.</p>
+              )}
+            </div>
+            <div className="col-span-1">
+              {feedback ? (
+                <FeedbackTable feedback={feedback} />
               ) : (
                 <p>No data available.</p>
               )}

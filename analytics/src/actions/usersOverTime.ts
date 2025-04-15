@@ -26,7 +26,7 @@ export const getUsersOverTime = async ({
       timeUnit: parsedTimeUnit,
     } = parsedInput.data;
 
-    const { collection } = await connectToDatabase();
+    const { collection } = await connectToDatabase("nlpRequests");
 
     const pipeline = [
       ...(parsedStartDate && parsedEndDate

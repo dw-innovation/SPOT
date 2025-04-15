@@ -14,7 +14,7 @@ export const getPromptsOverTime = async ({
   timeUnit: "day" | "month";
 }): Promise<{ date: string; count: number }[]> => {
   try {
-    const { collection } = await connectToDatabase();
+    const { collection } = await connectToDatabase("nlpRequests");
 
     const parsedInput = validateDateRange({
       startDate,

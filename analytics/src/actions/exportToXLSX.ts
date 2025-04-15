@@ -12,7 +12,7 @@ export const exportToXLSX = async ({
   endDate?: string;
 }): Promise<Buffer> => {
   try {
-    const { collection } = await connectToDatabase();
+    const { collection } = await connectToDatabase("nlpRequests");
 
     const parsedInput = validateDateRange({
       startDate,

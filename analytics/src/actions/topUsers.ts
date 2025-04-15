@@ -12,7 +12,7 @@ export const getTopUsers = async ({
   endDate?: string;
 }): Promise<{ username: string; count: number }[]> => {
   try {
-    const { collection } = await connectToDatabase();
+    const { collection } = await connectToDatabase("nlpRequests");
 
     const parsedInput = validateDateRange({
       startDate,
