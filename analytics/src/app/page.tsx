@@ -6,6 +6,7 @@ import { getUsersOverTime } from "@/actions/usersOverTime";
 import { getPromptsOverTime } from "@/actions/promptsOverTime";
 import UsersOverTimeChart from "@/charts/UsersOverTime";
 import PromptsOverTimeChart from "@/charts/PromptsOverTime";
+import ErrorsOverTimeChart from "@/charts/ErrorsOverTime";
 import FeedbackOverTimeChart from "@/charts/FeedbackOverTime";
 import DateRangePickerModal from "@/components/DatePickerModal";
 import TopUsersTable from "@/components/TopUsersTable";
@@ -16,6 +17,7 @@ import DownloadButton from "@/components/DownloadXLSXButton";
 import { getThumbsFeedbackOverTime } from "@/actions/feedbackOverTime";
 import { getTextFeedbackWithThumbs } from "@/actions/feedback";
 import FeedbackTable from "@/components/FeedbackTable";
+import { getErrorsOverTime } from "@/actions/errorsOverTime";
 
 const DashboardContent = () => {
   const { dateRange, setDateRange } = useDateRange(
@@ -39,6 +41,10 @@ const DashboardContent = () => {
   const [feedback, setFeedback] = useState<
     SingleResultOf<typeof getTextFeedbackWithThumbs>[] | null
   >(null);
+
+  const [errorsPerDay, setErrorsPerDay] = useState<
+    SingleResultOf<typeof getErrorsOverTime>[] | null
+  >(null);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -56,12 +62,14 @@ const DashboardContent = () => {
           topUsersData,
           feedbackData,
           textFeedbackData,
+          errorsData,
         ] = await Promise.all([
           getUsersOverTime({ startDate, endDate, timeUnit }),
           getPromptsOverTime({ startDate, endDate, timeUnit }),
           getTopUsers({ startDate, endDate }),
           getThumbsFeedbackOverTime({ startDate, endDate, timeUnit }),
           getTextFeedbackWithThumbs({ startDate, endDate }),
+          getErrorsOverTime({ startDate, endDate, timeUnit }),
         ]);
 
         setUsersPerDay(usersData);
@@ -69,6 +77,7 @@ const DashboardContent = () => {
         setTopUsers(topUsersData);
         setFeedbackPerDay(feedbackData);
         setFeedback(textFeedbackData);
+        setErrorsPerDay(errorsData);
       } catch (error) {
         console.error("Error fetching data:", error);
       } finally {
@@ -158,6 +167,14 @@ const DashboardContent = () => {
             <div className="col-span-1">
               {feedback ? (
                 <FeedbackTable feedback={feedback} />
+              ) : (
+                <p>No data available.</p>
+              )}
+            </div>
+            <div className="col-span-1">
+              <h2 className="text-xl font-bold">Errors Over Time</h2>
+              {errorsPerDay ? (
+                <ErrorsOverTimeChart data={errorsPerDay} />
               ) : (
                 <p>No data available.</p>
               )}
