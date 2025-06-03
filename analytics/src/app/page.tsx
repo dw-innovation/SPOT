@@ -135,7 +135,15 @@ const DashboardContent = () => {
             <div>
               <h2 className="text-xl font-bold">Users Over Time</h2>
               {usersPerDay ? (
-                <UsersOverTimeChart data={usersPerDay} />
+                <>
+                  <UsersOverTimeChart data={usersPerDay} />
+                  <p className="mt-2 text-sm text-gray-700">
+                    Total Users:{" "}
+                    <strong>
+                      {usersPerDay.reduce((sum, item) => sum + item.count, 0)}
+                    </strong>
+                  </p>
+                </>
               ) : (
                 <p>No data available.</p>
               )}
@@ -143,7 +151,15 @@ const DashboardContent = () => {
             <div>
               <h2 className="text-xl font-bold">Prompts Over Time</h2>
               {promptsPerDay ? (
-                <PromptsOverTimeChart data={promptsPerDay} />
+                <>
+                  <PromptsOverTimeChart data={promptsPerDay} />
+                  <p className="mt-2 text-sm text-gray-700">
+                    Total Prompts:{" "}
+                    <strong>
+                      {promptsPerDay.reduce((sum, item) => sum + item.count, 0)}
+                    </strong>
+                  </p>
+                </>
               ) : (
                 <p>No data available.</p>
               )}
