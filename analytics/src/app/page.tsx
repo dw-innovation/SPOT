@@ -18,6 +18,7 @@ import { getThumbsFeedbackOverTime } from "@/actions/feedbackOverTime";
 import { getTextFeedbackWithThumbs } from "@/actions/feedback";
 import FeedbackTable from "@/components/FeedbackTable";
 import { getErrorsOverTime } from "@/actions/errorsOverTime";
+import DownloadData from "@/components/DownloadData";
 
 const DashboardContent = () => {
   const { dateRange, setDateRange } = useDateRange(
@@ -143,6 +144,7 @@ const DashboardContent = () => {
                       {usersPerDay.reduce((sum, item) => sum + item.count, 0)}
                     </strong>
                   </p>
+                  <DownloadData data={usersPerDay} />
                 </>
               ) : (
                 <p>No data available.</p>
@@ -159,6 +161,7 @@ const DashboardContent = () => {
                       {promptsPerDay.reduce((sum, item) => sum + item.count, 0)}
                     </strong>
                   </p>
+                  <DownloadData data={promptsPerDay} />
                 </>
               ) : (
                 <p>No data available.</p>
