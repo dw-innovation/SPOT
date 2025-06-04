@@ -40,6 +40,7 @@ export const getPromptsOverTime = async ({
       {
         $match: {
           timestamp: { $ne: null },
+          username: { $ne: "KID2-736b0" },
         },
       },
       {

@@ -43,7 +43,10 @@ export const getUsersOverTime = async ({
         : []),
       {
         $match: {
-          username: { $ne: null },
+          $and: [
+            { username: { $ne: null } },
+            { username: { $ne: "KID2-736b0" } },
+          ],
         },
       },
       {
