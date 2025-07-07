@@ -47,6 +47,7 @@ export const exportToCSV = async ({
       "modelVersion",
       "status",
       "username",
+      "rawOutput",
     ];
     const rows = documents.map((doc) =>
       header.map((key) => (doc[key] !== undefined ? doc[key] : ""))

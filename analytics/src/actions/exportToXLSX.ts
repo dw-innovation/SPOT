@@ -47,6 +47,7 @@ export const exportToXLSX = async ({
       "modelVersion",
       "status",
       "username",
+      "rawOutput",
     ];
 
     const rows = documents.map((doc) =>
