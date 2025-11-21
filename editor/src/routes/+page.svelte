@@ -2,6 +2,7 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { searchOsmTag } from '$lib/services';
 	import { debounce } from 'lodash-es';
+	import TagSearchResult from '$lib/components/TagSearchResult.svelte';
 
 	let query = $state('');
 	let debouncedQuery = $state('');
@@ -39,26 +40,7 @@
 	{:else if tagQuery.data}
 		<div class="space-y-4">
 			{#each tagQuery.data as result}
-				<div class="border rounded-lg p-4 shadow-sm">
-					<div class="flex justify-between items-start mb-2">
-						<h3 class="text-lg font-semibold">{result.name}</h3>
-						<span class="text-sm text-gray-600">Score: {result.score.toFixed(3)}</span>
-					</div>
-
-					<div class="space-y-2">
-						{#each result.imr as imrGroup}
-							<div class="bg-gray-50 rounded p-2">
-								{#each imrGroup.or as condition}
-									<div class="text-sm font-mono">
-										<span class="text-blue-600">{condition.key}</span>
-										<span class="text-gray-500">{condition.operator}</span>
-										<span class="text-green-600">{condition.value}</span>
-									</div>
-								{/each}
-							</div>
-						{/each}
-					</div>
-				</div>
+				<TagSearchResult {result} />
 			{/each}
 		</div>
 	{/if}

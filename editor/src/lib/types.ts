@@ -10,12 +10,24 @@ export interface OsmTagCondition {
 	value: string;
 }
 
-export interface OsmTagImrOr {
-	or: OsmTagCondition[];
+export interface OsmTagAnd {
+	and: OsmTagCondition[];
 }
 
+export type OsmTagOrItem = OsmTagCondition | OsmTagAnd;
+
+export interface OsmTagOr {
+	or: OsmTagOrItem[];
+}
+
+export interface OsmTagAnd {
+	and: OsmTagCondition[];
+}
+
+export type OsmTagImrItem = OsmTagOr | OsmTagAnd;
+
 export interface OsmTagSearchResult {
-	imr: OsmTagImrOr[];
+	imr: OsmTagImrItem[];
 	name: string;
 	score: number;
 }
