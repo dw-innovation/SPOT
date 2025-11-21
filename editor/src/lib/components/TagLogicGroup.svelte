@@ -10,7 +10,7 @@
 	let { imrGroup }: Props = $props();
 </script>
 
-<div class="bg-gray-50 rounded p-2">
+<div class="bg-gray-50 rounded-lg p-3 mb-2">
 	{#if 'or' in imrGroup}
 		<TagOrGroup group={imrGroup} />
 	{:else if 'and' in imrGroup}
