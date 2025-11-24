@@ -3,7 +3,7 @@
 	import TagCondition from './TagCondition.svelte';
 	import TagAndGroup from './TagAndGroup.svelte';
 	import AddBar from './AddBar.svelte';
-	import { tagStore } from '$lib/stores/tagStore';
+	import { tagStore } from '$lib/stores/tagstore.svelte.ts';
 
 	interface Props {
 		group: OsmTagOr;

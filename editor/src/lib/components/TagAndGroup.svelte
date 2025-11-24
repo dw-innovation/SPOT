@@ -3,7 +3,7 @@
 	import TagCondition from './TagCondition.svelte';
 	import Connectors from './Connectors.svelte';
 	import AddBar from './AddBar.svelte';
-	import { tagStore } from '$lib/stores/tagStore';
+	import { tagStore } from '$lib/stores/tagstore.svelte.ts';
 
 	interface Props {
 		group: OsmTagAnd;
@@ -48,11 +48,7 @@
 		{/if}
 		<div class="flex flex-col ml-2">
 			{#each group.and as condition, idx}
-				<TagCondition
-					{condition}
-					pathString="{pathString}.and[{idx}]"
-					{editable}
-				/>
+				<TagCondition {condition} pathString="{pathString}.and[{idx}]" {editable} />
 			{/each}
 			{#if editable}
 				<AddBar pathString="{pathString}.and" path={[...path]} />

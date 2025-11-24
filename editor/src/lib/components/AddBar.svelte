@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tagStore } from '$lib/stores/tagStore';
+	import { tagStore } from '$lib/stores/tagstore.svelte.ts';
 	import Connectors from './Connectors.svelte';
 
 	interface Props {
