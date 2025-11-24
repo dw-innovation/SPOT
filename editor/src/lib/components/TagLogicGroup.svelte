@@ -5,15 +5,17 @@
 
 	interface Props {
 		imrGroup: OsmTagImrItem;
+		index: number;
+		editable?: boolean;
 	}
 
-	let { imrGroup }: Props = $props();
+	let { imrGroup, index, editable = false }: Props = $props();
 </script>
 
 <div class="bg-gray-50 rounded-lg p-3 mb-2">
 	{#if 'or' in imrGroup}
-		<TagOrGroup group={imrGroup} />
+		<TagOrGroup group={imrGroup} pathString="imr[{index}]" path={[index]} {editable} />
 	{:else if 'and' in imrGroup}
-		<TagAndGroup group={imrGroup} />
+		<TagAndGroup group={imrGroup} pathString="imr[{index}]" path={[index]} {editable} />
 	{/if}
 </div>
