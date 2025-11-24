@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { OsmTagCondition } from '$lib/types';
 	import Connectors from './Connectors.svelte';
-	import { tagStore } from '$lib/stores/tagstore.svelte.ts';
+	import { tagStore } from '$lib/stores/appState.svelte';
 
 	interface Props {
 		condition: OsmTagCondition;

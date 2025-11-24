@@ -5,7 +5,7 @@
 	import TagSearchResult from '$lib/components/TagSearchResult.svelte';
 	import TagLogicGroup from '$lib/components/TagLogicGroup.svelte';
 	import AddBar from '$lib/components/AddBar.svelte';
-	import { tagStore } from '$lib/stores/tagstore.svelte.ts';
+	import { tagStore } from '$lib/stores/appState.svelte';
 
 	let query = $state('');
 	let debouncedQuery = $state('');

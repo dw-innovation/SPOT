@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { OsmTagSearchResult } from '$lib/types';
 	import TagLogicGroup from './TagLogicGroup.svelte';
-	import { tagStore } from '$lib/stores/tagstore.svelte.ts';
+	import { tagStore } from '$lib/stores/appState.svelte';
 
 	interface Props {
 		result: OsmTagSearchResult;
