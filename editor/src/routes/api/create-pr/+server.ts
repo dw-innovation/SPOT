@@ -21,7 +21,7 @@ export const POST: RequestHandler = async ({ request }) => {
 		const owner = GITHUB_OWNER;
 		const repo = GITHUB_REPO;
 		const filePath = GITHUB_FILE_PATH;
-		const branchName = `update-bundle-${tagName}`;
+		const branchName = `update-bundle-${tagName}-${new Date()}`;
 
 		const repoResponse = await fetch(`https://api.github.com/repos/${owner}/${repo}`, {
 			headers: {
@@ -52,7 +52,7 @@ export const POST: RequestHandler = async ({ request }) => {
 		}
 
 		const refData = await refResponse.json();
-		const latestCommitSha = refData.object.sha;
+		const latestCommitSha = refData.object.sha ?? refData.object.target?.sha;
 
 		const createBranchResponse = await fetch(
 			`https://api.github.com/repos/${owner}/${repo}/git/refs`,
