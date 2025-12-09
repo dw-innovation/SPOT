@@ -57,21 +57,16 @@ const createTagStore = () => {
 
 			if (!nodeToSwitch) return;
 
-			// Determine current and new operator types
 			const hasOr = 'or' in nodeToSwitch;
 			const hasAnd = 'and' in nodeToSwitch;
 
 			if (!hasOr && !hasAnd) return;
 
-			// Get the array of conditions/items
-			const currentArray = hasOr ? nodeToSwitch.or : nodeToSwitch.and;
+			// Get the items array and create a new object with swapped key
+			const items = hasOr ? nodeToSwitch.or : nodeToSwitch.and;
+			const newNode = hasOr ? { and: items } : { or: items };
 
-			// Create new object with switched operator
-			const newNode = hasOr
-				? { and: currentArray }
-				: { or: currentArray };
-
-			// Replace the node at the same path
+			// Use _.set to replace the node and trigger reactivity
 			_.set(state, pathString, newNode);
 		},
 

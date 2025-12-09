@@ -11,17 +11,11 @@ export interface OsmTagCondition {
 }
 
 export interface OsmTagAnd {
-	and: OsmTagCondition[];
+	and: (OsmTagCondition | OsmTagOr)[];
 }
-
-export type OsmTagOrItem = OsmTagCondition | OsmTagAnd;
 
 export interface OsmTagOr {
-	or: OsmTagOrItem[];
-}
-
-export interface OsmTagAnd {
-	and: OsmTagCondition[];
+	or: (OsmTagCondition | OsmTagAnd)[];
 }
 
 export type OsmTagImrItem = OsmTagOr | OsmTagAnd;

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { OsmTagAnd } from '$lib/types';
 	import TagCondition from './TagCondition.svelte';
+	import TagOrGroup from './TagOrGroup.svelte';
 	import Connectors from './Connectors.svelte';
 	import AddBar from './AddBar.svelte';
 	import { tagStore } from '$lib/stores/appState.svelte';
@@ -30,7 +31,7 @@
 	{/if}
 	<div
 		class="flex items-center p-2 {nested
-			? 'bg-slate-200 rounded-md shadow-md'
+			? 'bg-slate-200 rounded-md shadow-md mb-2'
 			: ''} border-l-4 border-amber-400"
 	>
 		{#if editable}
@@ -47,8 +48,26 @@
 			</button>
 		{/if}
 		<div class="flex flex-col ml-2">
-			{#each group.and as condition, idx}
-				<TagCondition {condition} pathString="{pathString}.and[{idx}]" {editable} />
+			{#each group.and as andItem, idx}
+				{#if 'or' in andItem}
+					<TagOrGroup
+						group={andItem}
+						nested={true}
+						pathString="{pathString}.and[{idx}]"
+						path={[...path, idx]}
+						{editable}
+					/>
+				{:else if 'and' in andItem}
+					<svelte:self
+						group={andItem}
+						nested={true}
+						pathString="{pathString}.and[{idx}]"
+						path={[...path, idx]}
+						{editable}
+					/>
+				{:else}
+					<TagCondition condition={andItem} pathString="{pathString}.and[{idx}]" {editable} />
+				{/if}
 			{/each}
 			{#if editable}
 				<AddBar pathString="{pathString}.and" path={[...path]} />

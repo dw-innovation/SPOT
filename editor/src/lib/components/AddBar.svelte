@@ -18,7 +18,15 @@
 	};
 
 	const handleAddGroup = () => {
-		tagStore.addRuleOrGroup(pathString, { and: [] });
+		tagStore.addRuleOrGroup(pathString, {
+			and: [
+				{
+					key: '',
+					operator: '=',
+					value: ''
+				}
+			]
+		});
 	};
 </script>
 
