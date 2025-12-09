@@ -99,7 +99,7 @@
 								class="px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-green-300 text-white rounded transition-colors"
 								aria-label="Create Pull Request"
 							>
-								{createPRMutation.isPending ? 'Submitting suggestion...' : 'Submit suggestion'}
+								{createPRMutation.isPending ? 'Submitting Suggestion...' : 'Submit Suggestion'}
 							</button>
 							<button
 								onclick={onClose}
