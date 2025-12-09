@@ -55,29 +55,24 @@ const createTagStore = () => {
 		switchOperatorAtPath: (pathString: string) => {
 			const nodeToSwitch = _.get(state, pathString);
 
-			const pathArray = _.toPath(pathString);
-			const parentPathArray = pathArray.slice(0, -1);
-			const switchedOperator = pathArray[pathArray.length - 1] === 'and' ? 'or' : 'and';
-			parentPathArray.push(switchedOperator);
+			if (!nodeToSwitch) return;
 
-			const switchedFullPath = parentPathArray.join('.');
+			// Determine current and new operator types
+			const hasOr = 'or' in nodeToSwitch;
+			const hasAnd = 'and' in nodeToSwitch;
 
-			let removeParentPath = pathArray.slice(0, -1).join('.');
-			let removeLastElement = pathArray[pathArray.length - 1];
+			if (!hasOr && !hasAnd) return;
 
-			if (removeLastElement === 'and' || removeLastElement === 'or') {
-				removeParentPath = pathArray.slice(0, -2).join('.');
-				removeLastElement = pathArray[pathArray.length - 2];
-			}
+			// Get the array of conditions/items
+			const currentArray = hasOr ? nodeToSwitch.or : nodeToSwitch.and;
 
-			const index = parseInt(removeLastElement, 10);
-			const parent = _.get(state, removeParentPath);
+			// Create new object with switched operator
+			const newNode = hasOr
+				? { and: currentArray }
+				: { or: currentArray };
 
-			if (Array.isArray(parent) && !isNaN(index)) {
-				parent.splice(index, 1);
-			}
-
-			_.set(state, switchedFullPath, nodeToSwitch);
+			// Replace the node at the same path
+			_.set(state, pathString, newNode);
 		},
 
 		updateRuleValue: (pathString: string, keyToUpdate: string, newValue: string) => {
