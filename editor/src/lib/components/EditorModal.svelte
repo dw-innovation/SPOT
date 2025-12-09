@@ -9,6 +9,14 @@
 	}
 
 	let { isOpen, onClose }: Props = $props();
+
+	$effect(() => {
+		if (isOpen) {
+			document.body.style.overflow = 'hidden';
+		} else {
+			document.body.style.overflow = '';
+		}
+	});
 </script>
 
 {#if isOpen && tagStore.selectedResult}
