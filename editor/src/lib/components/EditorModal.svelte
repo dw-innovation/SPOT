@@ -2,6 +2,7 @@
 	import TagLogicGroup from './TagLogicGroup.svelte';
 	import AddBar from './AddBar.svelte';
 	import { tagStore } from '$lib/stores/appState.svelte';
+	import { createMutation } from '@tanstack/svelte-query';
 
 	interface Props {
 		isOpen: boolean;
@@ -10,8 +11,8 @@
 
 	let { isOpen, onClose }: Props = $props();
 
-	let isCreatingPR = $state(false);
-	let prStatus = $state('');
+	let showSuccessPopover = $state(false);
+	let prUrl = $state('');
 
 	$effect(() => {
 		if (isOpen) {
@@ -21,40 +22,49 @@
 		}
 	});
 
-	const handleCreatePR = async () => {
-		if (!tagStore.selectedResult) return;
-
-		isCreatingPR = true;
-		prStatus = 'Creating PR...';
-
-		try {
+	const createPRMutation = createMutation(() => ({
+		mutationFn: async ({ tagName, imr }: { tagName: string; imr: any }) => {
 			const response = await fetch('/api/create-pr', {
 				method: 'POST',
 				headers: {
 					'Content-Type': 'application/json'
 				},
-				body: JSON.stringify({
-					tagName: tagStore.selectedResult.name,
-					imr: tagStore.imr
-				})
+				body: JSON.stringify({ tagName, imr })
 			});
 
 			const data = await response.json();
 
 			if (!response.ok) {
-				throw new Error(data.error || 'Failed to create PR');
+				throw new Error(data.error || 'Failed to submit suggestion');
 			}
 
-			prStatus = 'Success!';
-			alert(`Pull request created successfully!\n\nPR URL: ${data.prUrl}`);
-			window.open(data.prUrl, '_blank');
-		} catch (error) {
-			console.error('Error creating PR:', error);
-			prStatus = '';
-			alert(`Failed to create PR: ${error instanceof Error ? error.message : 'Unknown error'}`);
-		} finally {
-			isCreatingPR = false;
+			return data;
+		},
+		onSuccess: (data: any) => {
+			prUrl = data.prUrl;
+			showSuccessPopover = true;
+
+			navigator.clipboard.writeText(data.prUrl);
+
+			setTimeout(() => {
+				showSuccessPopover = false;
+			}, 5000);
+		},
+		onError: (error: any) => {
+			console.error('Error submitting suggestion:', error);
+			alert(
+				`Failed to submit suggestion: ${error instanceof Error ? error.message : 'Unknown error'}`
+			);
 		}
+	}));
+
+	const handleCreatePR = () => {
+		if (!tagStore.selectedResult) return;
+
+		createPRMutation.mutate({
+			tagName: tagStore.selectedResult.name,
+			imr: tagStore.imr
+		});
 	};
 </script>
 
@@ -85,11 +95,11 @@
 						<div class="flex gap-2">
 							<button
 								onclick={handleCreatePR}
-								disabled={isCreatingPR}
+								disabled={createPRMutation.isPending}
 								class="px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-green-300 text-white rounded transition-colors"
 								aria-label="Create Pull Request"
 							>
-								{isCreatingPR ? prStatus : 'Create PR'}
+								{createPRMutation.isPending ? 'Submitting suggestion...' : 'Submit suggestion'}
 							</button>
 							<button
 								onclick={onClose}
@@ -102,7 +112,6 @@
 					</div>
 				</div>
 
-				<!-- Modal body -->
 				<div class="px-6 py-4">
 					<div class="space-y-2">
 						{#each tagStore.imr as imrGroup, index}
@@ -116,4 +125,59 @@
 			</div>
 		</div>
 	</div>
+
+	{#if showSuccessPopover}
+		<div
+			class="fixed top-4 right-4 z-60 bg-green-500 text-white px-6 py-4 rounded-lg shadow-xl flex items-center gap-4 animate-slide-in"
+		>
+			<svg class="w-6 h-6 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+				<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+			</svg>
+			<div class="flex flex-col">
+				<span class="font-semibold">Pull Request Created!</span>
+				<div class="flex items-center gap-2 mt-1">
+					<a
+						href={prUrl}
+						target="_blank"
+						rel="noopener noreferrer"
+						class="text-sm underline hover:text-green-100"
+					>
+						View PR →
+					</a>
+					<span class="text-xs opacity-90">(Link copied to clipboard)</span>
+				</div>
+			</div>
+			<button
+				onclick={() => (showSuccessPopover = false)}
+				class="ml-4 hover:bg-green-600 rounded p-1 transition-colors"
+				aria-label="Close notification"
+			>
+				<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+					<path
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						stroke-width="2"
+						d="M6 18L18 6M6 6l12 12"
+					/>
+				</svg>
+			</button>
+		</div>
+	{/if}
 {/if}
+
+<style>
+	@keyframes slide-in {
+		from {
+			transform: translateX(100%);
+			opacity: 0;
+		}
+		to {
+			transform: translateX(0);
+			opacity: 1;
+		}
+	}
+
+	.animate-slide-in {
+		animation: slide-in 0.3s ease-out;
+	}
+</style>
