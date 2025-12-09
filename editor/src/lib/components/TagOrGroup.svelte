@@ -58,7 +58,7 @@
 						{editable}
 					/>
 				{:else if 'or' in orItem}
-					<svelte:self
+					<Self
 						group={orItem}
 						nested={true}
 						pathString="{pathString}.or[{idx}]"

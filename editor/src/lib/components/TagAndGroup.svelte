@@ -58,7 +58,7 @@
 						{editable}
 					/>
 				{:else if 'and' in andItem}
-					<svelte:self
+					<Self
 						group={andItem}
 						nested={true}
 						pathString="{pathString}.and[{idx}]"
