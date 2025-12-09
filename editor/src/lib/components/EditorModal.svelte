@@ -10,6 +10,9 @@
 
 	let { isOpen, onClose }: Props = $props();
 
+	let isCreatingPR = $state(false);
+	let prStatus = $state('');
+
 	$effect(() => {
 		if (isOpen) {
 			document.body.style.overflow = 'hidden';
@@ -17,6 +20,42 @@
 			document.body.style.overflow = '';
 		}
 	});
+
+	const handleCreatePR = async () => {
+		if (!tagStore.selectedResult) return;
+
+		isCreatingPR = true;
+		prStatus = 'Creating PR...';
+
+		try {
+			const response = await fetch('/api/create-pr', {
+				method: 'POST',
+				headers: {
+					'Content-Type': 'application/json'
+				},
+				body: JSON.stringify({
+					tagName: tagStore.selectedResult.name,
+					imr: tagStore.imr
+				})
+			});
+
+			const data = await response.json();
+
+			if (!response.ok) {
+				throw new Error(data.error || 'Failed to create PR');
+			}
+
+			prStatus = 'Success!';
+			alert(`Pull request created successfully!\n\nPR URL: ${data.prUrl}`);
+			window.open(data.prUrl, '_blank');
+		} catch (error) {
+			console.error('Error creating PR:', error);
+			prStatus = '';
+			alert(`Failed to create PR: ${error instanceof Error ? error.message : 'Unknown error'}`);
+		} finally {
+			isCreatingPR = false;
+		}
+	};
 </script>
 
 {#if isOpen && tagStore.selectedResult}
@@ -43,13 +82,23 @@
 						<h2 id="modal-title" class="text-xl font-bold">
 							Editing: {tagStore.selectedResult.name}
 						</h2>
-						<button
-							onclick={onClose}
-							class="px-4 py-2 bg-gray-500 hover:bg-gray-600 text-white rounded transition-colors"
-							aria-label="Close editor"
-						>
-							Close Editor
-						</button>
+						<div class="flex gap-2">
+							<button
+								onclick={handleCreatePR}
+								disabled={isCreatingPR}
+								class="px-4 py-2 bg-green-500 hover:bg-green-600 disabled:bg-green-300 text-white rounded transition-colors"
+								aria-label="Create Pull Request"
+							>
+								{isCreatingPR ? prStatus : 'Create PR'}
+							</button>
+							<button
+								onclick={onClose}
+								class="px-4 py-2 bg-gray-500 hover:bg-gray-600 text-white rounded transition-colors"
+								aria-label="Close editor"
+							>
+								Close Editor
+							</button>
+						</div>
 					</div>
 				</div>
 
