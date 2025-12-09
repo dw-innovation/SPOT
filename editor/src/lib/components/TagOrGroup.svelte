@@ -5,6 +5,7 @@
 	import Connectors from './Connectors.svelte';
 	import AddBar from './AddBar.svelte';
 	import { tagStore } from '$lib/stores/appState.svelte';
+	import Self from './TagOrGroup.svelte';
 
 	interface Props {
 		group: OsmTagOr;
