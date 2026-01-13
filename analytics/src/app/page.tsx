@@ -21,9 +21,14 @@ import { getErrorsOverTime } from "@/actions/errorsOverTime";
 import DownloadData from "@/components/DownloadData";
 
 const DashboardContent = () => {
+  // Set default to last month
+  const endDate = new Date();
+  const startDate = new Date();
+  startDate.setMonth(startDate.getMonth() - 1);
+
   const { dateRange, setDateRange } = useDateRange(
-    "2024-12-03",
-    new Date().toISOString()
+    startDate.toISOString(),
+    endDate.toISOString()
   );
   const [timeUnit, setTimeUnit] = useState<"day" | "month">("day");
 
