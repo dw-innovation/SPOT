@@ -9,7 +9,7 @@ const DownloadButton = ({ dateRange }: { dateRange: Range }) => {
     if (!startDate || !endDate) throw new Error("Invalid date range");
 
     const data = await exportToXLSX({ startDate, endDate });
-    const blob = new Blob([data], {
+    const blob = new Blob([data.buffer as ArrayBuffer], {
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     });
     const url = window.URL.createObjectURL(blob);

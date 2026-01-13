@@ -10,7 +10,7 @@ export const exportToXLSX = async ({
 }: {
   startDate?: string;
   endDate?: string;
-}): Promise<Buffer> => {
+}): Promise<Uint8Array> => {
   try {
     const { collection } = await connectToDatabase("nlpRequests");
 
@@ -69,11 +69,11 @@ export const exportToXLSX = async ({
     XLSX.utils.book_append_sheet(workbook, worksheet, "Export");
 
     const xlsxBuffer = XLSX.write(workbook, {
-      type: "buffer",
+      type: "array",
       bookType: "xlsx",
     });
 
-    return xlsxBuffer;
+    return new Uint8Array(xlsxBuffer);
   } catch (error) {
     console.error("Error in exportToXLSX:", error);
     throw new Error("Failed to export documents as XLSX");
