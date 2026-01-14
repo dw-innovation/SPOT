@@ -3,6 +3,7 @@
 	import AddBar from './AddBar.svelte';
 	import { tagStore } from '$lib/stores/appState.svelte';
 	import { createMutation } from '@tanstack/svelte-query';
+	import { onMount } from 'svelte';
 
 	interface Props {
 		isOpen: boolean;
@@ -66,6 +67,20 @@
 			imr: tagStore.imr
 		});
 	};
+
+	onMount(() => {
+		const handleKeyDown = (event: KeyboardEvent) => {
+			if (event.key === 'Escape' && isOpen) {
+				onClose();
+			}
+		};
+
+		window.addEventListener('keydown', handleKeyDown);
+
+		return () => {
+			window.removeEventListener('keydown', handleKeyDown);
+		};
+	});
 </script>
 
 {#if isOpen && tagStore.selectedResult}
@@ -84,8 +99,6 @@
 		<div class="flex min-h-full items-center justify-center p-4">
 			<div
 				class="relative bg-white rounded-lg shadow-xl max-w-4xl w-full max-h-[90vh] overflow-y-auto"
-				onclick={(e) => e.stopPropagation()}
-				role="document"
 			>
 				<div class="sticky top-0 bg-white border-b border-gray-200 px-6 py-4 rounded-t-lg z-10">
 					<div class="flex justify-between items-center">
