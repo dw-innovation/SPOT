@@ -2,6 +2,7 @@
 	import type { OsmTagSearchResult } from '$lib/types';
 	import TagLogicGroup from './TagLogicGroup.svelte';
 	import { tagStore } from '$lib/stores/appState.svelte';
+	import { imrToHumanReadable } from '$lib/services';
 
 	interface Props {
 		result: OsmTagSearchResult;
@@ -20,6 +21,8 @@
 			onDescriptorClick(descriptor);
 		}
 	};
+
+	const humanReadable = $derived(imrToHumanReadable(result.imr));
 </script>
 
 <div class="border rounded-lg p-4 shadow-sm">
@@ -73,6 +76,11 @@
 			</div>
 		</div>
 	{/if}
+
+	<div class="mb-3 p-3 bg-blue-50 rounded border border-blue-200">
+		<div class="text-xs font-medium text-blue-700 mb-1">Query:</div>
+		<div class="text-sm text-blue-900 font-mono break-all">{humanReadable}</div>
+	</div>
 
 	<div class="space-y-2">
 		{#each result.imr as imrGroup, index}
