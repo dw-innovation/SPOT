@@ -28,6 +28,10 @@
 	const handleCloseEditor = () => {
 		tagStore.setSelectedResult(null);
 	};
+
+	const handleDescriptorClick = (descriptor: string) => {
+		query = descriptor;
+	};
 </script>
 
 <div class="container mx-auto p-4">
@@ -48,7 +52,7 @@
 	{:else if tagQuery.data}
 		<div class="space-y-4">
 			{#each tagQuery.data as result}
-				<TagSearchResult {result} />
+				<TagSearchResult {result} onDescriptorClick={handleDescriptorClick} />
 			{/each}
 		</div>
 	{/if}

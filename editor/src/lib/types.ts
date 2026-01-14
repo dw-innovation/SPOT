@@ -24,4 +24,6 @@ export interface OsmTagSearchResult {
 	imr: OsmTagImrItem[];
 	name: string;
 	score: number;
+	cluster_id?: string;
+	descriptors?: string[];
 }
