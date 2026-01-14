@@ -96,9 +96,18 @@
 		aria-modal="true"
 		aria-labelledby="modal-title"
 	>
-		<div class="flex min-h-full items-center justify-center p-4">
+		<div
+			class="flex min-h-full items-center justify-center p-4"
+			onclick={(e) => {
+				if (e.target === e.currentTarget) {
+					onClose();
+				}
+			}}
+			role="none"
+		>
 			<div
 				class="relative bg-white rounded-lg shadow-xl max-w-4xl w-full max-h-[90vh] overflow-y-auto"
+				role="document"
 			>
 				<div class="sticky top-0 bg-white border-b border-gray-200 px-6 py-4 rounded-t-lg z-10">
 					<div class="flex justify-between items-center">
