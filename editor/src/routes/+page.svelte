@@ -35,7 +35,11 @@
 </script>
 
 <div class="container mx-auto p-4">
-	<h1 class="text-2xl font-bold mb-4">OSM Tag Search</h1>
+	<h1 class="text-2xl font-bold mb-4">SPOT OSM Tag Bundle editor</h1>
+
+	<p class="text-gray-600 mb-4">
+		Explore and contribute to SPOT's OpenStreetMap tag mapping database.
+	</p>
 
 	<input
 		bind:value={query}
