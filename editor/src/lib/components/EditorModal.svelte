@@ -4,6 +4,7 @@
 	import { tagStore } from '$lib/stores/appState.svelte';
 	import { createMutation } from '@tanstack/svelte-query';
 	import { onMount } from 'svelte';
+	import { imrToHumanReadable } from '$lib/services';
 
 	interface Props {
 		isOpen: boolean;
@@ -24,13 +25,19 @@
 	});
 
 	const createPRMutation = createMutation(() => ({
-		mutationFn: async ({ tagName, imr }: { tagName: string; imr: any }) => {
+		mutationFn: async ({
+			clusterId,
+			humanReadable
+		}: {
+			clusterId: string;
+			humanReadable: string;
+		}) => {
 			const response = await fetch('/api/create-pr', {
 				method: 'POST',
 				headers: {
 					'Content-Type': 'application/json'
 				},
-				body: JSON.stringify({ tagName, imr })
+				body: JSON.stringify({ clusterId, humanReadable })
 			});
 
 			const data = await response.json();
@@ -60,11 +67,16 @@
 	}));
 
 	const handleCreatePR = () => {
-		if (!tagStore.selectedResult) return;
+		if (!tagStore.selectedResult || !tagStore.selectedResult.cluster_id) {
+			alert('Cannot submit: Missing cluster ID');
+			return;
+		}
+
+		const humanReadable = imrToHumanReadable(tagStore.imr);
 
 		createPRMutation.mutate({
-			tagName: tagStore.selectedResult.name,
-			imr: tagStore.imr
+			clusterId: tagStore.selectedResult.cluster_id,
+			humanReadable
 		});
 	};
 
@@ -164,9 +176,8 @@
 						rel="noopener noreferrer"
 						class="text-sm underline hover:text-green-100"
 					>
-						View PR →
+						View Pull Request on GitHub →
 					</a>
-					<span class="text-xs opacity-90">(Link copied to clipboard)</span>
 				</div>
 			</div>
 			<button

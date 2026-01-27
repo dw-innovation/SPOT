@@ -1,5 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { GITHUB_TOKEN, GITHUB_OWNER, GITHUB_REPO, GITHUB_FILE_PATH } from '$env/static/private';
+import { GITHUB_TOKEN } from '$env/static/private';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async ({ request }) => {
@@ -7,22 +7,19 @@ export const POST: RequestHandler = async ({ request }) => {
 		return json({ error: 'GitHub token not configured' }, { status: 500 });
 	}
 
-	if (!GITHUB_OWNER || !GITHUB_REPO || !GITHUB_FILE_PATH) {
-		return json({ error: 'GitHub configuration incomplete' }, { status: 500 });
-	}
+	const { clusterId, humanReadable } = await request.json();
 
-	const { tagName, imr } = await request.json();
-
-	if (!tagName || !imr) {
-		return json({ error: 'Missing required fields: tagName and imr' }, { status: 400 });
+	if (!clusterId || !humanReadable) {
+		return json({ error: 'Missing required fields: clusterId and humanReadable' }, { status: 400 });
 	}
 
 	try {
-		const owner = GITHUB_OWNER;
-		const repo = GITHUB_REPO;
-		const filePath = GITHUB_FILE_PATH;
-		const branchName = `update-bundle-${tagName}-${new Date()}`;
+		const owner = 'dw-innovation';
+		const repo = 'kid2-spot';
+		const filePath = 'SPOT_OSM-tag-bundles.csv';
+		const branchName = `update-tags-${clusterId.substring(0, 8)}-${Date.now()}`;
 
+		// Get default branch
 		const repoResponse = await fetch(`https://api.github.com/repos/${owner}/${repo}`, {
 			headers: {
 				Authorization: `Bearer ${GITHUB_TOKEN}`,
@@ -37,6 +34,7 @@ export const POST: RequestHandler = async ({ request }) => {
 		const repoData = await repoResponse.json();
 		const defaultBranch = repoData.default_branch;
 
+		// Get latest commit SHA
 		const refResponse = await fetch(
 			`https://api.github.com/repos/${owner}/${repo}/git/ref/heads/${defaultBranch}`,
 			{
@@ -52,8 +50,9 @@ export const POST: RequestHandler = async ({ request }) => {
 		}
 
 		const refData = await refResponse.json();
-		const latestCommitSha = refData.object.sha ?? refData.object.target?.sha;
+		const latestCommitSha = refData.object.sha;
 
+		// Create new branch
 		const createBranchResponse = await fetch(
 			`https://api.github.com/repos/${owner}/${repo}/git/refs`,
 			{
@@ -71,9 +70,11 @@ export const POST: RequestHandler = async ({ request }) => {
 		);
 
 		if (!createBranchResponse.ok) {
-			throw new Error(`Failed to create branch: ${createBranchResponse.statusText}`);
+			const errorData = await createBranchResponse.json();
+			throw new Error(`Failed to create branch: ${errorData.message || createBranchResponse.statusText}`);
 		}
 
+		// Fetch CSV file
 		const fileResponse = await fetch(
 			`https://api.github.com/repos/${owner}/${repo}/contents/${filePath}?ref=${defaultBranch}`,
 			{
@@ -92,27 +93,49 @@ export const POST: RequestHandler = async ({ request }) => {
 		const fileSha = fileData.sha;
 		const currentContent = Buffer.from(fileData.content, 'base64').toString('utf-8');
 
-		const lines = currentContent
-			.trim()
-			.split('\n')
-			.filter((line) => line.trim());
-		const entries = lines.map((line) => JSON.parse(line));
+		// Parse CSV and update the tags column
+		const lines = currentContent.split('\n');
+		const updatedLines: string[] = [];
+		let rowUpdated = false;
 
-		const existingIndex = entries.findIndex((entry) => entry.key === tagName);
+		for (let i = 0; i < lines.length; i++) {
+			const line = lines[i];
 
-		const newEntry = {
-			key: tagName,
-			imr: imr
-		};
+			// Keep header as-is
+			if (i === 0) {
+				updatedLines.push(line);
+				continue;
+			}
 
-		if (existingIndex !== -1) {
-			entries[existingIndex] = newEntry;
-		} else {
-			entries.push(newEntry);
+			// Skip empty lines
+			if (!line.trim()) {
+				if (i === lines.length - 1) {
+					// Keep final empty line
+					updatedLines.push(line);
+				}
+				continue;
+			}
+
+			// Parse CSV line (simple parsing - assumes no commas in quoted fields for now)
+			const columns = line.split(',');
+
+			if (columns.length > 0 && columns[0] === clusterId) {
+				// Found the row - update the "tags" column (column index 1)
+				columns[1] = humanReadable;
+				updatedLines.push(columns.join(','));
+				rowUpdated = true;
+			} else {
+				updatedLines.push(line);
+			}
 		}
 
-		const newContent = entries.map((entry) => JSON.stringify(entry)).join('\n') + '\n';
+		if (!rowUpdated) {
+			throw new Error(`Cluster ID ${clusterId} not found in CSV`);
+		}
 
+		const newContent = updatedLines.join('\n');
+
+		// Update file in new branch
 		const updateFileResponse = await fetch(
 			`https://api.github.com/repos/${owner}/${repo}/contents/${filePath}`,
 			{
@@ -123,7 +146,7 @@ export const POST: RequestHandler = async ({ request }) => {
 					'Content-Type': 'application/json'
 				},
 				body: JSON.stringify({
-					message: `Update tag bundle for ${tagName}`,
+					message: `Update tags for cluster ${clusterId}`,
 					content: Buffer.from(newContent).toString('base64'),
 					sha: fileSha,
 					branch: branchName
@@ -132,9 +155,11 @@ export const POST: RequestHandler = async ({ request }) => {
 		);
 
 		if (!updateFileResponse.ok) {
-			throw new Error(`Failed to update file: ${updateFileResponse.statusText}`);
+			const errorData = await updateFileResponse.json();
+			throw new Error(`Failed to update file: ${errorData.message || updateFileResponse.statusText}`);
 		}
 
+		// Create pull request
 		const prResponse = await fetch(`https://api.github.com/repos/${owner}/${repo}/pulls`, {
 			method: 'POST',
 			headers: {
@@ -143,8 +168,8 @@ export const POST: RequestHandler = async ({ request }) => {
 				'Content-Type': 'application/json'
 			},
 			body: JSON.stringify({
-				title: `Update tag bundle for ${tagName}`,
-				body: `This PR updates the tag bundle for the tag: **${tagName}**\n\n## Changes\n\n${existingIndex !== -1 ? 'Updated' : 'Added'} entry in \`${filePath}\`\n\n## IMR Data\n\n\`\`\`json\n${JSON.stringify(imr, null, 2)}\n\`\`\``,
+				title: `Update OSM tags for cluster ${clusterId.substring(0, 8)}`,
+				body: `This PR updates the OSM tags in \`${filePath}\`\n\n## Changes\n\n**Cluster ID:** \`${clusterId}\`\n\n**New Tags:**\n\`\`\`\n${humanReadable}\n\`\`\``,
 				head: branchName,
 				base: defaultBranch
 			})
