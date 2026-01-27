@@ -89,6 +89,11 @@ export const getTextFeedbackWithThumbs = async ({
           date: 1,
         },
       },
+      {
+        $sort: {
+          date: -1,
+        },
+      },
     ];
 
     const result = await collection
