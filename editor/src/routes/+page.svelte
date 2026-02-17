@@ -4,6 +4,7 @@
 	import { debounce } from 'lodash-es';
 	import TagSearchResult from '$lib/components/TagSearchResult.svelte';
 	import EditorModal from '$lib/components/EditorModal.svelte';
+	import NewBundleModal from '$lib/components/NewBundleModal.svelte';
 	import { tagStore } from '$lib/stores/appState.svelte';
 
 	let query = $state('');
@@ -32,6 +33,8 @@
 	const handleDescriptorClick = (descriptor: string) => {
 		query = descriptor;
 	};
+
+	let showNewBundleModal = $state(false);
 </script>
 
 <div class="container mx-auto p-4">
@@ -41,13 +44,35 @@
 		Explore and contribute to SPOT's OpenStreetMap tag mapping database.
 	</p>
 
-	<input
-		bind:value={query}
-		placeholder="Search for tags (e.g., airport)"
-		class="w-full px-4 py-2 border rounded-lg mb-4"
-	/>
+	<div class="flex gap-2 mb-4">
+		<input
+			bind:value={query}
+			placeholder="Search for tags (e.g., airport)"
+			class="flex-1 px-4 py-2 border rounded-lg"
+		/>
+		<button
+			onclick={() => (showNewBundleModal = true)}
+			class="px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-lg transition-colors whitespace-nowrap flex items-center gap-2"
+		>
+			<svg
+				xmlns="http://www.w3.org/2000/svg"
+				class="w-4 h-4"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			>
+				<path d="M5 12h14" />
+				<path d="M12 5v14" />
+			</svg>
+			New Bundle
+		</button>
+	</div>
 
 	<EditorModal isOpen={!!tagStore.selectedResult} onClose={handleCloseEditor} />
+	<NewBundleModal isOpen={showNewBundleModal} onClose={() => (showNewBundleModal = false)} />
 
 	{#if tagQuery.isLoading}
 		<p class="text-gray-600">Loading...</p>
