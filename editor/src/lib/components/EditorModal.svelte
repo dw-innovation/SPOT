@@ -15,10 +15,13 @@
 
 	let showSuccessPopover = $state(false);
 	let prUrl = $state('');
+	let descriptors = $state('');
 
 	$effect(() => {
 		if (isOpen) {
 			document.body.style.overflow = 'hidden';
+			// Populate descriptors from the selected result (pipe-separated → comma-separated for display)
+			descriptors = tagStore.selectedResult?.descriptors?.join(', ') ?? '';
 		} else {
 			document.body.style.overflow = '';
 		}
@@ -27,17 +30,19 @@
 	const createPRMutation = createMutation(() => ({
 		mutationFn: async ({
 			clusterId,
-			humanReadable
+			humanReadable,
+			descriptors
 		}: {
 			clusterId: string;
 			humanReadable: string;
+			descriptors: string;
 		}) => {
 			const response = await fetch('/api/create-pr', {
 				method: 'POST',
 				headers: {
 					'Content-Type': 'application/json'
 				},
-				body: JSON.stringify({ clusterId, humanReadable })
+				body: JSON.stringify({ clusterId, humanReadable, descriptors })
 			});
 
 			const data = await response.json();
@@ -74,9 +79,17 @@
 
 		const humanReadable = imrToHumanReadable(tagStore.imr);
 
+		// Normalize descriptors: split on comma or pipe, trim, rejoin with pipe
+		const normalizedDescriptors = descriptors
+			.split(/[,|]/)
+			.map((d) => d.trim())
+			.filter(Boolean)
+			.join('|');
+
 		createPRMutation.mutate({
 			clusterId: tagStore.selectedResult.cluster_id,
-			humanReadable
+			humanReadable,
+			descriptors: normalizedDescriptors
 		});
 	};
 
@@ -146,14 +159,32 @@
 					</div>
 				</div>
 
-				<div class="px-6 py-4">
-					<div class="space-y-2">
-						{#each tagStore.imr as imrGroup, index}
-							<TagLogicGroup {imrGroup} {index} editable={true} />
-						{/each}
-						{#if tagStore.imr.length === 0}
-							<AddBar pathString="imr" path={[]} />
-						{/if}
+				<div class="px-6 py-4 space-y-6">
+					<!-- Descriptors -->
+					<div>
+						<label for="edit-descriptors" class="block text-sm font-medium text-gray-700 mb-1">
+							Descriptors
+							<span class="text-gray-400 font-normal">(comma or pipe separated)</span>
+						</label>
+						<input
+							id="edit-descriptors"
+							bind:value={descriptors}
+							placeholder="e.g. picnic area, picnic site, picnic table"
+							class="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+						/>
+					</div>
+
+					<!-- Tag rules -->
+					<div>
+						<p class="text-sm font-medium text-gray-700 mb-2">Tag rules</p>
+						<div class="space-y-2">
+							{#each tagStore.imr as imrGroup, index}
+								<TagLogicGroup {imrGroup} {index} editable={true} />
+							{/each}
+							{#if tagStore.imr.length === 0}
+								<AddBar pathString="imr" path={[]} />
+							{/if}
+						</div>
 					</div>
 				</div>
 			</div>

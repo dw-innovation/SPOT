@@ -2,12 +2,56 @@ import { json } from '@sveltejs/kit';
 import { GITHUB_TOKEN } from '$env/static/private';
 import type { RequestHandler } from './$types';
 
+// CSV columns: index(0), descriptors(1), area/point(2), core/prop(3), tags(4)
+const COL_INDEX = 0;
+const COL_DESCRIPTORS = 1;
+const COL_TAGS = 4;
+
+/**
+ * Parse a single CSV line respecting quoted fields.
+ * Handles the format: field,field,"field with, commas",field
+ */
+function parseCsvLine(line: string): string[] {
+	const fields: string[] = [];
+	let current = '';
+	let inQuotes = false;
+
+	for (let i = 0; i < line.length; i++) {
+		const ch = line[i];
+		if (ch === '"') {
+			inQuotes = !inQuotes;
+		} else if (ch === ',' && !inQuotes) {
+			fields.push(current);
+			current = '';
+		} else {
+			current += ch;
+		}
+	}
+	fields.push(current);
+	return fields;
+}
+
+/**
+ * Serialize fields back to a CSV line, quoting the tags field if it contains commas.
+ */
+function serializeCsvLine(fields: string[]): string {
+	return fields
+		.map((field, i) => {
+			// Quote tags field if it contains commas
+			if (i === COL_TAGS && field.includes(',')) {
+				return `"${field}"`;
+			}
+			return field;
+		})
+		.join(',');
+}
+
 export const POST: RequestHandler = async ({ request }) => {
 	if (!GITHUB_TOKEN) {
 		return json({ error: 'GitHub token not configured' }, { status: 500 });
 	}
 
-	const { clusterId, humanReadable } = await request.json();
+	const { clusterId, humanReadable, descriptors } = await request.json();
 
 	if (!clusterId || !humanReadable) {
 		return json({ error: 'Missing required fields: clusterId and humanReadable' }, { status: 400 });
@@ -71,7 +115,9 @@ export const POST: RequestHandler = async ({ request }) => {
 
 		if (!createBranchResponse.ok) {
 			const errorData = await createBranchResponse.json();
-			throw new Error(`Failed to create branch: ${errorData.message || createBranchResponse.statusText}`);
+			throw new Error(
+				`Failed to create branch: ${errorData.message || createBranchResponse.statusText}`
+			);
 		}
 
 		// Fetch CSV file
@@ -93,7 +139,7 @@ export const POST: RequestHandler = async ({ request }) => {
 		const fileSha = fileData.sha;
 		const currentContent = Buffer.from(fileData.content, 'base64').toString('utf-8');
 
-		// Parse CSV and update the tags column
+		// Parse CSV and update the matching row
 		const lines = currentContent.split('\n');
 		const updatedLines: string[] = [];
 		let rowUpdated = false;
@@ -107,22 +153,20 @@ export const POST: RequestHandler = async ({ request }) => {
 				continue;
 			}
 
-			// Skip empty lines
+			// Preserve empty lines (e.g. trailing newline)
 			if (!line.trim()) {
-				if (i === lines.length - 1) {
-					// Keep final empty line
-					updatedLines.push(line);
-				}
+				updatedLines.push(line);
 				continue;
 			}
 
-			// Parse CSV line (simple parsing - assumes no commas in quoted fields for now)
-			const columns = line.split(',');
+			const fields = parseCsvLine(line);
 
-			if (columns.length > 0 && columns[0] === clusterId) {
-				// Found the row - update the "tags" column (column index 1)
-				columns[1] = humanReadable;
-				updatedLines.push(columns.join(','));
+			if (fields[COL_INDEX] === clusterId) {
+				fields[COL_TAGS] = humanReadable;
+				if (descriptors) {
+					fields[COL_DESCRIPTORS] = descriptors;
+				}
+				updatedLines.push(serializeCsvLine(fields));
 				rowUpdated = true;
 			} else {
 				updatedLines.push(line);
@@ -146,7 +190,7 @@ export const POST: RequestHandler = async ({ request }) => {
 					'Content-Type': 'application/json'
 				},
 				body: JSON.stringify({
-					message: `Update tags for cluster ${clusterId}`,
+					message: `Update OSM tag bundle for cluster ${clusterId.substring(0, 8)}`,
 					content: Buffer.from(newContent).toString('base64'),
 					sha: fileSha,
 					branch: branchName
@@ -156,10 +200,16 @@ export const POST: RequestHandler = async ({ request }) => {
 
 		if (!updateFileResponse.ok) {
 			const errorData = await updateFileResponse.json();
-			throw new Error(`Failed to update file: ${errorData.message || updateFileResponse.statusText}`);
+			throw new Error(
+				`Failed to update file: ${errorData.message || updateFileResponse.statusText}`
+			);
 		}
 
 		// Create pull request
+		const descriptorList = descriptors
+			? descriptors.split('|').join(', ')
+			: '(unchanged)';
+
 		const prResponse = await fetch(`https://api.github.com/repos/${owner}/${repo}/pulls`, {
 			method: 'POST',
 			headers: {
@@ -168,8 +218,8 @@ export const POST: RequestHandler = async ({ request }) => {
 				'Content-Type': 'application/json'
 			},
 			body: JSON.stringify({
-				title: `Update OSM tags for cluster ${clusterId.substring(0, 8)}`,
-				body: `This PR updates the OSM tags in \`${filePath}\`\n\n## Changes\n\n**Cluster ID:** \`${clusterId}\`\n\n**New Tags:**\n\`\`\`\n${humanReadable}\n\`\`\``,
+				title: `Update OSM tag bundle (cluster ${clusterId.substring(0, 8)})`,
+				body: `This PR updates an OSM tag bundle in \`${filePath}\`\n\n## Changes\n\n**Cluster ID:** \`${clusterId}\`\n\n**Descriptors:** ${descriptorList}\n\n**New Tags:**\n\`\`\`\n${humanReadable}\n\`\`\``,
 				head: branchName,
 				base: defaultBranch
 			})
