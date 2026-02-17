@@ -29,7 +29,6 @@
 	<div class="flex justify-between items-start mb-2">
 		<h3 class="text-lg font-semibold">{result.name}</h3>
 		<div class="flex items-center gap-2">
-			<span class="text-sm text-gray-600">Score: {result.score.toFixed(3)}</span>
 			{#if !editable}
 				<button
 					onclick={handleSelectForEdit}
