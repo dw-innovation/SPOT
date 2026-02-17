@@ -22,7 +22,19 @@
 		createQuery(() => ({
 			queryKey: ['osmTags', debouncedQuery],
 			queryFn: ({ queryKey }) => searchOsmTag({ word: queryKey[1] as string }),
-			enabled: debouncedQuery.length > 0
+			enabled: debouncedQuery.length > 0,
+			select: (results) => {
+				// Deduplicate by cluster_id, keeping the highest-scoring result per cluster
+				const seen = new Map();
+				for (const result of results) {
+					const key = result.cluster_id ?? result.name;
+					const existing = seen.get(key);
+					if (!existing || result.score > existing.score) {
+						seen.set(key, result);
+					}
+				}
+				return [...seen.values()];
+			}
 		}))
 	);
 
