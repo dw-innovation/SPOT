@@ -32,6 +32,30 @@ function parseCsvLine(line: string): string[] {
 }
 
 /**
+ * Produce a diff-fenced code block showing only the tokens that changed.
+ * Tokens removed from `oldVal` get a `- ` line; tokens added in `newVal` get a `+ ` line.
+ * Unchanged tokens are omitted.
+ * If nothing changed, returns a plain code block with the current value.
+ */
+function tokenDiff(oldVal: string, newVal: string, separator: RegExp): string {
+	if (oldVal === newVal) return `\`\`\`\n${oldVal}\n\`\`\``;
+
+	const oldTokens = oldVal.split(separator).map((t) => t.trim()).filter(Boolean);
+	const newTokens = newVal.split(separator).map((t) => t.trim()).filter(Boolean);
+	const oldSet = new Set(oldTokens);
+	const newSet = new Set(newTokens);
+
+	const removed = oldTokens.filter((t) => !newSet.has(t));
+	const added = newTokens.filter((t) => !oldSet.has(t));
+
+	const lines: string[] = [];
+	for (const t of removed) lines.push(`- ${t}`);
+	for (const t of added) lines.push(`+ ${t}`);
+
+	return `\`\`\`diff\n${lines.join('\n')}\n\`\`\``;
+}
+
+/**
  * Serialize fields back to a CSV line, quoting the tags field if it contains commas.
  */
 function serializeCsvLine(fields: string[]): string {
@@ -143,6 +167,8 @@ export const POST: RequestHandler = async ({ request }) => {
 		const lines = currentContent.split('\n');
 		const updatedLines: string[] = [];
 		let rowUpdated = false;
+		let oldDescriptors = '';
+		let oldTags = '';
 
 		for (let i = 0; i < lines.length; i++) {
 			const line = lines[i];
@@ -162,6 +188,8 @@ export const POST: RequestHandler = async ({ request }) => {
 			const fields = parseCsvLine(line);
 
 			if (fields[COL_INDEX] === clusterId) {
+				oldDescriptors = fields[COL_DESCRIPTORS] ?? '';
+				oldTags = fields[COL_TAGS] ?? '';
 				fields[COL_TAGS] = humanReadable;
 				if (descriptors) {
 					fields[COL_DESCRIPTORS] = descriptors;
@@ -205,11 +233,12 @@ export const POST: RequestHandler = async ({ request }) => {
 			);
 		}
 
-		// Create pull request
-		const descriptorList = descriptors
-			? descriptors.split('|').join(', ')
-			: '(unchanged)';
+		// Build token-level diff sections for descriptors and tags
+		const newDescriptors = descriptors || oldDescriptors;
+		const descriptorsDiff = tokenDiff(oldDescriptors, newDescriptors, /[|]/);
+		const tagsDiff = tokenDiff(oldTags, humanReadable, /,\s*/);
 
+		// Create pull request
 		const prResponse = await fetch(`https://api.github.com/repos/${owner}/${repo}/pulls`, {
 			method: 'POST',
 			headers: {
@@ -219,7 +248,7 @@ export const POST: RequestHandler = async ({ request }) => {
 			},
 			body: JSON.stringify({
 				title: `Update OSM tag bundle (cluster ${clusterId.substring(0, 8)})`,
-				body: `This PR updates an OSM tag bundle in \`${filePath}\`\n\n## Changes\n\n**Cluster ID:** \`${clusterId}\`\n\n**Descriptors:** ${descriptorList}\n\n**New Tags:**\n\`\`\`\n${humanReadable}\n\`\`\``,
+				body: `This PR updates an OSM tag bundle in \`${filePath}\`\n\n**Cluster ID:** \`${clusterId}\`\n\n## Descriptors\n\n${descriptorsDiff}\n\n## Tags\n\n${tagsDiff}`,
 				head: branchName,
 				base: defaultBranch
 			})
