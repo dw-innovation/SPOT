@@ -5,6 +5,7 @@
 	import { createMutation } from '@tanstack/svelte-query';
 	import { onMount } from 'svelte';
 	import { imrToHumanReadable } from '$lib/services';
+	import PRSuccessModal from './PRSuccessModal.svelte';
 
 	interface Props {
 		isOpen: boolean;
@@ -251,56 +252,6 @@
 	</div>
 
 	{#if showSuccessPopover}
-		<div
-			class="fixed top-4 right-4 z-60 bg-green-500 text-white px-6 py-4 rounded-lg shadow-xl flex items-center gap-4 animate-slide-in"
-		>
-			<svg class="w-6 h-6 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-				<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
-			</svg>
-			<div class="flex flex-col">
-				<span class="font-semibold">Pull Request Created!</span>
-				<div class="flex items-center gap-2 mt-1">
-					<a
-						href={prUrl}
-						target="_blank"
-						rel="noopener noreferrer"
-						class="text-sm underline hover:text-green-100"
-					>
-						View Pull Request on GitHub →
-					</a>
-				</div>
-			</div>
-			<button
-				onclick={() => (showSuccessPopover = false)}
-				class="ml-4 hover:bg-green-600 rounded p-1 transition-colors"
-				aria-label="Close notification"
-			>
-				<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-					<path
-						stroke-linecap="round"
-						stroke-linejoin="round"
-						stroke-width="2"
-						d="M6 18L18 6M6 6l12 12"
-					/>
-				</svg>
-			</button>
-		</div>
+		<PRSuccessModal {prUrl} onClose={() => (showSuccessPopover = false)} />
 	{/if}
 {/if}
-
-<style>
-	@keyframes slide-in {
-		from {
-			transform: translateX(100%);
-			opacity: 0;
-		}
-		to {
-			transform: translateX(0);
-			opacity: 1;
-		}
-	}
-
-	.animate-slide-in {
-		animation: slide-in 0.3s ease-out;
-	}
-</style>
