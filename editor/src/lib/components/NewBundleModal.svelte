@@ -73,9 +73,6 @@
 			prUrl = data.prUrl;
 			showSuccessPopover = true;
 			navigator.clipboard.writeText(data.prUrl);
-			setTimeout(() => {
-				showSuccessPopover = false;
-			}, 5000);
 		},
 		onError: (error: any) => {
 			console.error('Error creating bundle:', error);

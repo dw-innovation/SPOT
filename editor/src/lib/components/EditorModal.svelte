@@ -59,10 +59,6 @@
 			showSuccessPopover = true;
 
 			navigator.clipboard.writeText(data.prUrl);
-
-			setTimeout(() => {
-				showSuccessPopover = false;
-			}, 5000);
 		},
 		onError: (error: any) => {
 			console.error('Error submitting suggestion:', error);
