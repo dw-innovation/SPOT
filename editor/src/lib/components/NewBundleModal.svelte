@@ -3,7 +3,7 @@
 	import AddBar from './AddBar.svelte';
 	import { tagStore } from '$lib/stores/appState.svelte';
 	import { createMutation } from '@tanstack/svelte-query';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { imrToHumanReadable } from '$lib/services';
 	import PRSuccessModal from './PRSuccessModal.svelte';
 
@@ -26,6 +26,7 @@
 			document.body.style.overflow = 'hidden';
 			// Clear the IMR for a fresh new bundle
 			tagStore.setSelectedResult(null);
+			untrack(() => tagStore.addRuleOrGroup('imr', { and: [] }));
 			// Pre-fill descriptors from the search query
 			descriptors = initialDescriptor;
 		} else {
@@ -188,16 +189,6 @@
 							{/if}
 						</div>
 					</div>
-
-					<!-- Preview -->
-					{#if tagStore.imr.length > 0}
-						<div class="p-3 bg-blue-50 rounded border border-blue-200">
-							<div class="text-xs font-medium text-blue-700 mb-1">Query preview:</div>
-							<div class="text-sm text-blue-900 font-mono break-all">
-								{imrToHumanReadable(tagStore.imr)}
-							</div>
-						</div>
-					{/if}
 				</div>
 			</div>
 		</div>
