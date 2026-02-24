@@ -91,6 +91,47 @@
 	{:else if tagQuery.isError}
 		<p class="text-red-600">Error: {tagQuery.error.message}</p>
 	{:else if tagQuery.data}
+		<p class="text-sm text-gray-500 mb-3 jus">
+			Semantically near bundles — click
+			<span
+				class="inline-flex items-center gap-0.5 px-1.5 py-0.5 bg-blue-500 text-white text-xs rounded align-middle"
+			>
+				<svg
+					xmlns="http://www.w3.org/2000/svg"
+					class="w-3 h-3"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+				>
+					<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+					<path d="m15 5 4 4" />
+				</svg>
+				Edit
+			</span>
+			to suggest changes to OSM tags or descriptors. If no bundle matches your search,
+			<button
+				onclick={() => (showNewBundleModal = true)}
+				class="inline-flex items-center gap-0.5 px-1.5 py-0.5 bg-blue-500 hover:bg-blue-600 text-white text-xs rounded align-middle transition-colors cursor-pointer"
+			>
+				<svg
+					xmlns="http://www.w3.org/2000/svg"
+					class="w-3 h-3"
+					viewBox="0 0 24 24"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="2"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+				>
+					<path d="M5 12h14" />
+					<path d="M12 5v14" />
+				</svg>
+				add a new bundle</button
+			>.
+		</p>
 		<div class="space-y-4">
 			{#each tagQuery.data as result}
 				<TagSearchResult {result} onDescriptorClick={handleDescriptorClick} />
