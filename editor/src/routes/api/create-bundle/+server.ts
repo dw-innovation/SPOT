@@ -8,13 +8,10 @@ export const POST: RequestHandler = async ({ request }) => {
 		return json({ error: 'GitHub token not configured' }, { status: 500 });
 	}
 
-	const { descriptors, areaOrPoint, coreOrProp, humanReadable } = await request.json();
+	const { descriptors, humanReadable } = await request.json();
 
-	if (!descriptors || !areaOrPoint || !coreOrProp || !humanReadable) {
-		return json(
-			{ error: 'Missing required fields: descriptors, areaOrPoint, coreOrProp, humanReadable' },
-			{ status: 400 }
-		);
+	if (!descriptors || !humanReadable) {
+		return json({ error: 'Missing required fields: descriptors,  humanReadable' }, { status: 400 });
 	}
 
 	try {
@@ -101,7 +98,7 @@ export const POST: RequestHandler = async ({ request }) => {
 		const currentContent = Buffer.from(fileData.content, 'base64').toString('utf-8');
 
 		// Append new row (strip trailing newline, add row, restore newline)
-		const newRow = `${clusterId},${descriptors},${areaOrPoint},${coreOrProp},${humanReadable}`;
+		const newRow = `${clusterId},${descriptors},POINT/AREA,CORE/PROP,${humanReadable}`;
 		const newContent = currentContent.trimEnd() + '\n' + newRow + '\n';
 
 		// Update file in new branch
@@ -141,7 +138,7 @@ export const POST: RequestHandler = async ({ request }) => {
 			},
 			body: JSON.stringify({
 				title: `Add new OSM tag bundle: ${firstDescriptor}`,
-				body: `This PR adds a new OSM tag bundle to \`${filePath}\`\n\n## New Bundle\n\n**Cluster ID:** \`${clusterId}\`\n**Descriptors:** ${descriptors.split('|').join(', ')}\n**Geometry:** ${areaOrPoint}\n**Type:** ${coreOrProp}\n\n**Tags:**\n\`\`\`\n${humanReadable}\n\`\`\``,
+				body: `This PR adds a new OSM tag bundle to \`${filePath}\`\n\n## New Bundle\n\n**Cluster ID:** \`${clusterId}\`\n**Descriptors:** ${descriptors.split('|').join(', ')}\n\n**Tags:**\n\`\`\`\n${humanReadable}\n\`\`\``,
 				head: branchName,
 				base: defaultBranch
 			})

@@ -91,8 +91,8 @@
 	{:else if tagQuery.isError}
 		<p class="text-red-600">Error: {tagQuery.error.message}</p>
 	{:else if tagQuery.data}
-		<p class="text-sm text-gray-500 mb-3 jus">
-			Semantically near bundles — click
+		<p class="text-sm text-gray-500 mb-3">
+			These are semantically similar bundles from the SPOT tag database. Click the
 			<span
 				class="inline-flex items-center gap-0.5 px-1.5 py-0.5 bg-blue-500 text-white text-xs rounded align-middle"
 			>
@@ -111,7 +111,9 @@
 				</svg>
 				Edit
 			</span>
-			to suggest changes to OSM tags or descriptors. If no bundle matches your search,
+			button on any bundle to suggest changes to its OSM tag rules or descriptors. Your
+			suggestion will be submitted as a pull request for the DW team to review. If no existing
+			bundle matches what you're looking for, you can
 			<button
 				onclick={() => (showNewBundleModal = true)}
 				class="inline-flex items-center gap-0.5 px-1.5 py-0.5 bg-blue-500 hover:bg-blue-600 text-white text-xs rounded align-middle transition-colors cursor-pointer"
@@ -130,7 +132,8 @@
 					<path d="M12 5v14" />
 				</svg>
 				add a new bundle</button
-			>.
+			>
+			to propose an entirely new tag mapping.
 		</p>
 		<div class="space-y-4">
 			{#each tagQuery.data as result}

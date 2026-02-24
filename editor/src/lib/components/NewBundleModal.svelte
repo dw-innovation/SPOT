@@ -16,8 +16,6 @@
 	let { isOpen, onClose, initialDescriptor = '' }: Props = $props();
 
 	let descriptors = $state('');
-	let areaOrPoint = $state<'area' | 'point'>('point');
-	let coreOrProp = $state<'core' | 'prop'>('core');
 	let showSuccessPopover = $state(false);
 	let prUrl = $state('');
 
@@ -37,8 +35,6 @@
 
 	const handleClose = () => {
 		descriptors = '';
-		areaOrPoint = 'point';
-		coreOrProp = 'core';
 		showSuccessPopover = false;
 		onClose();
 	};
@@ -46,19 +42,15 @@
 	const createBundleMutation = createMutation(() => ({
 		mutationFn: async ({
 			descriptors,
-			areaOrPoint,
-			coreOrProp,
 			humanReadable
 		}: {
 			descriptors: string;
-			areaOrPoint: string;
-			coreOrProp: string;
 			humanReadable: string;
 		}) => {
 			const response = await fetch('/api/create-bundle', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ descriptors, areaOrPoint, coreOrProp, humanReadable })
+				body: JSON.stringify({ descriptors, humanReadable })
 			});
 
 			const data = await response.json();
@@ -101,8 +93,6 @@
 
 		createBundleMutation.mutate({
 			descriptors: normalizedDescriptors,
-			areaOrPoint,
-			coreOrProp,
 			humanReadable
 		});
 	};
@@ -184,44 +174,6 @@
 							placeholder="e.g. picnic area, picnic site, picnic table"
 							class="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
 						/>
-					</div>
-
-					<!-- Area / Point + Core / Prop -->
-					<div class="flex gap-6">
-						<div>
-							<p class="text-sm font-medium text-gray-700 mb-1">Geometry type</p>
-							<div class="flex gap-3">
-								{#each ['point', 'area'] as option}
-									<label class="flex items-center gap-1.5 text-sm cursor-pointer">
-										<input
-											type="radio"
-											name="areaOrPoint"
-											value={option}
-											bind:group={areaOrPoint}
-											class="accent-blue-500"
-										/>
-										{option}
-									</label>
-								{/each}
-							</div>
-						</div>
-						<div>
-							<p class="text-sm font-medium text-gray-700 mb-1">Bundle type</p>
-							<div class="flex gap-3">
-								{#each ['core', 'prop'] as option}
-									<label class="flex items-center gap-1.5 text-sm cursor-pointer">
-										<input
-											type="radio"
-											name="coreOrProp"
-											value={option}
-											bind:group={coreOrProp}
-											class="accent-blue-500"
-										/>
-										{option}
-									</label>
-								{/each}
-							</div>
-						</div>
 					</div>
 
 					<!-- Tag rules -->
