@@ -177,6 +177,16 @@
 						/>
 					</div>
 
+					<p class="text-sm text-gray-500 mb-4">
+						If you're an OSM expert feel free to edit the OSM tags. If you need help with OSM tags,
+						visit <a
+							href="https://taginfo.openstreetmap.org"
+							target="_blank"
+							rel="noopener noreferrer"
+							class="text-blue-500 hover:underline">Tag Info</a
+						>.
+					</p>
+
 					<!-- Tag rules -->
 					<div>
 						<p class="text-sm font-medium text-gray-700 mb-2">Tag rules</p>

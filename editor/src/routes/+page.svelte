@@ -53,7 +53,8 @@
 	<h1 class="text-2xl font-bold mb-4">SPOT OSM Tag Bundle editor</h1>
 
 	<p class="text-gray-600 mb-4">
-		Explore and contribute to SPOT's OpenStreetMap tag mapping database.
+		Explore and contribute to SPOT's OpenStreetMap tag mapping database. SPOT uses this search to
+		map a detected entity to its corresponding OSM tag bundle.
 	</p>
 
 	<div class="flex gap-2 mb-4">
@@ -84,7 +85,11 @@
 	</div>
 
 	<EditorModal isOpen={!!tagStore.selectedResult} onClose={handleCloseEditor} />
-	<NewBundleModal isOpen={showNewBundleModal} onClose={() => (showNewBundleModal = false)} initialDescriptor={query} />
+	<NewBundleModal
+		isOpen={showNewBundleModal}
+		onClose={() => (showNewBundleModal = false)}
+		initialDescriptor={query}
+	/>
 
 	{#if tagQuery.isLoading}
 		<p class="text-gray-600">Loading...</p>
@@ -111,9 +116,9 @@
 				</svg>
 				Edit
 			</span>
-			button on any bundle to suggest changes to its OSM tag rules or descriptors. Your
-			suggestion will be submitted as a pull request for the DW team to review. If no existing
-			bundle matches what you're looking for, you can
+			button on any bundle to suggest changes to its OSM tag rules or descriptors. Your suggestion will
+			be submitted as a pull request for the DW team to review. If no existing bundle matches what you're
+			looking for, you can
 			<button
 				onclick={() => (showNewBundleModal = true)}
 				class="inline-flex items-center gap-0.5 px-1.5 py-0.5 bg-blue-500 hover:bg-blue-600 text-white text-xs rounded align-middle transition-colors cursor-pointer"
