@@ -1,4 +1,3 @@
-import { PUBLIC_TAG_API } from '$env/static/public';
 import type {
 	OsmTagSearchParams,
 	OsmTagSearchResult,
@@ -29,7 +28,7 @@ export const fetchWithParams = async <T = unknown>(
 };
 
 export const searchOsmTag = async (params: OsmTagSearchParams): Promise<OsmTagSearchResult[]> => {
-	return fetchWithParams<OsmTagSearchResult[]>(PUBLIC_TAG_API, {
+	return fetchWithParams<OsmTagSearchResult[]>('/api/search', {
 		word: params.word,
 		limit: params.limit ?? 5,
 		detail: params.detail ?? false
