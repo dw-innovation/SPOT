@@ -1,5 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { GITHUB_TOKEN } from '$env/static/private';
+import { GITHUB_TOKEN, GITHUB_ASSIGNEE } from '$env/static/private';
 import type { RequestHandler } from './$types';
 
 // CSV columns: index(0), descriptors(1), area/point(2), core/prop(3), tags(4)
@@ -260,6 +260,24 @@ export const POST: RequestHandler = async ({ request }) => {
 		}
 
 		const prData = await prResponse.json();
+
+		if (GITHUB_ASSIGNEE) {
+			await fetch(
+				`https://api.github.com/repos/${owner}/${repo}/issues/${prData.number}/assignees`,
+				{
+					method: 'POST',
+					headers: {
+						Authorization: `Bearer ${GITHUB_TOKEN}`,
+						Accept: 'application/vnd.github.v3+json',
+						'Content-Type': 'application/json'
+					},
+					body: JSON.stringify({
+						assignees: [GITHUB_ASSIGNEE]
+					})
+				}
+			);
+		}
+
 		return json({ success: true, prUrl: prData.html_url });
 	} catch (error) {
 		console.error('Error creating PR:', error);
