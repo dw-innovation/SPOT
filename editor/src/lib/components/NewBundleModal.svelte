@@ -10,9 +10,10 @@
 	interface Props {
 		isOpen: boolean;
 		onClose: () => void;
+		initialDescriptor?: string;
 	}
 
-	let { isOpen, onClose }: Props = $props();
+	let { isOpen, onClose, initialDescriptor = '' }: Props = $props();
 
 	let descriptors = $state('');
 	let areaOrPoint = $state<'area' | 'point'>('point');
@@ -27,6 +28,8 @@
 			document.body.style.overflow = 'hidden';
 			// Clear the IMR for a fresh new bundle
 			tagStore.setSelectedResult(null);
+			// Pre-fill descriptors from the search query
+			descriptors = initialDescriptor;
 		} else {
 			document.body.style.overflow = '';
 		}

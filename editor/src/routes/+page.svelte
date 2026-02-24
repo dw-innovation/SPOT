@@ -84,7 +84,7 @@
 	</div>
 
 	<EditorModal isOpen={!!tagStore.selectedResult} onClose={handleCloseEditor} />
-	<NewBundleModal isOpen={showNewBundleModal} onClose={() => (showNewBundleModal = false)} />
+	<NewBundleModal isOpen={showNewBundleModal} onClose={() => (showNewBundleModal = false)} initialDescriptor={query} />
 
 	{#if tagQuery.isLoading}
 		<p class="text-gray-600">Loading...</p>
