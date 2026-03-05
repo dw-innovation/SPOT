@@ -6,9 +6,10 @@
 	import EditorModal from '$lib/components/EditorModal.svelte';
 	import NewBundleModal from '$lib/components/NewBundleModal.svelte';
 	import { tagStore } from '$lib/stores/appState.svelte';
-
-	let query = $state('');
-	let debouncedQuery = $state('');
+	import { page } from '$app/state';
+	const initialQuery = page.url.searchParams.get('q') ?? '';
+	let query = $state(initialQuery);
+	let debouncedQuery = $state(initialQuery);
 
 	const updateDebouncedQuery = debounce((value: string) => {
 		debouncedQuery = value;
@@ -16,6 +17,12 @@
 
 	$effect(() => {
 		updateDebouncedQuery(query);
+	});
+
+	$effect(() => {
+		const q = debouncedQuery;
+		const url = q ? `/?q=${encodeURIComponent(q)}` : '/';
+		history.replaceState(history.state, '', url);
 	});
 
 	const tagQuery = $derived(
