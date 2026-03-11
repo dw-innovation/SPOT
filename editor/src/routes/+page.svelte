@@ -61,8 +61,16 @@
 	<header class="bg-white border-b border-gray-200">
 		<div class="max-w-5xl mx-auto px-4 sm:px-6 py-5">
 			<h1 class="text-2xl font-bold tracking-tight text-gray-900">SPOT OSM Tag Bundle Editor</h1>
-			<p class="mt-1 text-sm text-gray-500">
-				Explore and contribute to SPOT's OpenStreetMap tag mapping database.
+			<p class="mt-1 text-sm text-gray-500 max-w-2xl">
+				<a
+					href="https://findthatspot.io"
+					target="_blank"
+					rel="noopener noreferrer"
+					class="text-blue-500 hover:underline">SPOT</a
+				>
+				turns natural language into geospatial searches over OpenStreetMap. This editor lets journalists,
+				researchers, and mappers search, edit, and propose new OSM tag bundles that power SPOT's understanding
+				of the world.
 			</p>
 		</div>
 	</header>
