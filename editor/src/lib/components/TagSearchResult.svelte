@@ -2,7 +2,6 @@
 	import type { OsmTagSearchResult } from '$lib/types';
 	import TagLogicGroup from './TagLogicGroup.svelte';
 	import { tagStore } from '$lib/stores/appState.svelte';
-	import { imrToHumanReadable } from '$lib/services';
 
 	interface Props {
 		result: OsmTagSearchResult;
@@ -58,9 +57,11 @@
 	<div class="px-5 py-3">
 		{#if result.descriptors && result.descriptors.length > 0}
 			<div class="mb-3">
-				<p class="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5">Descriptors</p>
+				<p class="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5">
+					Descriptors
+				</p>
 				<div class="flex flex-wrap gap-1.5">
-					{#each result.descriptors as descriptor}
+					{#each result.descriptors as descriptor (descriptor)}
 						<button
 							onclick={() => handleDescriptorClick(descriptor)}
 							class="px-2 py-0.5 text-xs bg-gray-100 text-gray-600 rounded-full hover:bg-blue-50 hover:text-blue-700 transition-colors cursor-pointer"
@@ -76,7 +77,7 @@
 		<div>
 			<p class="text-[11px] font-medium text-gray-400 uppercase tracking-wide mb-1.5">Tag Rules</p>
 			<div class="space-y-2">
-				{#each result.imr as imrGroup, index}
+				{#each result.imr as imrGroup, index (index)}
 					<TagLogicGroup {imrGroup} {index} {editable} />
 				{/each}
 			</div>
