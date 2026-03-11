@@ -1,5 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { GITHUB_TOKEN, GITHUB_ASSIGNEE } from '$env/static/private';
+import { escapeCsvField, isValidUuid } from '$lib/sanitize';
 import type { RequestHandler } from './$types';
 
 // CSV columns: index(0), descriptors(1), area/point(2), core/prop(3), tags(4)
@@ -56,18 +57,10 @@ function tokenDiff(oldVal: string, newVal: string, separator: RegExp): string {
 }
 
 /**
- * Serialize fields back to a CSV line, quoting the tags field if it contains commas.
+ * Serialize fields back to a CSV line, properly escaping all fields (RFC 4180).
  */
 function serializeCsvLine(fields: string[]): string {
-	return fields
-		.map((field, i) => {
-			// Quote tags field if it contains commas
-			if (i === COL_TAGS && field.includes(',')) {
-				return `"${field}"`;
-			}
-			return field;
-		})
-		.join(',');
+	return fields.map((field) => escapeCsvField(field)).join(',');
 }
 
 export const POST: RequestHandler = async ({ request }) => {
@@ -79,6 +72,10 @@ export const POST: RequestHandler = async ({ request }) => {
 
 	if (!clusterId || !humanReadable) {
 		return json({ error: 'Missing required fields: clusterId and humanReadable' }, { status: 400 });
+	}
+
+	if (!isValidUuid(clusterId)) {
+		return json({ error: 'Invalid clusterId format' }, { status: 400 });
 	}
 
 	try {

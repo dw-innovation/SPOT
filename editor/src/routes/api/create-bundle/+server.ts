@@ -1,5 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { GITHUB_TOKEN, GITHUB_ASSIGNEE } from '$env/static/private';
+import { escapeCsvField } from '$lib/sanitize';
 import type { RequestHandler } from './$types';
 import { randomUUID } from 'crypto';
 
@@ -98,7 +99,8 @@ export const POST: RequestHandler = async ({ request }) => {
 		const currentContent = Buffer.from(fileData.content, 'base64').toString('utf-8');
 
 		// Append new row (strip trailing newline, add row, restore newline)
-		const newRow = `${clusterId},${descriptors},POINT/AREA,CORE/PROP,${humanReadable}`;
+		const fields = [clusterId, descriptors, 'POINT/AREA', 'CORE/PROP', humanReadable];
+		const newRow = fields.map((f) => escapeCsvField(f)).join(',');
 		const newContent = currentContent.trimEnd() + '\n' + newRow + '\n';
 
 		// Update file in new branch
