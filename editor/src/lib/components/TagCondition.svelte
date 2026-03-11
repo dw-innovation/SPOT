@@ -24,7 +24,7 @@
 
 <div class="flex items-center gap-2 mb-2 connector-container">
 	<Connectors />
-	<div class="flex items-center gap-2 p-2 bg-white rounded-md shadow-sm border border-gray-200">
+	<div class="flex items-center gap-2 p-2 bg-white rounded-md border border-gray-100">
 		{#if editable}
 			<div class="flex items-end gap-2">
 				<div class="flex flex-col">

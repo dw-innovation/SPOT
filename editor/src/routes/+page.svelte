@@ -56,61 +56,24 @@
 	let showNewBundleModal = $state(false);
 </script>
 
-<div class="container mx-auto p-4">
-	<h1 class="text-2xl font-bold mb-4">SPOT OSM Tag Bundle editor</h1>
+<div class="min-h-screen bg-gray-50/80">
+	<!-- Header -->
+	<header class="bg-white border-b border-gray-200">
+		<div class="max-w-5xl mx-auto px-4 sm:px-6 py-5">
+			<h1 class="text-2xl font-bold tracking-tight text-gray-900">SPOT OSM Tag Bundle Editor</h1>
+			<p class="mt-1 text-sm text-gray-500">
+				Explore and contribute to SPOT's OpenStreetMap tag mapping database.
+			</p>
+		</div>
+	</header>
 
-	<p class="text-gray-600 mb-4">
-		Explore and contribute to SPOT's OpenStreetMap tag mapping database. SPOT uses this search to
-		map a detected entity to its corresponding OSM tag bundle.
-	</p>
-
-	<div class="flex gap-2 mb-4">
-		<input
-			bind:value={query}
-			placeholder="Search for tags (e.g., airport)"
-			class="flex-1 px-4 py-2 border rounded-lg"
-		/>
-		<button
-			onclick={() => (showNewBundleModal = true)}
-			class="px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-lg transition-colors whitespace-nowrap flex items-center gap-2"
-		>
-			<svg
-				xmlns="http://www.w3.org/2000/svg"
-				class="w-4 h-4"
-				viewBox="0 0 24 24"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="2"
-				stroke-linecap="round"
-				stroke-linejoin="round"
-			>
-				<path d="M5 12h14" />
-				<path d="M12 5v14" />
-			</svg>
-			New Bundle
-		</button>
-	</div>
-
-	<EditorModal isOpen={!!tagStore.selectedResult} onClose={handleCloseEditor} />
-	<NewBundleModal
-		isOpen={showNewBundleModal}
-		onClose={() => (showNewBundleModal = false)}
-		initialDescriptor={query}
-	/>
-
-	{#if tagQuery.isLoading}
-		<p class="text-gray-600">Loading...</p>
-	{:else if tagQuery.isError}
-		<p class="text-red-600">Error: {tagQuery.error.message}</p>
-	{:else if tagQuery.data}
-		<p class="text-sm text-gray-500 mb-3">
-			These are semantically similar bundles from the SPOT tag database. Click the
-			<span
-				class="inline-flex items-center gap-0.5 px-1.5 py-0.5 bg-blue-500 text-white text-xs rounded align-middle"
-			>
+	<main class="max-w-5xl mx-auto px-4 sm:px-6 py-6">
+		<!-- Search -->
+		<div class="flex gap-2">
+			<div class="relative flex-1">
 				<svg
 					xmlns="http://www.w3.org/2000/svg"
-					class="w-3 h-3"
+					class="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none"
 					viewBox="0 0 24 24"
 					fill="none"
 					stroke="currentColor"
@@ -118,21 +81,22 @@
 					stroke-linecap="round"
 					stroke-linejoin="round"
 				>
-					<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
-					<path d="m15 5 4 4" />
+					<circle cx="11" cy="11" r="8" />
+					<path d="m21 21-4.3-4.3" />
 				</svg>
-				Edit
-			</span>
-			button on any bundle to suggest changes to its OSM tag rules or descriptors. Your suggestion will
-			be submitted as a pull request for the DW team to review. If no existing bundle matches what you're
-			looking for, you can
+				<input
+					bind:value={query}
+					placeholder="Search for tags (e.g., airport)"
+					class="w-full pl-10 pr-4 py-2.5 bg-white border border-gray-300 rounded-lg shadow-sm text-sm placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-shadow"
+				/>
+			</div>
 			<button
 				onclick={() => (showNewBundleModal = true)}
-				class="inline-flex items-center gap-0.5 px-1.5 py-0.5 bg-blue-500 hover:bg-blue-600 text-white text-xs rounded align-middle transition-colors cursor-pointer"
+				class="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-lg shadow-sm transition-colors whitespace-nowrap flex items-center gap-2"
 			>
 				<svg
 					xmlns="http://www.w3.org/2000/svg"
-					class="w-3 h-3"
+					class="w-4 h-4"
 					viewBox="0 0 24 24"
 					fill="none"
 					stroke="currentColor"
@@ -143,14 +107,62 @@
 					<path d="M5 12h14" />
 					<path d="M12 5v14" />
 				</svg>
-				add a new bundle</button
-			>
-			to propose an entirely new tag mapping.
-		</p>
-		<div class="space-y-4">
-			{#each tagQuery.data as result}
-				<TagSearchResult {result} onDescriptorClick={handleDescriptorClick} />
-			{/each}
+				New Bundle
+			</button>
 		</div>
-	{/if}
+
+		<EditorModal isOpen={!!tagStore.selectedResult} onClose={handleCloseEditor} />
+		<NewBundleModal
+			isOpen={showNewBundleModal}
+			onClose={() => (showNewBundleModal = false)}
+			initialDescriptor={query}
+		/>
+
+		{#if tagQuery.isLoading}
+			<div class="flex items-center gap-2 mt-10 justify-center text-gray-400 text-sm">
+				<svg class="animate-spin w-4 h-4" viewBox="0 0 24 24" fill="none">
+					<circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+					<path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+				</svg>
+				Searching...
+			</div>
+		{:else if tagQuery.isError}
+			<div class="mt-6 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">
+				Error: {tagQuery.error.message}
+			</div>
+		{:else if tagQuery.data}
+			<!-- Results header -->
+			<div class="mt-6 mb-3 flex items-baseline justify-between">
+				<h2 class="text-sm font-medium text-gray-500 uppercase tracking-wide">
+					{tagQuery.data.length} {tagQuery.data.length === 1 ? 'result' : 'results'}
+				</h2>
+				<p class="text-xs text-gray-400">
+					Click
+					<span class="inline-flex items-center gap-0.5 px-1 py-0.5 bg-blue-600 text-white text-[10px] rounded align-middle">
+						<svg xmlns="http://www.w3.org/2000/svg" class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+							<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" /><path d="m15 5 4 4" />
+						</svg>
+						Edit
+					</span>
+					to suggest changes, or
+					<button
+						onclick={() => (showNewBundleModal = true)}
+						class="inline-flex items-center gap-0.5 px-1 py-0.5 bg-blue-600 hover:bg-blue-700 text-white text-[10px] rounded align-middle transition-colors cursor-pointer"
+					>
+						<svg xmlns="http://www.w3.org/2000/svg" class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+							<path d="M5 12h14" /><path d="M12 5v14" />
+						</svg>
+						New Bundle
+					</button>
+					to propose a new mapping.
+				</p>
+			</div>
+
+			<div class="space-y-3">
+				{#each tagQuery.data as result}
+					<TagSearchResult {result} onDescriptorClick={handleDescriptorClick} />
+				{/each}
+			</div>
+		{/if}
+	</main>
 </div>

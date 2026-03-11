@@ -12,7 +12,7 @@
 		width: 0.75rem;
 		height: 100%;
 		border-width: 0 0 0 1px;
-		border-color: black;
+		border-color: #d1d5db;
 		height: calc(50% + 10px);
 		position: absolute;
 		top: -10px;
@@ -22,7 +22,7 @@
 		width: 0.75rem;
 		height: 100%;
 		border-width: 1px 0 0 1px;
-		border-color: black;
+		border-color: #d1d5db;
 		height: calc(50% + 10px);
 		position: absolute;
 		bottom: -10px;
