@@ -9,6 +9,7 @@
 </script>
 
 <svelte:head>
+	<title>SPOT OSM Tag Bundle Editor</title>
 	<link rel="icon" href={favicon} />
 </svelte:head>
 
