@@ -167,7 +167,9 @@
 					<div>
 						<label for="descriptors" class="block text-sm font-medium text-gray-700 mb-1">
 							Descriptors
-							<span class="text-gray-400 font-normal">(comma or pipe separated)</span>
+							<span class="text-gray-400 font-normal"
+								>(comma separated list of natural language terms)</span
+							>
 						</label>
 						<input
 							id="descriptors"
