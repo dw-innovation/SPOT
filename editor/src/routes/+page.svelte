@@ -92,7 +92,7 @@
 			</div>
 			<button
 				onclick={() => (showNewBundleModal = true)}
-				class="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-lg shadow-sm transition-colors whitespace-nowrap flex items-center gap-2"
+				class="px-4 py-2.5 bg-blue-500 hover:bg-blue-600 text-white text-sm font-medium rounded-lg shadow-sm transition-colors whitespace-nowrap flex items-center gap-2"
 			>
 				<svg
 					xmlns="http://www.w3.org/2000/svg"
@@ -138,7 +138,7 @@
 				</h2>
 				<p class="text-xs text-gray-400">
 					Click
-					<span class="inline-flex items-center gap-0.5 px-1 py-0.5 bg-blue-600 text-white text-[10px] rounded align-middle">
+					<span class="inline-flex items-center gap-0.5 px-1 py-0.5 bg-blue-500 text-white text-[10px] rounded align-middle">
 						<svg xmlns="http://www.w3.org/2000/svg" class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 							<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" /><path d="m15 5 4 4" />
 						</svg>
@@ -147,7 +147,7 @@
 					to suggest changes, or
 					<button
 						onclick={() => (showNewBundleModal = true)}
-						class="inline-flex items-center gap-0.5 px-1 py-0.5 bg-blue-600 hover:bg-blue-700 text-white text-[10px] rounded align-middle transition-colors cursor-pointer"
+						class="inline-flex items-center gap-0.5 px-1 py-0.5 bg-blue-500 hover:bg-blue-600 text-white text-[10px] rounded align-middle transition-colors cursor-pointer"
 					>
 						<svg xmlns="http://www.w3.org/2000/svg" class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 							<path d="M5 12h14" /><path d="M12 5v14" />

@@ -35,7 +35,7 @@
 		{#if !editable}
 			<button
 				onclick={handleSelectForEdit}
-				class="px-3 py-1.5 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded-md transition-colors flex items-center gap-1.5 shadow-sm"
+				class="px-3 py-1.5 text-sm bg-blue-500 hover:bg-blue-600 text-white rounded-md transition-colors flex items-center gap-1.5 shadow-sm"
 			>
 				<svg
 					xmlns="http://www.w3.org/2000/svg"
