@@ -25,6 +25,9 @@
 <div class="bg-white border border-gray-200 rounded-lg shadow-sm hover:shadow-md transition-shadow">
 	<!-- Card header -->
 	<div class="flex justify-between items-center px-5 py-3 border-b border-gray-100">
+		<div>
+			<h3 class="text-base font-semibold text-gray-900">{result.name}</h3>
+		</div>
 		{#if !editable}
 			<button
 				onclick={handleSelectForEdit}
