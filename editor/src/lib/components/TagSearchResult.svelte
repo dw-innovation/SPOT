@@ -1,18 +1,18 @@
 <script lang="ts">
 	import type { OsmTagSearchResult } from '$lib/types';
 	import TagLogicGroup from './TagLogicGroup.svelte';
-	import { tagStore } from '$lib/stores/appState.svelte';
 
 	interface Props {
 		result: OsmTagSearchResult;
 		editable?: boolean;
 		onDescriptorClick?: (descriptor: string) => void;
+		onEdit?: (result: OsmTagSearchResult) => void;
 	}
 
-	let { result, editable = false, onDescriptorClick }: Props = $props();
+	let { result, editable = false, onDescriptorClick, onEdit }: Props = $props();
 
 	const handleSelectForEdit = () => {
-		tagStore.setSelectedResult(result);
+		onEdit?.(result);
 	};
 
 	const handleDescriptorClick = (descriptor: string) => {

@@ -1,26 +1,17 @@
 <script lang="ts">
+	import Modal from './modal/Modal.svelte';
+
 	interface Props {
+		open: () => void;
+		close: () => void;
 		prUrl: string;
-		onClose: () => void;
 	}
 
-	let { prUrl, onClose }: Props = $props();
+	let { open = $bindable(), close = $bindable(), prUrl }: Props = $props();
 </script>
 
-<div
-	class="fixed inset-0 bg-black/40 backdrop-blur-xs z-70 flex items-center justify-center p-4"
-	onclick={(e) => {
-		if (e.target === e.currentTarget) onClose();
-	}}
-	role="none"
->
-	<div
-		class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-8 flex flex-col items-center text-center"
-		role="dialog"
-		aria-modal="true"
-		aria-labelledby="pr-success-title"
-	>
-		<!-- Check icon -->
+<Modal bind:open bind:close maxWidth="max-w-md">
+	<div class="p-8 flex flex-col items-center text-center">
 		<div class="w-16 h-16 rounded-full bg-green-100 flex items-center justify-center mb-5">
 			<svg class="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 				<path
@@ -32,13 +23,12 @@
 			</svg>
 		</div>
 
-		<h2 id="pr-success-title" class="text-xl font-bold text-gray-900 mb-2">
-			Pull Request Created!
-		</h2>
+		<h2 class="text-xl font-bold text-gray-900 mb-2">Pull Request Created!</h2>
 
 		<p class="text-gray-500 text-sm mb-6">
 			Thank you for your contribution. The DW team will review your suggestion in the coming 3
-			weeks. If you want to check the status of your suggested update feel free to reach out to <a
+			weeks. If you want to check the status of your suggested update feel free to reach out to <!-- eslint-disable-next-line svelte/no-navigation-without-resolve --><a
+				class="underline hover:no-underline"
 				href="mailto:hey@findthatspot.io">hey@findthatspot.io</a
 			>.
 		</p>
@@ -58,10 +48,10 @@
 		</a>
 
 		<button
-			onclick={onClose}
+			onclick={close}
 			class="w-full px-4 py-2.5 text-sm text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors"
 		>
 			Close
 		</button>
 	</div>
-</div>
+</Modal>

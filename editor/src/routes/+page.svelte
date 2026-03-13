@@ -46,16 +46,21 @@
 		}))
 	);
 
-	const handleCloseEditor = () => {
-		tagStore.setSelectedResult(null);
-	};
-
 	const handleDescriptorClick = (descriptor: string) => {
 		query = descriptor;
 	};
 
-	let showNewBundleModal = $state(false);
-	let showHowItWorks = $state(false);
+	let openEditor = $state(() => {});
+	let closeEditor = $state(() => {});
+	let openNewBundle = $state(() => {});
+	let closeNewBundle = $state(() => {});
+	let openHowItWorks = $state(() => {});
+	let closeHowItWorks = $state(() => {});
+
+	const handleSelectForEdit = (result: import('$lib/types').OsmTagSearchResult) => {
+		tagStore.setSelectedResult(result);
+		openEditor();
+	};
 </script>
 
 <div class="min-h-screen bg-gray-50/80">
@@ -74,7 +79,7 @@
 				researchers, and mappers search, edit, and propose new OSM tag bundles that power SPOT's understanding
 				of the world.
 				<button
-					onclick={() => (showHowItWorks = true)}
+					onclick={() => openHowItWorks()}
 					class="text-blue-500 cursor-pointer block bg-blue-100 rounded-sm p-2 mt-2 hover:bg-blue-200"
 					>How does this work?</button
 				>
@@ -106,7 +111,7 @@
 				/>
 			</div>
 			<button
-				onclick={() => (showNewBundleModal = true)}
+				onclick={() => openNewBundle()}
 				class="px-4 py-2.5 bg-blue-500 hover:bg-blue-600 text-white text-sm font-medium rounded-lg shadow-sm transition-colors whitespace-nowrap flex items-center gap-2"
 			>
 				<svg
@@ -126,11 +131,11 @@
 			</button>
 		</div>
 
-		<HowItWorksModal isOpen={showHowItWorks} onClose={() => (showHowItWorks = false)} />
-		<EditorModal isOpen={!!tagStore.selectedResult} onClose={handleCloseEditor} />
+		<HowItWorksModal bind:open={openHowItWorks} bind:close={closeHowItWorks} />
+		<EditorModal bind:open={openEditor} bind:close={closeEditor} />
 		<NewBundleModal
-			isOpen={showNewBundleModal}
-			onClose={() => (showNewBundleModal = false)}
+			bind:open={openNewBundle}
+			bind:close={closeNewBundle}
 			initialDescriptor={query}
 		/>
 
@@ -179,13 +184,15 @@
 							stroke-linecap="round"
 							stroke-linejoin="round"
 						>
-							<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" /><path d="m15 5 4 4" />
+							<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" /><path
+								d="m15 5 4 4"
+							/>
 						</svg>
 						Edit
 					</span>
 					to suggest changes, or
 					<button
-						onclick={() => (showNewBundleModal = true)}
+						onclick={() => openNewBundle()}
 						class="inline-flex items-center gap-0.5 px-1 py-0.5 bg-blue-500 hover:bg-blue-600 text-white text-[10px] rounded align-middle transition-colors cursor-pointer"
 					>
 						<svg
@@ -208,7 +215,7 @@
 
 			<div class="space-y-3">
 				{#each tagQuery.data as result (result)}
-					<TagSearchResult {result} onDescriptorClick={handleDescriptorClick} />
+					<TagSearchResult {result} onDescriptorClick={handleDescriptorClick} onEdit={handleSelectForEdit} />
 				{/each}
 			</div>
 		{/if}
