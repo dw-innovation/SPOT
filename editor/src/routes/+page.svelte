@@ -5,6 +5,7 @@
 	import TagSearchResult from '$lib/components/TagSearchResult.svelte';
 	import EditorModal from '$lib/components/EditorModal.svelte';
 	import NewBundleModal from '$lib/components/NewBundleModal.svelte';
+	import HowItWorksModal from '$lib/components/HowItWorksModal.svelte';
 	import { tagStore } from '$lib/stores/appState.svelte';
 	import { page } from '$app/state';
 	const initialQuery = page.url.searchParams.get('q') ?? '';
@@ -54,6 +55,7 @@
 	};
 
 	let showNewBundleModal = $state(false);
+	let showHowItWorks = $state(false);
 </script>
 
 <div class="min-h-screen bg-gray-50/80">
@@ -71,6 +73,11 @@
 				turns natural language into geospatial searches over OpenStreetMap. This editor lets journalists,
 				researchers, and mappers search, edit, and propose new OSM tag bundles that power SPOT's understanding
 				of the world.
+				<button
+					onclick={() => (showHowItWorks = true)}
+					class="text-blue-500 cursor-pointer block bg-blue-100 rounded-sm p-2 mt-2 hover:bg-blue-200"
+					>How does this work?</button
+				>
 			</p>
 		</div>
 	</header>
@@ -119,6 +126,7 @@
 			</button>
 		</div>
 
+		<HowItWorksModal isOpen={showHowItWorks} onClose={() => (showHowItWorks = false)} />
 		<EditorModal isOpen={!!tagStore.selectedResult} onClose={handleCloseEditor} />
 		<NewBundleModal
 			isOpen={showNewBundleModal}
