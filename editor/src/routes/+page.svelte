@@ -75,9 +75,9 @@
 					rel="noopener noreferrer"
 					class="text-blue-500 hover:underline">SPOT</a
 				>
-				turns natural language into geospatial searches over OpenStreetMap. This editor lets journalists,
-				researchers, and mappers search, edit, and propose new OSM tag bundles that power SPOT's understanding
-				of the world.
+				turns natural language into geospatial searches on OpenStreetMap. This editor lets journalists,
+				researchers, and mappers search, request edits, and propose new OSM tag bundles that power SPOT's
+				understanding of the world. Many thanks for your input!
 				<button
 					onclick={() => openHowItWorks()}
 					class="text-blue-500 cursor-pointer block bg-blue-100 rounded-sm p-2 mt-2 hover:bg-blue-200"
@@ -127,7 +127,7 @@
 					<path d="M5 12h14" />
 					<path d="M12 5v14" />
 				</svg>
-				New Bundle
+				Request New Bundle
 			</button>
 		</div>
 
@@ -184,11 +184,9 @@
 							stroke-linecap="round"
 							stroke-linejoin="round"
 						>
-							<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" /><path
-								d="m15 5 4 4"
-							/>
+							<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" /><path d="m15 5 4 4" />
 						</svg>
-						Edit
+						Request Edit
 					</span>
 					to suggest changes, or
 					<button
@@ -207,7 +205,7 @@
 						>
 							<path d="M5 12h14" /><path d="M12 5v14" />
 						</svg>
-						New Bundle
+						Request New Bundle
 					</button>
 					to propose a new mapping.
 				</p>
@@ -215,7 +213,11 @@
 
 			<div class="space-y-3">
 				{#each tagQuery.data as result (result)}
-					<TagSearchResult {result} onDescriptorClick={handleDescriptorClick} onEdit={handleSelectForEdit} />
+					<TagSearchResult
+						{result}
+						onDescriptorClick={handleDescriptorClick}
+						onEdit={handleSelectForEdit}
+					/>
 				{/each}
 			</div>
 		{/if}

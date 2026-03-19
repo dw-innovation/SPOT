@@ -27,8 +27,8 @@
 				href="https://wiki.openstreetmap.org/wiki/Tags"
 				target="_blank"
 				rel="noopener noreferrer"
-				class="text-blue-500 hover:underline">OpenStreetMap tags</a
-			>. This editor shows you which tags are behind a search term &mdash; and lets you suggest
+				class="text-blue-500 hover:underline">OpenStreetMap tag</a
+			> bundles. This editor shows you which tags are behind a search term &mdash; and lets you suggest
 			changes.
 		</p>
 
@@ -43,25 +43,17 @@
 				</div>
 				<div>
 					<span class="font-medium text-gray-500">Descriptors:</span>
-					<span class="inline-block px-1.5 py-0.5 bg-blue-50 text-blue-700 rounded"
-						>church</span
-					>
-					<span class="inline-block px-1.5 py-0.5 bg-blue-50 text-blue-700 rounded"
-						>cathedral</span
-					>
-					<span class="inline-block px-1.5 py-0.5 bg-blue-50 text-blue-700 rounded"
-						>chapel</span
-					>
+					<span class="inline-block px-1.5 py-0.5 bg-blue-50 text-blue-700 rounded">church</span>
+					<span class="inline-block px-1.5 py-0.5 bg-blue-50 text-blue-700 rounded">cathedral</span>
+					<span class="inline-block px-1.5 py-0.5 bg-blue-50 text-blue-700 rounded">chapel</span>
 				</div>
 			</div>
 		</div>
 
 		<div class="space-y-2">
 			<p>
-				<strong>Tags</strong> (<code class="text-xs bg-gray-100 px-1 py-0.5 rounded"
-					>key=value</code
-				>) are the technical OSM filters. They determine which map objects are found. For
-				example,
+				<strong>Tags</strong> (<code class="text-xs bg-gray-100 px-1 py-0.5 rounded">key=value</code
+				>) are the technical OSM filters. They determine which map objects are found. For example,
 				<code class="text-xs bg-gray-100 px-1 py-0.5 rounded">amenity=place_of_worship</code>
 				matches all places of worship in OSM.
 			</p>
@@ -75,9 +67,9 @@
 		<div>
 			<p class="font-semibold text-gray-900 mb-1">"church" vs. "place of worship"</p>
 			<p>
-				Both can match the same tag bundle, but "church" is more specific and may rank bundles
-				for Christian buildings higher, while "place of worship" is broader and can include
-				mosques, temples, etc.
+				Both can match the same tag bundle, but "church" is more specific and may rank bundles for
+				Christian buildings higher, while "place of worship" is broader and can include mosques,
+				temples, etc.
 			</p>
 		</div>
 
@@ -86,15 +78,19 @@
 			<ul class="list-disc list-inside space-y-1 text-gray-600">
 				<li><strong>Search</strong> &mdash; see which tag bundles SPOT uses for a term</li>
 				<li>
-					<strong>Edit</strong> &mdash; adjust tags or descriptors of an existing bundle
+					<strong>Request Edits</strong> &mdash; submit suggestions to adjust tags or descriptors of an
+					existing bundle
 				</li>
 				<li>
-					<strong>New Bundle</strong> &mdash; create a new mapping if SPOT doesn't know a term
+					<strong>Request New Bundles</strong> &mdash; suggest a new mapping if SPOT doesn't know a term
 					yet
 				</li>
 			</ul>
 			<p class="mt-2 text-gray-500">
-				Every change is submitted as a GitHub pull request for review.
+				Every change request is submitted as a GitHub pull request to the SPOT team for review. We
+				will usually act on these within two weeks. If you want to stay informed on the request you
+				have made, please provide your email to us, we will only use it to update you on your
+				request, promise.
 			</p>
 		</div>
 	</div>
