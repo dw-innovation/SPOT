@@ -1,35 +1,36 @@
-import { exportToXLSX } from "@/actions/exportToXLSX";
-import { formatDateRange } from "@/lib/utils";
-import React from "react";
+import { useState } from "react";
 import { type Range } from "react-date-range";
+import { exportToXLSX } from "@/actions/exportToXLSX";
+import Button from "@/components/ui/Button";
+import { downloadBlob } from "@/lib/download";
+import { formatDateRange } from "@/lib/utils";
 
-const DownloadButton = ({ dateRange }: { dateRange: Range }) => {
+const DownloadXLSXButton = ({ dateRange }: { dateRange: Range }) => {
+  const [busy, setBusy] = useState(false);
+
   const handleDownload = async () => {
     const { startDate, endDate } = formatDateRange(dateRange);
-    if (!startDate || !endDate) throw new Error("Invalid date range");
+    if (!startDate || !endDate) return;
 
-    const data = await exportToXLSX({ startDate, endDate });
-    const blob = new Blob([data.buffer as ArrayBuffer], {
-      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    });
-    const url = window.URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `prompts_${startDate}_to_${endDate}.xlsx`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    window.URL.revokeObjectURL(url);
+    setBusy(true);
+    try {
+      const data = await exportToXLSX({ startDate, endDate });
+      downloadBlob(
+        new Blob([data.buffer as ArrayBuffer], {
+          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        }),
+        `spot_${startDate.slice(0, 10)}_to_${endDate.slice(0, 10)}.xlsx`
+      );
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
-    <button
-      className="px-4 py-2 rounded bg-blue-500 text-white ml-auto"
-      onClick={handleDownload}
-    >
-      download prompts
-    </button>
+    <Button onClick={handleDownload} disabled={busy}>
+      {busy ? "Exporting…" : "Export XLSX"}
+    </Button>
   );
 };
 
-export default DownloadButton;
+export default DownloadXLSXButton;

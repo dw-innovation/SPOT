@@ -1,6 +1,7 @@
 "use client";
 
 import { getTextFeedbackWithThumbs } from "@/actions/feedback";
+import Table, { Empty, ExternalLink, td, th } from "@/components/ui/Table";
 import { ResultOf } from "@/types/shared";
 
 const FeedbackTable = ({
@@ -8,37 +9,39 @@ const FeedbackTable = ({
 }: {
   feedback: ResultOf<typeof getTextFeedbackWithThumbs>;
 }) => {
-  if (!feedback || feedback.length === 0) {
-    return <p>No data available for the selected range.</p>;
-  }
+  if (!feedback || feedback.length === 0) return <Empty />;
 
   return (
-    <div>
-      <h2 className="text-xl font-bold">Text Feedback</h2>
-      <table className="table-auto border-collapse border border-gray-200 w-full mt-4">
-        <thead>
-          <tr>
-            <th className="border border-gray-300 px-4 py-2">#</th>
-            <th className="border border-gray-300 px-4 py-2">Feedback</th>
-            <th className="border border-gray-300 px-4 py-2">Date</th>
+    <Table>
+      <thead>
+        <tr>
+          <th className={th}>Date</th>
+          <th className={th}></th>
+          <th className={th}>Feedback</th>
+          <th className={th}>Session</th>
+        </tr>
+      </thead>
+      <tbody>
+        {feedback.map((item) => (
+          <tr key={item.feedbackId}>
+            <td className={`${td} whitespace-nowrap`}>
+              {new Date(item.date).toLocaleDateString("en-GB")}
+            </td>
+            <td className={td} title={item.thumbs ? "Positive" : "Negative"}>
+              {item.thumbs === null || item.thumbs === undefined
+                ? "—"
+                : item.thumbs
+                  ? "👍"
+                  : "👎"}
+            </td>
+            <td className={td}>{item.text}</td>
+            <td className={td}>
+              <ExternalLink href={item.sessionLink} />
+            </td>
           </tr>
-        </thead>
-        <tbody>
-          {feedback.map((item, index) => (
-            <tr
-              key={item.feedbackId}
-              className={item.thumbs ? "bg-green-200" : "bg-red-200"}
-            >
-              <td className="border border-gray-300 px-4 py-2">{index + 1}</td>
-              <td className="border border-gray-300 px-4 py-2">{item.text}</td>
-              <td className="border border-gray-300 px-4 py-2">
-                {item.date.toDateString()}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+        ))}
+      </tbody>
+    </Table>
   );
 };
 

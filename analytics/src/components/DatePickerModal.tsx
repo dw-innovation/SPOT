@@ -1,63 +1,52 @@
 import { useState } from "react";
 import { DateRangePicker, Range, RangeKeyDict } from "react-date-range";
+import Button from "@/components/ui/Button";
 
 interface DateRangePickerModalProps {
-  show: boolean;
   dateRange: Range;
   onClose: () => void;
   onConfirm: (updatedRange: Range) => void;
 }
 
+// Mount this only while open so the pending selection resets every time.
 const DateRangePickerModal = ({
-  show,
   dateRange,
   onClose,
   onConfirm,
 }: DateRangePickerModalProps) => {
-  const [pendingDateRange, setPendingDateRange] = useState<Range>(dateRange);
+  const [pending, setPending] = useState<Range>(dateRange);
 
-  const handleDateChange = (ranges: RangeKeyDict) => {
-    const { selection } = ranges;
-    if (selection) {
-      setPendingDateRange({ ...dateRange, ...selection });
-    }
+  const handleDateChange = ({ selection }: RangeKeyDict) => {
+    if (selection) setPending({ ...dateRange, ...selection });
   };
 
-  return show ? (
+  return (
     <div
-      className="fixed inset-0 bg-gray-900 bg-opacity-50 flex justify-center items-center z-50"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50"
       onClick={onClose}
     >
       <div
-        className="bg-white p-6 rounded-lg shadow-lg"
+        className="rounded-lg bg-white p-6 shadow-lg"
         onClick={(e) => e.stopPropagation()}
       >
         <DateRangePicker
-          ranges={[pendingDateRange]}
+          ranges={[pending]}
           onChange={handleDateChange}
           moveRangeOnFirstSelection={false}
           months={2}
           direction="horizontal"
           weekStartsOn={1}
+          maxDate={new Date()}
         />
-        <div className="flex justify-end mt-4">
-          <button
-            className="bg-red-500 text-white px-4 py-2 rounded mr-2"
-            onClick={onClose}
-          >
+        <div className="mt-4 flex justify-end gap-2">
+          <Button variant="secondary" onClick={onClose}>
             Cancel
-          </button>
-          <button
-            className="bg-green-500 text-white px-4 py-2 rounded"
-            onClick={() => pendingDateRange && onConfirm(pendingDateRange)}
-            disabled={!pendingDateRange}
-          >
-            Confirm
-          </button>
+          </Button>
+          <Button onClick={() => onConfirm(pending)}>Apply</Button>
         </div>
       </div>
     </div>
-  ) : null;
+  );
 };
 
 export default DateRangePickerModal;

@@ -1,44 +1,21 @@
-import React from "react";
+import Button from "@/components/ui/Button";
+import { downloadBlob, toCSV } from "@/lib/download";
 
 type Props = {
-  data: {
-    date: string;
-    count: number;
-  }[];
+  data: Record<string, unknown>[];
+  filename?: string;
 };
 
-const DownloadData = ({ data }: Props) => {
-  const handleDownload = () => {
-    if (!data || data.length === 0) return;
-    const header = Object.keys(data[0]);
-    const csvRows = [
-      header.join(","),
-      ...data.map((row) =>
-        header
-          .map((field) => JSON.stringify(row[field as keyof typeof row] ?? ""))
-          .join(",")
-      ),
-    ];
-    const csvContent = csvRows.join("\n");
-    const blob = new Blob([csvContent], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "data.csv";
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  };
-
-  return (
-    <button
-      className="px-4 py-2 rounded bg-blue-500 text-white ml-auto"
-      onClick={handleDownload}
-    >
-      Download CSV
-    </button>
-  );
-};
+const DownloadData = ({ data, filename = "data.csv" }: Props) => (
+  <Button
+    variant="secondary"
+    disabled={!data || data.length === 0}
+    onClick={() =>
+      downloadBlob(new Blob([toCSV(data)], { type: "text/csv" }), filename)
+    }
+  >
+    CSV
+  </Button>
+);
 
 export default DownloadData;

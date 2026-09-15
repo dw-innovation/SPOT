@@ -1,267 +1,243 @@
 "use client";
 
-import { useState, Suspense, useEffect } from "react";
-import { useDateRange } from "@/hooks/useDateRange";
-import { getUsersOverTime } from "@/actions/usersOverTime";
+import { Suspense, useEffect, useState } from "react";
+import { getErrorsOverTime } from "@/actions/errorsOverTime";
+import { getRecentErrors, getTopFailingPrompts } from "@/actions/errors";
+import { getTextFeedbackWithThumbs } from "@/actions/feedback";
+import { getThumbsFeedbackOverTime } from "@/actions/feedbackOverTime";
 import { getPromptsOverTime } from "@/actions/promptsOverTime";
-import UsersOverTimeChart from "@/charts/UsersOverTime";
-import PromptsOverTimeChart from "@/charts/PromptsOverTime";
+import { getTopUsers } from "@/actions/topUsers";
+import { getUsersOverTime } from "@/actions/usersOverTime";
 import ErrorsOverTimeChart from "@/charts/ErrorsOverTime";
 import FeedbackOverTimeChart from "@/charts/FeedbackOverTime";
+import PromptsOverTimeChart from "@/charts/PromptsOverTime";
+import UsersOverTimeChart from "@/charts/UsersOverTime";
 import DateRangePickerModal from "@/components/DatePickerModal";
-import TopUsersTable from "@/components/TopUsersTable";
-import { SingleResultOf } from "@/types/shared";
-import { getTopUsers } from "@/actions/topUsers";
-import { formatDateRange } from "@/lib/utils";
-import DownloadButton from "@/components/DownloadXLSXButton";
-import { getThumbsFeedbackOverTime } from "@/actions/feedbackOverTime";
-import { getTextFeedbackWithThumbs } from "@/actions/feedback";
-import FeedbackTable from "@/components/FeedbackTable";
-import { getErrorsOverTime } from "@/actions/errorsOverTime";
 import DownloadData from "@/components/DownloadData";
-import { getRecentErrors, getTopFailingPrompts } from "@/actions/errors";
-import ErrorsTable from "@/components/ErrorsTable";
+import DownloadXLSXButton from "@/components/DownloadXLSXButton";
+import ErrorsTable, { useErrorFilters } from "@/components/ErrorsTable";
+import FeedbackTable from "@/components/FeedbackTable";
 import TopFailingPromptsTable from "@/components/TopFailingPromptsTable";
+import TopUsersTable from "@/components/TopUsersTable";
+import Button from "@/components/ui/Button";
+import Card from "@/components/ui/Card";
+import SegmentedControl from "@/components/ui/SegmentedControl";
+import { useDateRange } from "@/hooks/useDateRange";
+import { formatDateRange } from "@/lib/utils";
+import { ResultOf } from "@/types/shared";
 
-const DashboardContent = () => {
-  // Set default to last month
-  const endDate = new Date();
-  const startDate = new Date();
-  startDate.setMonth(startDate.getMonth() - 1);
+type TimeUnit = "day" | "month";
+type Severity = "all" | "error" | "info";
 
-  const { dateRange, setDateRange } = useDateRange(
-    startDate.toISOString(),
-    endDate.toISOString()
-  );
-  const [timeUnit, setTimeUnit] = useState<"day" | "month">("day");
+const TIME_UNITS = ["day", "month"] as const;
+const SEVERITIES = ["all", "error", "info"] as const;
 
-  const [usersPerDay, setUsersPerDay] = useState<
-    SingleResultOf<typeof getUsersOverTime>[] | null
-  >(null);
-  const [promptsPerDay, setPromptsPerDay] = useState<
-    SingleResultOf<typeof getPromptsOverTime>[] | null
-  >(null);
-  const [topUsers, setTopUsers] = useState<
-    SingleResultOf<typeof getTopUsers>[] | null
-  >(null);
-  const [feedbackPerDay, setFeedbackPerDay] = useState<
-    SingleResultOf<typeof getThumbsFeedbackOverTime>[] | null
-  >(null);
-  const [feedback, setFeedback] = useState<
-    SingleResultOf<typeof getTextFeedbackWithThumbs>[] | null
-  >(null);
+type DashboardData = {
+  users: ResultOf<typeof getUsersOverTime>;
+  prompts: ResultOf<typeof getPromptsOverTime>;
+  topUsers: ResultOf<typeof getTopUsers>;
+  feedbackOverTime: ResultOf<typeof getThumbsFeedbackOverTime>;
+  feedback: ResultOf<typeof getTextFeedbackWithThumbs>;
+  errorsOverTime: ResultOf<typeof getErrorsOverTime>;
+  errors: ResultOf<typeof getRecentErrors>;
+  failingPrompts: ResultOf<typeof getTopFailingPrompts>;
+};
 
-  const [errorsPerDay, setErrorsPerDay] = useState<
-    SingleResultOf<typeof getErrorsOverTime>[] | null
-  >(null);
-  const [recentErrors, setRecentErrors] = useState<
-    SingleResultOf<typeof getRecentErrors>[] | null
-  >(null);
-  const [failingPrompts, setFailingPrompts] = useState<
-    SingleResultOf<typeof getTopFailingPrompts>[] | null
-  >(null);
-  const [errorSeverity, setErrorSeverity] = useState<"all" | "error" | "info">(
-    "all"
-  );
-  const [showDatePicker, setShowDatePicker] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
+const sum = (rows: { count: number }[]) =>
+  rows.reduce((total, row) => total + row.count, 0);
+
+const useDashboardData = (
+  startDate: string | null,
+  endDate: string | null,
+  timeUnit: TimeUnit
+) => {
+  const [data, setData] = useState<DashboardData | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const fetchData = async () => {
-      setIsLoading(true);
+    if (!startDate || !endDate) return;
+    let cancelled = false;
+
+    const load = async () => {
+      setLoading(true);
+      setError(null);
       try {
-        const { startDate, endDate } = formatDateRange(dateRange);
-
-        if (!startDate || !endDate) throw new Error("Invalid date range");
-
+        const range = { startDate, endDate };
         const [
-          usersData,
-          promptsData,
-          topUsersData,
-          feedbackData,
-          textFeedbackData,
-          errorsData,
-          recentErrorsData,
-          failingPromptsData,
+          users,
+          prompts,
+          topUsers,
+          feedbackOverTime,
+          feedback,
+          errorsOverTime,
+          errors,
+          failingPrompts,
         ] = await Promise.all([
-          getUsersOverTime({ startDate, endDate, timeUnit }),
-          getPromptsOverTime({ startDate, endDate, timeUnit }),
-          getTopUsers({ startDate, endDate }),
-          getThumbsFeedbackOverTime({ startDate, endDate, timeUnit }),
-          getTextFeedbackWithThumbs({ startDate, endDate }),
-          getErrorsOverTime({ startDate, endDate, timeUnit }),
-          getRecentErrors({ startDate, endDate }),
-          getTopFailingPrompts({ startDate, endDate }),
+          getUsersOverTime({ ...range, timeUnit }),
+          getPromptsOverTime({ ...range, timeUnit }),
+          getTopUsers(range),
+          getThumbsFeedbackOverTime({ ...range, timeUnit }),
+          getTextFeedbackWithThumbs(range),
+          getErrorsOverTime({ ...range, timeUnit }),
+          getRecentErrors(range),
+          getTopFailingPrompts(range),
         ]);
-
-        setUsersPerDay(usersData);
-        setPromptsPerDay(promptsData);
-        setTopUsers(topUsersData);
-        setFeedbackPerDay(feedbackData);
-        setFeedback(textFeedbackData);
-        setErrorsPerDay(errorsData);
-        setRecentErrors(recentErrorsData);
-        setFailingPrompts(failingPromptsData);
-      } catch (error) {
-        console.error("Error fetching data:", error);
+        if (cancelled) return;
+        setData({
+          users,
+          prompts,
+          topUsers,
+          feedbackOverTime,
+          feedback,
+          errorsOverTime,
+          errors,
+          failingPrompts,
+        });
+      } catch (e) {
+        if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load");
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
-    fetchData();
-  }, [dateRange, timeUnit]);
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [startDate, endDate, timeUnit]);
+
+  return { data, loading, error };
+};
+
+const DashboardContent = () => {
+  const { dateRange, setDateRange } = useDateRange();
+  const [timeUnit, setTimeUnit] = useState<TimeUnit>("day");
+  const [errorSeverity, setErrorSeverity] = useState<Severity>("all");
+  const [showDatePicker, setShowDatePicker] = useState(false);
+
+  const { startDate, endDate } = formatDateRange(dateRange);
+  const { data, loading, error } = useDashboardData(startDate, endDate, timeUnit);
+  const { rows: errorRows, controls: errorControls } = useErrorFilters(
+    data?.errors ?? []
+  );
+
+  const filteredErrorsOverTime = (data?.errorsOverTime ?? []).filter(
+    (e) => errorSeverity === "all" || e.severity === errorSeverity
+  );
 
   return (
-    <div>
-      <div className="my-5 flex gap-2 items-center w-full">
-        <button
-          className="bg-blue-500 text-white p-2 rounded"
-          onClick={() => setShowDatePicker(true)}
-        >
-          Select Date Range
-        </button>
-        <div>
-          Selected Range:{" "}
-          <strong>
-            {dateRange.startDate?.toLocaleDateString("en-GB")} -{" "}
-            {dateRange.endDate?.toLocaleDateString("en-GB")}
-          </strong>
-        </div>
-        {(["day", "month"] as Array<"day" | "month">).map((unit) => (
-          <button
-            onClick={() => setTimeUnit(unit)}
-            key={unit}
-            className={`px-4 py-2 rounded ${
-              unit === timeUnit ? "bg-blue-500 text-white" : "bg-gray-200"
-            }`}
-          >
-            {unit}
-          </button>
-        ))}
-        <DownloadButton dateRange={dateRange} />
-      </div>
-
-      <DateRangePickerModal
-        show={showDatePicker}
-        dateRange={dateRange}
-        onClose={() => setShowDatePicker(false)}
-        onConfirm={(dateRange) => {
-          setDateRange(dateRange);
-          setShowDatePicker(false);
-        }}
-      />
-
-      <div className="grid grid-cols-2 gap-6 mt-10">
-        {isLoading ? (
-          <p className="text-center">Loading data...</p>
-        ) : (
-          <>
-            <div>
-              <h2 className="text-xl font-bold">Users Over Time</h2>
-              {usersPerDay ? (
-                <>
-                  <UsersOverTimeChart data={usersPerDay} />
-                  <p className="mt-2 text-sm text-gray-700">
-                    Total Users:{" "}
-                    <strong>
-                      {usersPerDay.reduce((sum, item) => sum + item.count, 0)}
-                    </strong>
-                  </p>
-                  <DownloadData data={usersPerDay} />
-                </>
-              ) : (
-                <p>No data available.</p>
-              )}
-            </div>
-            <div>
-              <h2 className="text-xl font-bold">Prompts Over Time</h2>
-              {promptsPerDay ? (
-                <>
-                  <PromptsOverTimeChart data={promptsPerDay} />
-                  <p className="mt-2 text-sm text-gray-700">
-                    Total Prompts:{" "}
-                    <strong>
-                      {promptsPerDay.reduce((sum, item) => sum + item.count, 0)}
-                    </strong>
-                  </p>
-                  <DownloadData data={promptsPerDay} />
-                </>
-              ) : (
-                <p>No data available.</p>
-              )}
-            </div>
-            <div className="col-span-2">
-              {topUsers ? (
-                <TopUsersTable topUsers={topUsers} />
-              ) : (
-                <p>No data available.</p>
-              )}
-            </div>
-            <div className="col-span-1">
-              <h2 className="text-xl font-bold">Feedback Over Time</h2>
-              {feedbackPerDay ? (
-                <FeedbackOverTimeChart data={feedbackPerDay} />
-              ) : (
-                <p>No data available.</p>
-              )}
-            </div>
-            <div className="col-span-1">
-              {feedback ? (
-                <FeedbackTable feedback={feedback} />
-              ) : (
-                <p>No data available.</p>
-              )}
-            </div>
-            <div className="col-span-1">
-              <div className="flex items-center gap-2">
-                <h2 className="text-xl font-bold">Errors Over Time</h2>
-                {(["all", "error", "info"] as const).map((s) => (
-                  <button
-                    key={s}
-                    onClick={() => setErrorSeverity(s)}
-                    className={`px-3 py-1 rounded text-sm ${
-                      s === errorSeverity
-                        ? "bg-blue-500 text-white"
-                        : "bg-gray-200"
-                    }`}
-                  >
-                    {s}
-                  </button>
-                ))}
-              </div>
-              {errorsPerDay ? (
-                <>
-                  <ErrorsOverTimeChart
-                    data={errorsPerDay.filter(
-                      (e) =>
-                        errorSeverity === "all" || e.severity === errorSeverity
-                    )}
-                  />
-                  <p className="mt-2 text-sm text-gray-700">
-                    Dashed lines are informational outcomes (e.g. no results),
-                    solid lines are failures.
-                  </p>
-                </>
-              ) : (
-                <p>No data available.</p>
-              )}
-            </div>
-            <div className="col-span-1">
-              {failingPrompts ? (
-                <TopFailingPromptsTable prompts={failingPrompts} />
-              ) : (
-                <p>No data available.</p>
-              )}
-            </div>
-            <div className="col-span-2">
-              {recentErrors ? (
-                <ErrorsTable errors={recentErrors} />
-              ) : (
-                <p>No data available.</p>
-              )}
-            </div>
-          </>
+    <div className="flex flex-col gap-6">
+      <header className="sticky top-0 z-10 -mx-2 flex flex-wrap items-center gap-3 border-b border-gray-200 bg-white/95 px-2 py-3 backdrop-blur">
+        <h1 className="text-xl font-bold">SPOT Dashboard</h1>
+        <Button variant="secondary" onClick={() => setShowDatePicker(true)}>
+          {dateRange.startDate?.toLocaleDateString("en-GB")} –{" "}
+          {dateRange.endDate?.toLocaleDateString("en-GB")}
+        </Button>
+        <SegmentedControl
+          options={TIME_UNITS}
+          value={timeUnit}
+          onChange={setTimeUnit}
+        />
+        {loading && (
+          <span className="text-sm text-gray-500" aria-live="polite">
+            Loading…
+          </span>
         )}
+        {error && <span className="text-sm text-red-600">{error}</span>}
+        <div className="ml-auto">
+          <DownloadXLSXButton dateRange={dateRange} />
+        </div>
+      </header>
+
+      {showDatePicker && (
+        <DateRangePickerModal
+          dateRange={dateRange}
+          onClose={() => setShowDatePicker(false)}
+          onConfirm={(range) => {
+            setDateRange(range);
+            setShowDatePicker(false);
+          }}
+        />
+      )}
+
+      <div
+        className={`grid grid-cols-1 gap-6 transition-opacity lg:grid-cols-2 ${
+          loading ? "opacity-60" : ""
+        }`}
+      >
+        <Card
+          title="Users Over Time"
+          actions={
+            data && (
+              <>
+                <span className="text-sm text-gray-500">
+                  Total: <strong>{sum(data.users)}</strong>
+                </span>
+                <DownloadData data={data.users} filename="users.csv" />
+              </>
+            )
+          }
+        >
+          {data && <UsersOverTimeChart data={data.users} />}
+        </Card>
+
+        <Card
+          title="Prompts Over Time"
+          actions={
+            data && (
+              <>
+                <span className="text-sm text-gray-500">
+                  Total: <strong>{sum(data.prompts)}</strong>
+                </span>
+                <DownloadData data={data.prompts} filename="prompts.csv" />
+              </>
+            )
+          }
+        >
+          {data && <PromptsOverTimeChart data={data.prompts} />}
+        </Card>
+
+        <Card title="Top 10 Users" className="lg:col-span-2">
+          {data && <TopUsersTable topUsers={data.topUsers} />}
+        </Card>
+
+        <Card title="Feedback Over Time">
+          {data && <FeedbackOverTimeChart data={data.feedbackOverTime} />}
+        </Card>
+
+        <Card title="Text Feedback">
+          {data && <FeedbackTable feedback={data.feedback} />}
+        </Card>
+
+        <Card
+          title="Errors Over Time"
+          actions={
+            <SegmentedControl
+              options={SEVERITIES}
+              value={errorSeverity}
+              onChange={setErrorSeverity}
+            />
+          }
+        >
+          {data && (
+            <>
+              <ErrorsOverTimeChart data={filteredErrorsOverTime} />
+              <p className="text-xs text-gray-500">
+                Dashed lines are informational outcomes (e.g. no results); solid
+                lines are failures.
+              </p>
+            </>
+          )}
+        </Card>
+
+        <Card title="Top Failing Prompts">
+          {data && <TopFailingPromptsTable prompts={data.failingPrompts} />}
+        </Card>
+
+        <Card title="Errors" className="lg:col-span-2" actions={errorControls}>
+          {data && <ErrorsTable errors={errorRows} />}
+        </Card>
       </div>
     </div>
   );
@@ -269,7 +245,7 @@ const DashboardContent = () => {
 
 export default function Dashboard() {
   return (
-    <Suspense fallback={<p>Loading...</p>}>
+    <Suspense fallback={<p className="p-4">Loading…</p>}>
       <DashboardContent />
     </Suspense>
   );
