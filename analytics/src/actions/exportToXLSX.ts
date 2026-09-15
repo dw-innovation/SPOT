@@ -1,6 +1,7 @@
 "use server";
 
 import { connectToDatabase } from "@/lib/db";
+import { dateMatch, normaliseErrorFields } from "@/lib/errorFields";
 import { validateDateRange } from "@/lib/inputValidation";
 import * as XLSX from "xlsx";
 
@@ -67,6 +68,46 @@ export const exportToXLSX = async ({
     const worksheet = XLSX.utils.aoa_to_sheet([header, ...rows]);
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, "Export");
+
+    // Second sheet: errors in the same date range.
+    const { collection: errors } = await connectToDatabase("errors");
+    const errorDocs = await errors
+      .aggregate([
+        ...dateMatch(parsedStartDate, parsedEndDate),
+        ...normaliseErrorFields,
+        { $sort: { date: -1 } },
+      ])
+      .toArray();
+
+    const errorHeader = [
+      "id",
+      "date",
+      "errorType",
+      "severity",
+      "source",
+      "route",
+      "status",
+      "message",
+      "userId",
+      "prompt",
+      "sessionLink",
+      "commit",
+      "spotQuery",
+    ];
+    const errorRows = errorDocs.map((doc) =>
+      errorHeader.map((key) => {
+        const value = doc[key];
+        if (value === undefined || value === null) return "";
+        if (key === "date") return new Date(value).toISOString();
+        if (key === "spotQuery") return JSON.stringify(value);
+        return value;
+      })
+    );
+    XLSX.utils.book_append_sheet(
+      workbook,
+      XLSX.utils.aoa_to_sheet([errorHeader, ...errorRows]),
+      "Errors"
+    );
 
     const xlsxBuffer = XLSX.write(workbook, {
       type: "array",

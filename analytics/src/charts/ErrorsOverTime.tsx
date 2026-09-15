@@ -18,10 +18,20 @@ ChartJS.register(
   Legend
 );
 
-const randomColor = () => `hsl(${Math.floor(Math.random() * 360)}, 70%, 50%)`;
+// Deterministic colour per series so lines don't reshuffle on every render.
+const colorFor = (label: string) => {
+  let hash = 0;
+  for (const ch of label) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  return `hsl(${hash % 360}, 70%, 45%)`;
+};
 
 interface LineChartProps {
-  data: { date: string; type: string; count: number }[];
+  data: {
+    date: string;
+    type: string;
+    count: number;
+    severity: "info" | "error";
+  }[];
 }
 
 const LineChart = ({ data }: LineChartProps) => {
@@ -30,14 +40,17 @@ const LineChart = ({ data }: LineChartProps) => {
 
   // Create one dataset per error type
   const datasets = errorTypes.map((type) => {
+    const severity = data.find((d) => d.type === type)?.severity;
     return {
       label: type,
-      data: labels.map((date) => {
-        const entry = data.find((d) => d.date === date && d.type === type);
-        return entry ? entry.count : 0;
-      }),
+      data: labels.map((date) =>
+        data
+          .filter((d) => d.date === date && d.type === type)
+          .reduce((sum, d) => sum + d.count, 0)
+      ),
       fill: false,
-      borderColor: randomColor(), // Optional: random or custom colors
+      borderColor: colorFor(type),
+      borderDash: severity === "info" ? [6, 4] : undefined,
       backgroundColor: "rgba(0, 0, 0, 0.05)",
       tension: 0.3,
     };
@@ -55,7 +68,8 @@ const LineChart = ({ data }: LineChartProps) => {
       tooltip: {
         callbacks: {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          label: (tooltipItem: any) => `${tooltipItem.raw} errors`,
+          label: (tooltipItem: any) =>
+            `${tooltipItem.dataset.label}: ${tooltipItem.raw}`,
         },
       },
     },

@@ -1,6 +1,7 @@
 "use server";
 
 import { connectToDatabase } from "@/lib/db";
+import { dateMatch, normaliseErrorFields } from "@/lib/errorFields";
 import { validateDateRangeTimeUnit } from "@/lib/inputValidation";
 import { SingleResultOf } from "@/types/shared";
 
@@ -12,7 +13,9 @@ export const getErrorsOverTime = async ({
   startDate?: string;
   endDate?: string;
   timeUnit: "day" | "month";
-}): Promise<{ date: string; count: number; type: string }[]> => {
+}): Promise<
+  { date: string; count: number; type: string; severity: "info" | "error" }[]
+> => {
   try {
     const parsedInput = validateDateRangeTimeUnit({
       startDate,
@@ -29,25 +32,8 @@ export const getErrorsOverTime = async ({
     const { collection } = await connectToDatabase("errors");
 
     const pipeline = [
-      ...(parsedStartDate && parsedEndDate
-        ? [
-            {
-              $match: {
-                date: {
-                  $gte: new Date(parsedStartDate),
-                  $lte: new Date(parsedEndDate),
-                },
-              },
-            },
-          ]
-        : []),
-      {
-        $addFields: {
-          errorType: {
-            $ifNull: ["$error.params.errorType", "Unknown error occurred"],
-          },
-        },
-      },
+      ...dateMatch(parsedStartDate, parsedEndDate),
+      ...normaliseErrorFields,
       {
         $group: {
           _id: {
@@ -58,6 +44,7 @@ export const getErrorsOverTime = async ({
               },
             },
             type: "$errorType",
+            severity: "$severity",
           },
           count: { $sum: 1 },
         },
@@ -70,12 +57,11 @@ export const getErrorsOverTime = async ({
           _id: 0,
           date: "$_id.date",
           type: "$_id.type",
+          severity: "$_id.severity",
           count: 1,
         },
       },
     ];
-
-    console.log(JSON.stringify(pipeline, null, 2));
 
     const result = await collection
       .aggregate<SingleResultOf<typeof getErrorsOverTime>>(pipeline)

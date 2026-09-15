@@ -19,6 +19,9 @@ import { getTextFeedbackWithThumbs } from "@/actions/feedback";
 import FeedbackTable from "@/components/FeedbackTable";
 import { getErrorsOverTime } from "@/actions/errorsOverTime";
 import DownloadData from "@/components/DownloadData";
+import { getRecentErrors, getTopFailingPrompts } from "@/actions/errors";
+import ErrorsTable from "@/components/ErrorsTable";
+import TopFailingPromptsTable from "@/components/TopFailingPromptsTable";
 
 const DashboardContent = () => {
   // Set default to last month
@@ -51,6 +54,15 @@ const DashboardContent = () => {
   const [errorsPerDay, setErrorsPerDay] = useState<
     SingleResultOf<typeof getErrorsOverTime>[] | null
   >(null);
+  const [recentErrors, setRecentErrors] = useState<
+    SingleResultOf<typeof getRecentErrors>[] | null
+  >(null);
+  const [failingPrompts, setFailingPrompts] = useState<
+    SingleResultOf<typeof getTopFailingPrompts>[] | null
+  >(null);
+  const [errorSeverity, setErrorSeverity] = useState<"all" | "error" | "info">(
+    "all"
+  );
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -69,6 +81,8 @@ const DashboardContent = () => {
           feedbackData,
           textFeedbackData,
           errorsData,
+          recentErrorsData,
+          failingPromptsData,
         ] = await Promise.all([
           getUsersOverTime({ startDate, endDate, timeUnit }),
           getPromptsOverTime({ startDate, endDate, timeUnit }),
@@ -76,6 +90,8 @@ const DashboardContent = () => {
           getThumbsFeedbackOverTime({ startDate, endDate, timeUnit }),
           getTextFeedbackWithThumbs({ startDate, endDate }),
           getErrorsOverTime({ startDate, endDate, timeUnit }),
+          getRecentErrors({ startDate, endDate }),
+          getTopFailingPrompts({ startDate, endDate }),
         ]);
 
         setUsersPerDay(usersData);
@@ -84,6 +100,8 @@ const DashboardContent = () => {
         setFeedbackPerDay(feedbackData);
         setFeedback(textFeedbackData);
         setErrorsPerDay(errorsData);
+        setRecentErrors(recentErrorsData);
+        setFailingPrompts(failingPromptsData);
       } catch (error) {
         console.error("Error fetching data:", error);
       } finally {
@@ -173,7 +191,6 @@ const DashboardContent = () => {
               )}
             </div>
             <div className="col-span-2">
-              <h2 className="text-xl font-bold">Prompts Over Time</h2>
               {topUsers ? (
                 <TopUsersTable topUsers={topUsers} />
               ) : (
@@ -196,9 +213,49 @@ const DashboardContent = () => {
               )}
             </div>
             <div className="col-span-1">
-              <h2 className="text-xl font-bold">Errors Over Time</h2>
+              <div className="flex items-center gap-2">
+                <h2 className="text-xl font-bold">Errors Over Time</h2>
+                {(["all", "error", "info"] as const).map((s) => (
+                  <button
+                    key={s}
+                    onClick={() => setErrorSeverity(s)}
+                    className={`px-3 py-1 rounded text-sm ${
+                      s === errorSeverity
+                        ? "bg-blue-500 text-white"
+                        : "bg-gray-200"
+                    }`}
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
               {errorsPerDay ? (
-                <ErrorsOverTimeChart data={errorsPerDay} />
+                <>
+                  <ErrorsOverTimeChart
+                    data={errorsPerDay.filter(
+                      (e) =>
+                        errorSeverity === "all" || e.severity === errorSeverity
+                    )}
+                  />
+                  <p className="mt-2 text-sm text-gray-700">
+                    Dashed lines are informational outcomes (e.g. no results),
+                    solid lines are failures.
+                  </p>
+                </>
+              ) : (
+                <p>No data available.</p>
+              )}
+            </div>
+            <div className="col-span-1">
+              {failingPrompts ? (
+                <TopFailingPromptsTable prompts={failingPrompts} />
+              ) : (
+                <p>No data available.</p>
+              )}
+            </div>
+            <div className="col-span-2">
+              {recentErrors ? (
+                <ErrorsTable errors={recentErrors} />
               ) : (
                 <p>No data available.</p>
               )}
