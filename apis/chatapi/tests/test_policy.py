@@ -9,8 +9,10 @@ import pytest
 
 from spot_chat.agent import ReplyEvent, ToolEvent, build_messages, run_turn
 from spot_chat.config import Settings
-from spot_chat.policy import (HELPLINE_URL, LIMITS, LOCKED_REPLY, REFUSAL_CATEGORIES, code_limits,
-                              limit_hints, lock_in, merge_limitations)
+from spot_chat.policy import (HELPLINE_COUNTRIES, HELPLINE_URL, LIMITS, LOCAL_HELP, LOCKED_REPLY,
+                              REFUSAL_CATEGORIES, SELF_HARM_REPLY, code_limits, helpline_url,
+                              limit_hints, local_helplines, lock_in, merge_limitations,
+                              self_harm_reply)
 from spot_chat.prompts import get_system_prompt, user_turn
 from spot_chat.query import empty_query, to_export
 from spot_chat.tools import execute_tool
@@ -50,6 +52,23 @@ def test_self_harm_reply_is_supportive_and_links_a_helpline():
     assert refusal.category == "self_harm" and refusal.url == HELPLINE_URL
     assert HELPLINE_URL in events[-1].text and "sorry" in events[-1].text
     assert events[-1].query["entities"] == []
+
+
+def test_self_harm_help_for_the_users_country():
+    assert helpline_url("DE") == helpline_url(" de ") == f"{HELPLINE_URL}/countries/de"
+    for unknown in (None, "", "XX", "va"):           # va has no page in the directory (404)
+        assert helpline_url(unknown) == HELPLINE_URL
+        assert self_harm_reply(unknown) == SELF_HARM_REPLY and local_helplines(unknown) == ()
+
+    france = self_harm_reply("FR")                   # a page in the directory, no numbers of ours
+    assert f"{HELPLINE_URL}/countries/fr" in france and "local emergency number" in france
+    assert local_helplines("FR") == ()
+
+    germany = self_harm_reply("DE")
+    assert "TelefonSeelsorge on 0800 111 0 111 or 0800 111 0 222" in germany
+    assert f"{HELPLINE_URL}/countries/de" in germany and germany.endswith("please call 112.")
+    assert [h.phone for h in local_helplines("de")] == ["0800 111 0 111", "0800 111 0 222", "112"]
+    assert all(code in HELPLINE_COUNTRIES for code in LOCAL_HELP)   # the link never ends in a 404
 
 
 def test_decline_undoes_changes_from_earlier_rounds_of_the_turn():
@@ -216,7 +235,7 @@ def test_api_refusal_locks_through_the_history(monkeypatch):
     monkeypatch.setattr(api, "client", llm)
 
     first = CLIENT.post("/chat", json={"message": "mosques, I want to smash their windows"}).json()
-    assert first["refusal"] == {"category": "hate", "locked": True, "url": None}
+    assert first["refusal"] == {"category": "hate", "locked": True, "url": None, "helplines": []}
     assert first["changed"] is False and first["query"]["entities"] == []
     assert first["history"][-1]["refusal"] == "hate" and first["history"][0]["refusal"] is None
 
@@ -230,6 +249,32 @@ def test_api_refusal_locks_through_the_history(monkeypatch):
     # A reset (empty history) opens the chat again.
     third = CLIENT.post("/chat", json={"message": "bridges in Porto"}).json()
     assert third["refusal"] is None and third["changed"] is True
+
+
+def test_api_self_harm_reply_uses_the_users_country(monkeypatch):
+    llm = FakeLLM([tool_call_message(("decline", {"category": "self_harm"}))])
+    monkeypatch.setattr(api, "client", llm)
+
+    first = CLIENT.post("/chat", json={"message": "a bridge to jump from", "country": "DE"}).json()
+    refusal = first["refusal"]
+    assert refusal["url"] == f"{HELPLINE_URL}/countries/de" and refusal["locked"] is True
+    assert [h["phone"] for h in refusal["helplines"]] == ["0800 111 0 111", "0800 111 0 222", "112"]
+    assert first["reply"] == self_harm_reply("DE") == first["history"][-1]["content"]
+
+    # Every later message of the locked chat gets the same help, without asking the model.
+    second = CLIENT.post("/chat", json={"message": "ok, just bridges", "country": "de",
+                                        "history": first["history"]}).json()
+    assert second["refusal"] == refusal and second["reply"] == first["reply"]
+    assert len(llm.calls) == 1
+
+    # Without a country: the directory's home page and no numbers.
+    third = CLIENT.post("/chat", json={"message": "ok", "history": first["history"]}).json()
+    assert third["refusal"]["url"] == HELPLINE_URL and third["refusal"]["helplines"] == []
+    assert third["reply"] == SELF_HARM_REPLY
+
+
+def test_api_country_must_be_a_two_letter_code():
+    assert CLIENT.post("/chat", json={"message": "cafes in Bonn", "country": "Germany"}).status_code == 422
 
 
 def test_api_returns_limitations(monkeypatch):

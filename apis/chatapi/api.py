@@ -29,6 +29,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from spot_chat.agent import ErrorEvent, ReplyEvent, ToolEvent, run_turn
 from spot_chat.config import load_settings, make_client
 from spot_chat.descriptors import get_descriptors
+from spot_chat.policy import for_country
 from spot_chat.query import QueryError, build_query, empty_query, from_yaml, to_export, to_yaml
 from spot_chat.tag_search import get_tag_search
 
@@ -124,6 +125,10 @@ class ChatRequest(BaseModel):
     history: list[Message] = Field(
         default_factory=list, max_length=MAX_HISTORY_MESSAGES, description="Earlier turns, oldest first.")
     model: str | None = Field(default=None, description="One of the models the server offers (LLM_MODELS).")
+    country: str | None = Field(
+        default=None, pattern=r"^[A-Za-z]{2}$",
+        description="Where the user is, as a two-letter ISO 3166-1 code (e.g. DE). Optional; only "
+                    "used to show local helplines with a self-harm reply.")
 
 
 class ToolCall(BaseModel):
@@ -135,10 +140,20 @@ class ToolCall(BaseModel):
     notes: list[str] = []
 
 
+class Helpline(BaseModel):
+    name: str
+    phone: str = Field(description="As dialled inside the country, e.g. \"0800 111 0 111\".")
+    note: str = ""
+
+
 class Refusal(BaseModel):
     category: str = Field(description="self_harm, violence, targeting_people, crime, hate or off_topic")
     locked: bool = Field(description="True: the chat is closed until it is reset (empty history).")
     url: str | None = Field(default=None, description="A link to show with the reply (self_harm: helpline directory).")
+    helplines: list[Helpline] = Field(
+        default_factory=list,
+        description="self_harm only: phone numbers for the user's country, for a help card. Empty "
+                    "when the request has no country or SPOT has no checked numbers for it.")
 
 
 class Limitation(BaseModel):
@@ -284,6 +299,9 @@ def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(def
             ))
         elif isinstance(event, ReplyEvent):
             reply, refusal, limitations = event.text, event.refusal, event.limitations
+            if refusal and refusal.category == "self_harm":
+                refusal = for_country(refusal, request.country)
+                reply = refusal.reply
         elif isinstance(event, ErrorEvent):
             log.error("chat outcome=%s detail=%r", "timeout" if event.timed_out else "llm_error", event.detail)
             raise HTTPException(status_code=504 if event.timed_out else 502, detail=event.text)
@@ -305,7 +323,10 @@ def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(def
         changed=to_export(query) != before,
         history=history,
         tool_calls=tool_calls if DEBUG else [],
-        refusal=Refusal(category=refusal.category, locked=refusal.locked, url=refusal.url) if refusal else None,
+        refusal=Refusal(
+            category=refusal.category, locked=refusal.locked, url=refusal.url,
+            helplines=[Helpline(name=h.name, phone=h.phone, note=h.note) for h in refusal.helplines],
+        ) if refusal else None,
         limitations=limitations,
     )
 

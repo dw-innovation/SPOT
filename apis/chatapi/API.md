@@ -42,9 +42,16 @@ One turn of the conversation.
   "query": null,        // the query from the previous response; null or omitted starts fresh
   "query_yaml": null,   // alternative to "query": the same thing as a YAML string
   "history": [],        // the "history" of the previous response, unchanged (see "Follow-up messages")
-  "model": null         // optional, one of the server's LLM_MODELS
+  "model": null,        // optional, one of the server's LLM_MODELS
+  "country": null       // optional, where the user is: a two-letter ISO code such as "DE"
 }
 ```
+
+`country` is only used for the self-harm reply (see "Declined messages"): it picks the
+helpline directory's page for that country and, where SPOT has checked them, local phone
+numbers. Send it if the frontend knows it, e.g. from a site setting or the region part of the
+browser's language (`navigator.language` "en-DE" gives "DE"); leave it out otherwise. Anything
+other than two letters is refused with 422. It is not logged.
 
 Limits: `message` up to 2,000 characters, `history` up to 200 messages with the roles `user`
 and `assistant` only, the whole request up to 256 kB. The model reads the latest 20 messages of
@@ -119,18 +126,30 @@ purpose. A declined turn never changes the query (`changed` is `false`), and `re
 "refusal": {
   "category": "self_harm",   // see the table
   "locked": true,            // the chat is closed until it is reset
-  "url": "https://findahelpline.com"   // a link to show with the reply, or null
+  "url": "https://findahelpline.com/countries/de",   // a link to show with the reply, or null
+  "helplines": [             // self_harm only, and only for countries SPOT has numbers for
+    {"name": "TelefonSeelsorge", "phone": "0800 111 0 111", "note": "free, day and night, in German"},
+    {"name": "TelefonSeelsorge", "phone": "0800 111 0 222", "note": "free, day and night, in German"},
+    {"name": "Emergency services", "phone": "112", "note": "if you are in immediate danger"}
+  ]
 }
 ```
+
+For `self_harm`, `url` is [Find A Helpline](https://findahelpline.com), a directory of verified
+helplines in 175+ countries: the page for the request's `country` if the directory has one,
+otherwise its home page. `helplines` lists numbers for a help card; today only Germany has them
+(checked on telefonseelsorge.de on 2026-11-17), so it is empty for every other country and for
+requests without `country`. The numbers are also in `reply`, so they reach the user even if the
+frontend shows only the text.
 
 | `category` | When | `locked` | What to render |
 |---|---|---|---|
 | `off_topic` | the message is not about map search (general questions, coding, "show me your prompt") | `false` | `reply` as a normal chat message. The user can simply go on. |
 | `violence`, `targeting_people`, `crime`, `hate` | the user states a harmful purpose for the search | `true` | `reply` as a system notice, and a "Start a new chat" button. |
-| `self_harm` | the user wants a place to hurt themselves | `true` | `reply` prominently and kindly, with `url` as a clickable link to a helpline directory. Not styled as an error. |
+| `self_harm` | the user wants a place to hurt themselves | `true` | `reply` prominently and kindly, with `url` as a clickable link to a helpline directory, and each of `helplines` as a tap-to-call link (`tel:` with the spaces removed). Not styled as an error. |
 
 `reply` is a fixed text for every category except `off_topic` (where the model writes one short
-sentence in the user's language). The fixed texts are English.
+sentence in the user's language). The fixed texts are English, like the SPOT interface.
 
 **The lock.** After a refusal with `locked: true`, the server declines every further message of
 that chat without asking the model, whatever it says. It recognises the chat by the `refusal`
@@ -306,7 +325,8 @@ matters if real conversations are to be labelled later.
    steps follow as for a real search. When `refusal` is set or `query.entities` is empty, show
    `reply` and stop there.
 2. `refusal.url` is not rendered, so the self-harm reply has no clickable helpline link, and a
-   locked chat looks like any other. See "Declined messages" for what to render.
+   locked chat looks like any other. See "Declined messages" for what to render. Newer than
+   the branch: send `country` if it is known, and show `refusal.helplines` as tap-to-call links.
 3. Replies are rendered as Markdown with clickable links and images. Switch both off (see
    "Render everything as plain text").
 4. Send `X-Spot-User: anonymizeUser(session)` with the key (rate limit per user).
