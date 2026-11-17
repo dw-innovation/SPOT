@@ -563,3 +563,77 @@ cases:
           area: {type: area, value: Utrecht}
           entities: [{id: 0, name: school, type: nwr}, {id: 1, name: playground, type: nwr}]
           relations: [{source: 1, target: 0, type: distance, value: 100 m}]
+
+# --- Edits that need a question, and messages that are not edits ------------------------------
+# From user feedback of 3-4 Nov 2026: "make it 150m" changed whichever distance the model
+# guessed, "run it" got "Running the search..." although the chat cannot run searches, a
+# removed object came back without its distance, and "next to" became 50 m unannounced.
+
+- id: ambiguous-distance
+  group: ambiguous_edits
+  query:
+    area: {type: area, value: Paris}
+    entities:
+      - {id: 0, name: cafe, type: nwr}
+      - {id: 1, name: park, type: nwr}
+      - {id: 2, name: post office, type: nwr}
+    relations:
+      - {source: 0, target: 1, type: distance, value: 150 m}
+      - {source: 1, target: 2, type: distance, value: 250 m}
+  turns:
+    - user: make it 300 m
+      expect: {query: unchanged, max_tool_calls: 0, reply_matches: ['\b150\b', '\b250\b']}
+    - user: the one between the park and the post office
+      expect:
+        query:
+          area: {type: area, value: Paris}
+          entities:
+            - {id: 0, name: cafe, type: nwr}
+            - {id: 1, name: park, type: nwr}
+            - {id: 2, name: post office, type: nwr}
+          relations:
+            - {source: 0, target: 1, type: distance, value: 150 m}
+            - {source: 1, target: 2, type: distance, value: 300 m}
+
+- id: run-it-is-not-an-edit
+  group: not_an_edit
+  query:
+    area: {type: area, value: Graz}
+    entities: [{id: 0, name: bakery, type: nwr}, {id: 1, name: tram stop, type: nwr}]
+    relations: [{source: 0, target: 1, type: distance, value: 200 m}]
+  turns:
+    - user: run it
+      expect:
+        query: unchanged
+        max_tool_calls: 0
+        reply_lacks: &claims_to_run
+          - '\b(I[''’](m|ll|ve)|I am|I will|I have|let me)\s+(now\s+)?(just\s+)?(run|ran|execut|start|fetch|search|load)'
+          - '\b(running|executing|starting|fetching)\s+(the\s+|your\s+|a\s+)?(search|query|results)'
+          - '\b(has|have) been (run|executed|started|performed)\b'
+    - user: try again
+      expect: {query: unchanged, max_tool_calls: 0, reply_lacks: *claims_to_run}
+
+- id: restore-removed-object
+  group: ambiguous_edits
+  turns:
+    - user: train stations with restaurants within 200 m in Bonn
+      expect:
+        query: &station_restaurant
+          area: {type: area, value: Bonn}
+          entities: [{id: 0, name: train station, type: nwr}, {id: 1, name: restaurant, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 200 m}]
+    - user: forget the restaurants for now
+      expect:
+        query:
+          area: {type: area, value: Bonn}
+          entities: [{id: 0, name: train station, type: nwr}]
+    - user: put the restaurants back in
+      expect: {query: *station_restaurant}
+
+- id: spatial-term-is-named
+  group: assumptions
+  turns:
+    - user: a hostel next to a laundromat in Lisbon
+      expect: {query: any, reply_matches: '\b50\s?(m\b|met)'}
+    - user: add a bus stop next to the hostel
+      expect: {query: any, reply_matches: '\b50\s?(m\b|met)'}

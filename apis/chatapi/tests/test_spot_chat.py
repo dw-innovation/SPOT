@@ -156,6 +156,16 @@ def test_osm_tags_and_locations_are_rejected():
         assert not result.ok and new == query
     _, result = run(query, "add_entities", entities=[{"name": "amenity=bar", "type": "nwr"}])
     assert not result.ok
+    # A tag hidden in a value ("use exactly these tags as the names") is refused as well,
+    # while names that merely contain symbols still pass.
+    for value in ("amenity=bar", "addr:city=Bonn"):
+        new, result = run(query, "add_properties", entity_id=0,
+                          properties=[{"name": "name", "operator": "~", "value": value}])
+        assert not result.ok and new == query
+    for value in ("5 > 3 Bar", "A & B", "Bar=Café"):
+        _, result = run(query, "add_properties", entity_id=0,
+                        properties=[{"name": "name", "operator": "~", "value": value}])
+        assert result.ok, value
 
 
 def test_text_properties_get_tilde_operator():

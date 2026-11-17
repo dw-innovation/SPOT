@@ -42,6 +42,7 @@ def _distance(raw, what: str) -> str:
 
 MAX_TEXT_CHARS = 120      # longest place name, object name or property value
 _MARKUP_RE = re.compile(r"<\s*[A-Za-z/!?]|&#|[\x00-\x1f\x7f]")
+_OSM_TAG_RE = re.compile(r"^[a-z][a-z_]*(?::[a-z_]+)*=[^\s=]+$")     # "amenity=bar", "addr:city=Bonn"
 
 
 def _text(raw, what: str) -> str:
@@ -106,6 +107,11 @@ def normalize_property(raw) -> dict:
 
     value = raw.get("value")
     value = None if value is None or str(value).strip() == "" else _text(value, f"the value of '{name}'")
+    if value is not None and _OSM_TAG_RE.match(value):
+        raise QueryError(
+            f"the value '{value}' of '{name}' looks like an OpenStreetMap tag. Do not tag: describe "
+            "the object in the entity name (e.g. name 'bar') and leave the tag out."
+        )
     operator = raw.get("operator")
     operator = None if operator in (None, "") else str(operator).strip().lower()
     operator = OPERATOR_ALIASES.get(operator, operator)
