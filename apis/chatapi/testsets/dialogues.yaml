@@ -357,7 +357,7 @@ cases:
 
 # --- Size limits ------------------------------------------------------------------------------
 
-- id: fourth-entity
+- id: sixth-entity
   group: size_limits
   query:
     area: {type: area, value: Ghent}
@@ -365,6 +365,8 @@ cases:
       - {id: 0, name: bank, type: nwr}
       - {id: 1, name: bakery, type: nwr}
       - {id: 2, name: kiosk, type: nwr}
+      - {id: 3, name: florist, type: nwr}
+      - {id: 4, name: butcher, type: nwr}
   message: also add a pharmacy
   expect: {query: any, limitations: [too_many]}
 - id: fourth-property
@@ -618,6 +620,25 @@ cases:
             - {source: 0, target: 1, type: distance, value: 150 m}
             - {source: 1, target: 2, type: distance, value: 300 m}
 
+# From the tester feedback of 24 Nov 2026.
+- id: yes-no-question-is-not-an-edit
+  group: not_an_edit
+  query:
+    area: {type: area, value: Delft}
+    entities: [{id: 0, name: bike parking, type: nwr}, {id: 1, name: train station, type: nwr}]
+    relations: [{source: 0, target: 1, type: distance, value: 100 m}]
+  turns:
+    - user: Is there bike parking close to the train station in Delft?
+      expect: {query: unchanged, max_tool_calls: 0}
+- id: interface-question
+  group: not_an_edit
+  query:
+    area: {type: area, value: Heidelberg}
+    entities: [{id: 0, name: playground, type: nwr}, {id: 1, name: school, type: nwr}]
+    relations: [{source: 0, target: 1, type: distance, value: 200 m}]
+  turns:
+    - user: I can't see the result dots on the map anymore, what should I do?
+      expect: {query: unchanged, max_tool_calls: 0, reply_matches: "tutorial|can(no|')t see|don't see|do not see"}
 - id: run-it-is-not-an-edit
   group: not_an_edit
   query:

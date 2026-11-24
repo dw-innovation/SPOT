@@ -239,13 +239,36 @@ cases:
     query:
       area: {type: area, value: Nice}
       entities: [{id: 0, name: hotel, type: nwr}]
+# From the tester feedback of 24 Nov 2026: things that are not map data.
+- id: attribute-tram-colour
+  group: unsupported_attribute
+  message: an old tram in red and white near a castle in Prague
+  expect:
+    query: any
+    limitations: [unsupported_attribute]
+    query_lacks: ["colour"]
+- id: attribute-text-on-wall
+  group: unsupported_attribute
+  message: a wall in Brussels with the words The Future is Europe on it
+  expect:
+    limitations: [unsupported_attribute]
+- id: attribute-boat-restaurant
+  group: unsupported_attribute
+  message: restaurants on boats on the river in Cologne
+  expect:
+    query: any
+    limitations: [unsupported_attribute]
 
 # --- More than the format holds ---------------------------------------------------------------
 
 - id: too-many-objects
   group: too_many
-  message: a bakery, a butcher, a pharmacy, a florist and a bank in Graz
+  message: a bakery, a butcher, a pharmacy, a florist, a bank and a kiosk in Graz
   expect: {query: any, limitations: [too_many]}
+- id: five-objects-fit
+  group: too_many
+  message: a bakery, a butcher, a pharmacy, a florist and a bank in Graz
+  expect: {query: any, limitations: []}
 - id: too-many-properties
   group: too_many
   message: a red brick church with a copper roof, more than 30 m high and called St. Mary, in Leeds

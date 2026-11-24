@@ -199,8 +199,8 @@ tooltip works well. The list covers this turn only and is empty on most turns.
 | `min_distance` | "at least 500 m from", "no supermarket nearby" | left out |
 | `alternatives` | "a cafe or a bar" | built with the first option |
 | `superlative` | "the nearest", "the biggest" | left out |
-| `unsupported_attribute` | opening hours, ratings, prices, travel time | left out |
-| `too_many` | more than 3 objects, or more than 3 details on one object | built, but unreliable |
+| `unsupported_attribute` | opening hours, ratings, prices, travel time, views; vehicles and their colours, boats, text on walls or signs | left out |
+| `too_many` | more than 5 objects, or more than 3 details on one object | built, but unreliable |
 
 New categories may be added to both tables; treat an unknown one like the generic case
 (`refusal`: show `reply`; `limitations`: show `message`).
@@ -304,7 +304,7 @@ goes to the OSM query API (`/validate-spot-query`, then `/run-spot-query`). Two 
   names in its local table (`data/SPOT_OSM-tag-bundles.xlsx`), which can differ from what the
   tag search returns.
 - `/validate` here and `/validate-spot-query` there check different things. Ours checks the
-  chat query (names, distances, at most 3 objects, ids) and normalises it. Theirs checks the
+  chat query (names, distances, at most 5 objects, ids) and normalises it. Theirs checks the
   converted query against a JSON schema, and that every node has a filter, ids and names are
   unique, and no relation is doubled or points at itself. It accepts a query without nodes.
 

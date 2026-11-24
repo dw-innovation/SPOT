@@ -117,7 +117,7 @@ Copy `.env.example` to `.env` and fill it in.
 | `SPOT_TAG_SEARCH_TIMEOUT` | Seconds to wait for the tag search (default `4`); the local table is used if it does not answer. |
 | `SPOT_BUNDLES_PATH` | Tag-bundle spreadsheet, default `data/SPOT_OSM-tag-bundles.xlsx`. |
 | `SPOT_COLOURS_PATH` | Colour table, default `data/spot_colours.csv`. |
-| `SPOT_MAX_ENTITIES`, `SPOT_MAX_PROPERTIES` | Query size SPOT is trained for (default `3` each). |
+| `SPOT_MAX_ENTITIES`, `SPOT_MAX_PROPERTIES` | Query size: at most `5` objects and `3` details per object by default. |
 | `SPOT_INCLUDE_SPATIAL_TERM` | `1` also writes the spatial term ("next to") into the YAML; by default only its distance. |
 
 > Keep `data/SPOT_OSM-tag-bundles.xlsx` in sync with the table behind the tag search API. Names

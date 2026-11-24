@@ -577,6 +577,12 @@ def execute_tool(query: dict, name: str, raw_arguments, message: str | None = No
         return query, ToolResult(name, arguments, False, str(exc))
     except (KeyError, TypeError, ValueError, AttributeError) as exc:
         return query, ToolResult(name, arguments, False, f"could not apply {name}: {exc!r}")
+    painted = vehicle_colours(working)
+    if painted:
+        return query, ToolResult(name, arguments, False, (
+            f"{painted} is a vehicle, and the colour of a vehicle is not map data. Leave the colour "
+            "out (search where it runs, e.g. tram tracks or a tram stop) and call "
+            "report_limitations with unsupported_attribute for the colour."))
     if not isinstance(outcome, Outcome):
         outcome = Outcome(outcome)
     if message:
@@ -584,6 +590,19 @@ def execute_tool(query: dict, name: str, raw_arguments, message: str | None = No
     return working, ToolResult(name, arguments, True, outcome.message, warnings_for(working),
                                new_notes(query, working, message), outcome.refusal,
                                outcome.limitations + code_limits(query, working))
+
+
+_VEHICLE_RE = re.compile(r"^(?:old |historic |vintage )?(?:trams?|streetcars?|bus|buses|trains?|cars?|vans?|"
+                         r"trucks?|lorr(?:y|ies)|taxis?|boats?|ships?)$", re.IGNORECASE)
+
+
+def vehicle_colours(query: dict) -> str | None:
+    """The name of an entity that is a vehicle and was given a colour ("a red tram")."""
+    for entity in query.get("entities", []):
+        if _VEHICLE_RE.match(str(entity.get("name", "")).strip()) and any(
+                str(p.get("name", "")).lower() in ("colour", "color") for p in entity.get("properties", [])):
+            return str(entity["name"])
+    return None
 
 
 def not_a_limit(items, message: str) -> str | None:

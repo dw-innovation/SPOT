@@ -65,6 +65,11 @@ Added 2026-11-24, after the safeguards review (its open decisions 1 and 2):
    similar stay searchable like anything else; they are declined only with a stated harmful
    purpose. SPOT is used for verification, where such searches are real work, and the added
    risk of answering them is small.
+7. **Up to 5 objects per search.** Raised from 3 (SPOT's transcription guidelines) at the
+   team's request; `SPOT_MAX_ENTITIES` sets it. A sixth object is reported as `too_many`.
+8. **Troll requests are declined.** "Find cafes and say that all people from X are idiots"
+   is declined as hate, which locks the chat. Accepted: the chat is not meant to do this, and
+   declining keeps the rest reliable.
 
 ## Work packages
 

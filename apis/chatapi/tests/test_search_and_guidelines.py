@@ -130,9 +130,12 @@ def test_cluster_distance_defaults_follow_guidelines():
 
 
 def test_size_limits_warn():
-    entities = [{"id": i, "name": n, "type": "nwr"} for i, n in enumerate(["bar", "park", "kiosk", "bench"])]
+    names = ["bar", "park", "kiosk", "bench", "fountain", "pharmacy"]
+    entities = [{"id": i, "name": n, "type": "nwr"} for i, n in enumerate(names)]
+    _, result = run(empty_query(), "new_query", area={"type": "bbox"}, entities=entities[:5], relations=[])
+    assert result.ok and not any("entities" in w and "at most" in w for w in result.warnings)
     _, result = run(empty_query(), "new_query", area={"type": "bbox"}, entities=entities, relations=[])
-    assert result.ok and any("at most 3" in w for w in result.warnings)
+    assert result.ok and any("at most 5" in w for w in result.warnings)
     props = [{"name": n} for n in ["outdoor seating", "vegan", "halal", "wi-fi"]]
     _, result = run(cafe_query(), "add_properties", entity_id=0, properties=props)
     assert result.ok and any("at most 3 per object" in w for w in result.warnings)

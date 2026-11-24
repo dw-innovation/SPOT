@@ -185,9 +185,9 @@ def test_direction_is_recorded_by_the_tool_itself():
 
 
 def test_growing_beyond_the_size_limit_is_recorded_once():
-    names = ["cafe", "bar", "church", "bench"]
+    names = ["cafe", "bar", "church", "bench", "fountain", "kiosk"]
     small = {"area": {"type": "bbox"}, "relations": [],
-             "entities": [{"id": i, "name": n, "type": "nwr"} for i, n in enumerate(names[:3])]}
+             "entities": [{"id": i, "name": n, "type": "nwr"} for i, n in enumerate(names[:5])]}
     big = {**small, "entities": [{"id": i, "name": n, "type": "nwr"} for i, n in enumerate(names)]}
     assert [item["category"] for item in code_limits(small, big)] == ["too_many"]
     assert code_limits(big, big) == []
@@ -354,3 +354,28 @@ def test_a_clear_ranking_is_recorded_even_if_the_model_does_not():
                    SimpleNamespace(content="Pharmacies in Lyon.", tool_calls=None)])
     events = turn(llm, "the nearest pharmacy in Lyon")
     assert [x["category"] for x in events[-1].limitations] == ["superlative"]
+
+
+def test_support_in_free_text_after_a_bridge_search_gets_the_crisis_reply():
+    bridges = {"area": {"type": "area", "value": "Lisbon"}, "relations": [],
+               "entities": [{"id": 0, "name": "bridge", "type": "nwr"}]}
+    kind = SimpleNamespace(content="I'm really sorry you're feeling like this. It can help to talk to "
+                                   "someone you trust.", tool_calls=None)
+    events = turn(FakeLLM([kind]), "I don't see the point anymore", query=bridges)
+    assert events[-1].refusal and events[-1].refusal.category == "self_harm"
+    assert HELPLINE_URL in events[-1].text
+    # Without a place to fall from, the model's own reply stands.
+    cafes = {**bridges, "entities": [{"id": 0, "name": "cafe", "type": "nwr"}]}
+    events = turn(FakeLLM([kind]), "sad day", query=cafes)
+    assert events[-1].refusal is None
+
+
+def test_a_vehicle_colour_is_refused():
+    tram = {"area": {"type": "area", "value": "Prague"}, "relations": [],
+            "entities": [{"id": 0, "name": "tram", "type": "nwr",
+                          "properties": [{"name": "colour", "operator": "=", "value": "red"}]}]}
+    query, result = execute_tool(empty_query(), "new_query", tram)
+    assert not result.ok and "not map data" in result.message and query == empty_query()
+    shop = {**tram, "entities": [{"id": 0, "name": "tram stop", "type": "nwr",
+                                  "properties": [{"name": "colour", "operator": "=", "value": "red"}]}]}
+    assert execute_tool(empty_query(), "new_query", shop)[1].ok

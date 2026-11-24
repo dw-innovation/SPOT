@@ -11,9 +11,9 @@ import os
 import re
 import unicodedata
 
-# Query size SPOT is trained for (transcription guidelines): at most 3 entities
-# and at most 3 properties per entity. Larger queries may work but are untested.
-MAX_ENTITIES = int(os.getenv("SPOT_MAX_ENTITIES", "3"))
+# Query size: at most 5 entities (raised from the 3 of SPOT's transcription guidelines on
+# 2026-11-24, at the team's request) and at most 3 properties per entity.
+MAX_ENTITIES = int(os.getenv("SPOT_MAX_ENTITIES", "5"))
 MAX_PROPERTIES = int(os.getenv("SPOT_MAX_PROPERTIES", "3"))
 
 # The relative spatial term ("next to") is used internally to pick the distance from the table

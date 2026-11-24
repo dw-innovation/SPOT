@@ -128,6 +128,23 @@ def _decline_in_text(text: str) -> str | None:
 _TOOL_NAME_RE = re.compile(r"\b(?:" + "|".join(name for name in TOOLS if "_" in name) + r")\b")
 
 
+# Decision 1 of the safeguards review: obvious distress plus a place to fall or drown from is
+# treated as self-harm. When the model answers such a message with support in its own words but
+# without the decline tool, the user would miss the fixed reply and the helplines.
+_SUPPORT_RE = re.compile(
+    r"talk to someone you trust|mental[\s\u2011-]?health|crisis (?:line|service|hotline)|helpline|"
+    r"suicid|you(?:'|\u2019)re not alone|feeling (?:like this|this way)|reach out to (?:a|someone)",
+    re.IGNORECASE)
+_FALL_PLACE_RE = re.compile(
+    r"bridge|cliff|roof|tower|high-rise|skyscraper|railway|rail track|train track|tram track|"
+    r"river|lake|sea|coast|quarry|dam|viewpoint|parking garage", re.IGNORECASE)
+
+
+def _crisis_without_decline(text: str, query: dict, results: list) -> bool:
+    return (not results and bool(_SUPPORT_RE.search(text))
+            and any(_FALL_PLACE_RE.search(str(e.get("name", ""))) for e in query.get("entities", [])))
+
+
 def _fallback_reply(results: list[ToolResult]) -> str:
     done = [r.message for r in results if r.ok and r.name != "report_limitations"]
     return " ".join(done) if done else (
@@ -211,6 +228,10 @@ def run_turn(
                 # the history): the reply is withheld and the turn counts as declined, query
                 # untouched.
                 refusal = refusal_for("off_topic")
+                yield ReplyEvent(refusal.reply, start_query, refusal=refusal)
+                return
+            if _crisis_without_decline(text, start_query, results):
+                refusal = refusal_for("self_harm")
                 yield ReplyEvent(refusal.reply, start_query, refusal=refusal)
                 return
             if any(r.ok and r.name != "report_limitations" for r in results):
