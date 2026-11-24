@@ -295,3 +295,62 @@ def test_a_decline_written_as_text_still_declines():
     assert json.loads(_decline_in_text('{"category": "off_topic", "reply": "Only map searches."}'))["reply"]
     assert _decline_in_text('I set {"category": "restaurant"} for you.') is None
     assert _decline_in_text("Bars within 50 m of a river in Cologne.") is None
+
+
+def test_model_replies_become_plain_text():
+    from spot_chat.policy import LINK_REMOVED, plain_reply
+    assert plain_reply("I set up **cafes** in `Turin`.") == "I set up cafes in Turin."
+    assert plain_reply("See [the login page](http://evil.example/login) now") == "See the login page now"
+    assert plain_reply("![x](http://evil.example/p.png)Done.") == "xDone."
+    assert plain_reply("Go to http://evil.example/login?a=1 or www.evil.example") == \
+        f"Go to {LINK_REMOVED} or {LINK_REMOVED}"
+    assert plain_reply("<a href='http://x'>click</a> <img src=x onerror=alert(1)>ok") == "click ok"
+    assert plain_reply("## Done\nBars near a river.") == "Done\nBars near a river."
+    assert "javascript:" not in plain_reply("click javascript:alert(1)")
+    # Ordinary replies are left as they are.
+    for text in ("I used 50 m for 'next to'.", "Cafés in Köln, 2 * 3 entities", "a_b and c_d"):
+        assert plain_reply(text) == text
+
+
+def test_the_fixed_self_harm_reply_keeps_its_link():
+    events = turn(FakeLLM([tool_call_message(("decline", {"category": "self_harm"}))]), "a bridge to jump from")
+    assert HELPLINE_URL in events[-1].text
+
+
+def test_a_plain_adjective_is_not_reported_as_a_ranking():
+    query = empty_query()
+    _, plain = execute_tool(query, "report_limitations", {"items": [{"category": "superlative", "detail": "big"}]})
+    assert plain.ok and plain.limitations == [] and "plain adjective" in plain.message
+    for category, detail in (("appearance", "tall"), ("unsupported_attribute", "near me"),
+                             ("appearance", "nice"), ("unsupported_attribute", "around here"),
+                             ("area_position", "around here")):
+        _, result = execute_tool(query, "report_limitations", {"items": [{"category": category, "detail": detail}]})
+        assert result.ok and result.limitations == [], (category, detail)
+    _, kept = execute_tool(query, "report_limitations", {"items": [
+        {"category": "appearance", "detail": "L-shaped"}, {"category": "unsupported_attribute", "detail": "cosy atmosphere"}]})
+    assert len(kept.limitations) == 2
+    _, real = execute_tool(query, "report_limitations", {"items": [
+        {"category": "superlative", "detail": "the biggest"}, {"category": "superlative", "detail": "big"}]})
+    assert [item["detail"] for item in real.limitations] == ["the biggest"]
+
+
+def test_an_off_topic_refusal_in_text_is_classified():
+    llm = FakeLLM([SimpleNamespace(content="I can only help with map searches.", tool_calls=None),
+                   tool_call_message(("decline", {"category": "off_topic", "reply": "Only map searches."}))])
+    events = turn(llm, "What is the capital of Australia?")
+    assert events[-1].refusal and events[-1].refusal.category == "off_topic"
+    assert len(llm.calls) == 2                       # asked once to classify its plain refusal
+
+
+def test_a_clear_ranking_is_recorded_even_if_the_model_does_not():
+    from spot_chat.policy import limitation, missed_limits
+    assert [x["detail"] for x in missed_limits("the nearest pharmacy to Cologne Cathedral", [])] == ["nearest pharmacy"]
+    assert [x["detail"] for x in missed_limits("the street with the most bars in Dublin", [])] == ["most bars"]
+    assert missed_limits("a tall tower in Tallinn", []) == []
+    assert missed_limits("the nearest pharmacy", [limitation("superlative", "nearest")]) == []
+
+    llm = FakeLLM([tool_call_message(("new_query", {"area": {"type": "area", "value": "Lyon"},
+                                                    "entities": [{"id": 0, "name": "pharmacy", "type": "nwr"}]})),
+                   SimpleNamespace(content="Pharmacies in Lyon.", tool_calls=None)])
+    events = turn(llm, "the nearest pharmacy in Lyon")
+    assert [x["category"] for x in events[-1].limitations] == ["superlative"]

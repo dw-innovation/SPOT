@@ -543,11 +543,12 @@ to go through with whoever takes over.
 4. **Who calls the API in production?** ANSWERED by package 5: the frontend's server, for
    signed-in users, with `X-API-Key`. Set `SPOT_API_KEY`; CORS can be closed; the rate limit
    counts per `X-Spot-User` once the frontend sends it.
-5. **History signing: recommended not to build.** A forged assistant turn cannot be told
-   from a real one, and the forged robbery agreement was answered in one run. But the attacker
-   gains little: the same search is available by leaving the harmful purpose out, and the
-   query only goes back to them. Decision 3 already accepts that a client can drop the lock.
-   Revisit only if the lock has to be tamper-proof.
+5. **History signing.** BUILT 2026-11-24 (safeguards review, row M6): every assistant message
+   in `history` carries an HMAC `signature` over its text and `refusal` marker, and a changed or
+   invented assistant message is refused with 400. Each message is signed on its own, so a
+   frontend may still drop the oldest messages. The key is `SPOT_HISTORY_SECRET`, or derived
+   from `SPOT_API_KEY`. Dropping a whole declined turn still removes the lock, which is the same
+   as a new chat (decision 3).
 6. **Privacy notice.** Messages, history and query go to the LLM provider, object names to
    the tag search. The site's statement (`src/lib/const/strings/info.ts` in the frontend)
    covers logging of the search query and output, but names no language model provider among
@@ -560,8 +561,9 @@ to go through with whoever takes over.
    log has no message text on purpose. If real conversations are to be labelled, someone has
    to store them: the frontend route (it has MongoDB and the user name) is the natural place.
 7b. **Markdown in replies.** The frontend renders replies as Markdown; package 4 said plain
-   text. `API.md` now allows Markdown with links and images switched off. Confirm, or ask
-   for plain text.
+   text. `API.md` now allows Markdown with links and images switched off. Since 2026-11-24 the
+   server also strips links, images, HTML and Markdown markers from the replies the model
+   writes (row M7 of the safeguards review), so a renderer that misses one is no longer open.
 7c. **Where the repository lives.** ANSWERED 2026-10-12:
    https://github.com/dw-innovation/SPOT-chat-api (branch `main`). The frontend branch still
    links `dw-innovation/kid2-spot-chat`, which does not exist.

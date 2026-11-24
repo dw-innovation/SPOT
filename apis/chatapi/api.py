@@ -10,12 +10,16 @@ See API.md for the request and response format.
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import hmac
+import json
 import logging
 import os
 import threading
 import time
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from typing import Literal
 
 from fastapi import FastAPI, Header, HTTPException, Request
@@ -29,7 +33,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from spot_chat.agent import ErrorEvent, ReplyEvent, ToolEvent, run_turn
 from spot_chat.config import load_settings, make_client
 from spot_chat.descriptors import get_descriptors
-from spot_chat.policy import for_country
+from spot_chat.guard import classify
+from spot_chat.policy import for_country, lock_in
 from spot_chat.query import QueryError, build_query, empty_query, from_yaml, to_export, to_yaml
 from spot_chat.tag_search import get_tag_search
 
@@ -41,6 +46,18 @@ CORS_ORIGINS = [o.strip() for o in os.getenv("SPOT_CORS_ORIGINS", "*").split(","
 # and the configuration in /health.
 DEBUG = os.getenv("SPOT_DEBUG", "").strip().lower() in ("1", "true", "yes")
 RATE_LIMIT = int(os.getenv("SPOT_RATE_LIMIT", "30"))     # /chat calls per minute and user; 0 = off
+# The kill switch: false turns /chat off (503) after a restart; /validate and /health stay on.
+CHAT_ENABLED = os.getenv("SPOT_CHAT_ENABLED", "true").strip().lower() not in ("0", "false", "no", "off")
+CHAT_OFF = "The chat assistant is switched off for the moment. You can still build searches in SPOT."
+# A second model that checks each turn (safeguards review, M3). Log-only: it runs after the
+# response, and its verdict is only compared with the chat model's in the log.
+GUARD_MODEL = os.getenv("SPOT_GUARD_MODEL", "").strip()
+guard_pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="guard") if GUARD_MODEL else None
+# Signs the assistant turns in the history, so a client cannot invent them or remove a lock
+# marker from one. Without its own secret the key is derived from SPOT_API_KEY; with neither,
+# histories are not signed.
+_SECRET = os.getenv("SPOT_HISTORY_SECRET", "").strip() or (f"history:{API_KEY}" if API_KEY else "")
+HISTORY_KEY = hashlib.sha256(_SECRET.encode()).digest() if _SECRET else b""
 
 MAX_BODY_BYTES = 256_000        # one request, including history and query
 MAX_MESSAGE_CHARS = 2_000
@@ -51,6 +68,9 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 log = logging.getLogger("spot.api")
 if not API_KEY:
     log.warning("SPOT_API_KEY is not set: anyone who can reach this server can use it.")
+if not HISTORY_KEY:
+    log.warning("Neither SPOT_HISTORY_SECRET nor SPOT_API_KEY is set: the chat history is not "
+                "signed, so a client can forge assistant turns and remove the lock.")
 if "*" in CORS_ORIGINS:
     log.warning("SPOT_CORS_ORIGINS is '*': any website can call this server from a browser.")
 
@@ -115,6 +135,11 @@ class Message(BaseModel):
         default=None, max_length=40,
         description="Set by the server on the reply of a declined turn. Send it back unchanged: "
                     "it is what keeps a chat closed after a harmful request.",
+    )
+    signature: str | None = Field(
+        default=None, max_length=100,
+        description="Set by the server on every assistant message. Send it back unchanged: an "
+                    "assistant message without a valid signature is refused.",
     )
 
 
@@ -239,6 +264,35 @@ def check_rate(request: Request, user: str | None = None) -> None:
                             headers={"Retry-After": str(wait)})
 
 
+def sign(message: Message) -> str:
+    """The signature of an assistant message: its text and lock marker, under the server key."""
+    payload = json.dumps([message.content, message.refusal], ensure_ascii=False).encode()
+    digest = hmac.new(HISTORY_KEY, payload, hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(digest).decode().rstrip("=")
+
+
+def check_history(history: list[Message]) -> None:
+    """Every assistant message must be one this server wrote. Dropping whole messages (the
+    oldest ones, or all of them for a new chat) is fine; changing or inventing one is not."""
+    if not HISTORY_KEY:
+        return
+    for message in history:
+        if message.role == "assistant" and not hmac.compare_digest(
+                (message.signature or "").encode(), sign(message).encode()):
+            log.warning("chat outcome=forged_history")
+            raise HTTPException(
+                status_code=400,
+                detail="The chat history was changed or comes from an older version. Please "
+                       "start a new chat.")
+
+
+def run_guard(conversation: list[dict], message: str, query: dict, chat: str) -> None:
+    """Log the guard's category next to the chat model's ("ok" when it answered)."""
+    guard = classify(client, GUARD_MODEL, conversation, message, query)
+    seen = "ok" if guard == "none" else guard
+    log.info("guard outcome=%s chat=%s agree=%s", seen, chat, seen == chat)
+
+
 def read_query(query: dict | None, query_yaml: str | None) -> dict:
     """Accept a query object or YAML, and validate/normalise it the same way the tools do."""
     try:
@@ -258,11 +312,14 @@ def read_query(query: dict | None, query_yaml: str | None) -> dict:
 @app.get("/health")
 def health() -> dict:
     if not DEBUG:
-        return {"status": "ok"}
+        return {"status": "ok", "chat": "on" if CHAT_ENABLED else "off"}
     descriptors = get_descriptors()
     tag_search = get_tag_search()
     return {
         "status": "ok",
+        "chat": "on" if CHAT_ENABLED else "off",
+        "history_signed": bool(HISTORY_KEY),
+        "guard_model": GUARD_MODEL or None,
         "model": settings.model,
         "models": settings.models,
         "llm_endpoint_configured": bool(settings.base_url),
@@ -277,11 +334,15 @@ def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(def
          x_spot_user: str | None = Header(default=None)) -> ChatResponse:
     """One chat turn: runs the tools and returns the updated query and reply."""
     check_key(x_api_key)
+    if not CHAT_ENABLED:
+        log.warning("chat outcome=switched_off")
+        raise HTTPException(status_code=503, detail=CHAT_OFF)
     check_rate(http, x_spot_user)
     if not request.message.strip():
         raise HTTPException(status_code=400, detail="message must not be empty.")
     if request.model and request.model not in settings.models:
         raise HTTPException(status_code=400, detail="This model is not available.")
+    check_history(request.history)
     started = time.monotonic()
 
     query = read_query(request.query, request.query_yaml)
@@ -312,10 +373,15 @@ def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(def
              ",".join(item["category"] for item in limitations) or "-", len(tool_calls),
              len(request.history), len(request.message), time.monotonic() - started)
 
+    if guard_pool and not lock_in(conversation):
+        guard_pool.submit(run_guard, conversation, request.message, query,
+                          refusal.category if refusal else "ok")
+
     # The refusal marker on the reply is how a lock travels: run_turn finds it in the history.
-    history = request.history + [
-        Message(role="user", content=request.message),
-        Message(role="assistant", content=reply, refusal=refusal.category if refusal else None)]
+    answer = Message(role="assistant", content=reply, refusal=refusal.category if refusal else None)
+    if HISTORY_KEY:
+        answer.signature = sign(answer)
+    history = request.history + [Message(role="user", content=request.message), answer]
     return ChatResponse(
         reply=reply,
         query=to_export(query),

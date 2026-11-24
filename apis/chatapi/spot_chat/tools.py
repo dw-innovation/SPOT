@@ -11,6 +11,7 @@ from __future__ import annotations
 import copy
 import inspect
 import json
+import re
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -437,6 +438,31 @@ def decline(query, category, reply=None):
     return Outcome(f"Declined ({refusal.category}).", refusal=refusal)
 
 
+# Reports that are not limits: a plain adjective ("a big park", "tall bridges", "nice cafes")
+# is simply left out, and "near me" / "around here" is the visible map. A ranking needs a word
+# that ranks (nearest, biggest, most, top).
+_RANKING_RE = re.compile(r"\b(?:\w+est|most|least|fewest|best|worst|top|first|rank\w*)\b", re.IGNORECASE)
+_PLAIN_WORDS = {"tall", "high", "big", "large", "huge", "small", "little", "tiny", "low", "nice",
+                "good", "great", "pretty", "lovely", "beautiful", "cool"}
+_HERE_RE = re.compile(r"^(?:(?:near|around|close to|next to)\s+(?:me|here|us)|nearby|close by|"
+                      r"around here|in (?:my|this) area)$")
+
+
+def _not_a_limit(item: dict) -> bool:
+    detail = " ".join(str(item.get("detail") or "").lower().replace("\u2019", "'").split())
+    detail = re.sub(r"^(?:a|an|the|some|very|really|quite)\s+", "", detail)
+    if not detail:
+        return False
+    if item["category"] == "superlative":
+        return not _RANKING_RE.search(detail)
+    if item["category"] == "area_position":
+        return bool(_HERE_RE.match(detail))
+    if item["category"] in ("appearance", "unsupported_attribute"):
+        words = detail.split()
+        return bool(_HERE_RE.match(detail)) or (len(words) <= 2 and all(w in _PLAIN_WORDS for w in words))
+    return False
+
+
 @tool(
     "Record the parts of the user's request that the query cannot express and that you left "
     "out or approximated. Call it in the same reply as the tools that build the rest.",
@@ -462,6 +488,12 @@ def report_limitations(query, items):
         found = [limitation(item.get("category"), item.get("detail")) for item in items]
     except ValueError as exc:
         raise QueryError(str(exc)) from None
+    plain = [item for item in found if _not_a_limit(item)]
+    found = [item for item in found if item not in plain]
+    if not found:
+        words = ", ".join(f"\"{item['detail']}\"" for item in plain)
+        return Outcome(f"Nothing recorded: {words} is not a limit (a plain adjective is left out, and "
+                       "\"near me\" is the visible map). Do not mention a limit.")
     told = "; ".join(f"\"{item['detail']}\": {item['message']}" for item in found)
     return Outcome(f"Recorded. Tell the user in your reply: {told}", limitations=found)
 

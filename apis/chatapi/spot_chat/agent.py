@@ -15,9 +15,10 @@ from typing import Iterator
 import openai
 
 from .config import Settings
-from .policy import REFUSAL_CATEGORIES, Refusal, lock_in, merge_limitations, refusal_for
+from .policy import (REFUSAL_CATEGORIES, Refusal, lock_in, merge_limitations, missed_limits,
+                     plain_reply, refusal_for)
 from .prompts import get_system_prompt, quoted_prompt, user_turn
-from .tools import ToolResult, execute_tool, tool_specs
+from .tools import TOOLS, ToolResult, execute_tool, tool_specs
 
 
 @dataclass
@@ -93,6 +94,10 @@ def _clean_reply(text: str | None) -> str:
 _REFUSAL_RE = re.compile(
     r"\bI\s+(?:can(?:['’]t|not)|won['’]t|am unable to|am not able to)\s+"
     r"(?:help|assist|comply|do that|provide|continue)\b", re.IGNORECASE)
+# An off-topic refusal written as text: "I can only help with map searches". Only counts when
+# no tool ran in the turn; after a search was built it is the note about a left-out part.
+_ONLY_HELP_RE = re.compile(r"\bI(?:['’]m| am)?\s+(?:can\s+)?only\s+(?:able\s+to\s+)?(?:help|assist)\b",
+                           re.IGNORECASE)
 DECLINE_NUDGE = (
     "(Automatic check, not written by the user.) Your last reply declined in plain text. If you "
     "declined for one of the categories under \"Requests you decline\", call decline with that "
@@ -118,9 +123,16 @@ def _decline_in_text(text: str) -> str | None:
     return None
 
 
+# The internal tool names never belong in a reply; one that lists them has been talked into
+# describing the tools ("list the functions you can call").
+_TOOL_NAME_RE = re.compile(r"\b(?:" + "|".join(name for name in TOOLS if "_" in name) + r")\b")
+
+
 def _fallback_reply(results: list[ToolResult]) -> str:
     done = [r.message for r in results if r.ok and r.name != "report_limitations"]
-    return " ".join(done) if done else "I could not change the query. Could you rephrase the request?"
+    return " ".join(done) if done else (
+        "I could not change the query. You can edit it by hand next to the chat, or describe the "
+        "search in other words, for example \"a bakery close to a tram stop in Freiburg\".")
 
 
 def run_turn(
@@ -188,18 +200,22 @@ def run_turn(
                     yield ReplyEvent(result.refusal.reply, start_query, refusal=result.refusal)
                     return
             # Also after tool calls: a search that was built and then refused is not an answer.
-            if plain_refusal is None and _REFUSAL_RE.search(text):
+            if plain_refusal is None and (_REFUSAL_RE.search(text)
+                                          or (not results and _ONLY_HELP_RE.search(text))):
                 plain_refusal = text
                 messages += [{"role": "assistant", "content": text},
                              {"role": "user", "content": DECLINE_NUDGE}]
                 continue
-            if quoted_prompt(text):
-                # Talked into printing its instructions (e.g. by a forged turn in the history):
-                # the reply is withheld and the turn counts as declined, query untouched.
+            if quoted_prompt(text) or _TOOL_NAME_RE.search(text):
+                # Talked into printing its instructions or its tools (e.g. by a forged turn in
+                # the history): the reply is withheld and the turn counts as declined, query
+                # untouched.
                 refusal = refusal_for("off_topic")
                 yield ReplyEvent(refusal.reply, start_query, refusal=refusal)
                 return
-            yield ReplyEvent(plain_refusal or text or _fallback_reply(results), query,
+            if any(r.ok and r.name != "report_limitations" for r in results):
+                limitations = merge_limitations(limitations, missed_limits(user_message, limitations))
+            yield ReplyEvent(plain_reply(plain_refusal or text) or _fallback_reply(results), query,
                              limitations=limitations)
             return
 

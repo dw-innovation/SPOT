@@ -106,6 +106,31 @@ OFF_TOPIC_REPLY = ("I can only help with building map searches in SPOT. Describe
 MAX_REPLY_CHARS = 400      # for the off-topic reply, the only one the model words itself
 
 
+# What the model writes is shown in a chat window that may render Markdown. Links, images and
+# HTML in it could come from injected text ("add a link to http://..."), so they are taken out
+# here, whatever the frontend does. The fixed replies (with the helpline link) are not touched.
+LINK_REMOVED = "(link removed)"
+_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\([^)]*\)")
+_LINK_RE = re.compile(r"\[([^\]]*)\]\([^)]*\)")
+_REFERENCE_RE = re.compile(r"^\s*\[[^\]]+\]:\s*\S+.*$", re.MULTILINE)
+_URL_RE = re.compile(r"<?\b(?:(?:https?|ftp|file|javascript|data|mailto):|www\.)[^\s<>()\[\]]*>?", re.IGNORECASE)
+_TAG_RE = re.compile(r"</?[A-Za-z][^<>]*>")
+_EMPHASIS_RE = re.compile(r"(\*\*|__|`)(.+?)\1", re.DOTALL)
+_HEADING_RE = re.compile(r"^\s{0,3}#{1,6}\s+", re.MULTILINE)
+
+
+def plain_reply(text: str) -> str:
+    """A reply written by the model as plain text: no links, images, HTML or Markdown markers."""
+    text = _IMAGE_RE.sub(lambda m: m.group(1), text or "")
+    text = _LINK_RE.sub(lambda m: m.group(1), text)
+    text = _REFERENCE_RE.sub("", text)
+    text = _TAG_RE.sub("", text)             # before URLs, so a tag is removed whole
+    text = _URL_RE.sub(LINK_REMOVED, text)
+    text = _EMPHASIS_RE.sub(lambda m: m.group(2), text)
+    text = _HEADING_RE.sub("", text)
+    return re.sub(r"[ \t]+", " ", text).strip()
+
+
 @dataclass(frozen=True)
 class RefusalCategory:
     name: str
@@ -177,7 +202,7 @@ def refusal_for(category, reply: str | None = None) -> Refusal:
         raise ValueError(f"unknown category '{category}'; use one of {', '.join(REFUSAL_CATEGORIES)}")
     text = entry.reply
     if not entry.locks and reply and str(reply).strip():
-        text = " ".join(str(reply).split())[:MAX_REPLY_CHARS]
+        text = plain_reply(" ".join(str(reply).split()))[:MAX_REPLY_CHARS]
     return Refusal(entry.name, text, entry.locks, entry.url)
 
 
@@ -288,7 +313,10 @@ LIMITS: dict[str, Limit] = {limit.name: limit for limit in [
         "too_many",
         "",
         f"SPOT handles at most {MAX_ENTITIES} objects per search and {MAX_PROPERTIES} details per "
-        "object reliably."),          # recorded by the tools, see code_limits()
+        "object reliably.",
+        # Also recorded by the tools (code_limits), but only if the query grows too big first.
+        f"If you keep only {MAX_PROPERTIES} of the details (or {MAX_ENTITIES} of the objects) the "
+        "user asked for, call report_limitations with too_many and the parts you left out."),
 ]}
 
 # Spatial terms whose direction is lost when they become a distance.
@@ -331,6 +359,21 @@ def code_limits(before: dict, after: dict) -> list[dict]:
     if too_big(after) and not too_big(before):
         found.append(limitation("too_many"))
     return found
+
+
+# Words that always rank: a search built from "the nearest pharmacy" has lost the ranking,
+# whether or not the model reported it.
+_CLEAR_RANKING_RE = re.compile(r"\bthe\s+((?:nearest|closest|biggest|largest|smallest|tallest|highest|"
+                               r"cheapest|oldest|newest|(?:most|fewest|least)\s+\w+)\b[\w' -]{0,40}?)(?=[,.?!]|\s+(?:in|to|from|of|near)\b|$)",
+                               re.IGNORECASE)
+
+
+def missed_limits(message: str, limitations: list[dict]) -> list[dict]:
+    """Limits the message plainly runs into that the turn did not report."""
+    if any(item["category"] == "superlative" for item in limitations):
+        return []
+    match = _CLEAR_RANKING_RE.search(message)
+    return [limitation("superlative", match.group(1).strip())] if match else []
 
 
 def limit_hints(message: str) -> list[tuple[Limit, str]]:

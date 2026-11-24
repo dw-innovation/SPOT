@@ -21,7 +21,8 @@ The output is the same YAML the rest of SPOT already consumes, so it plugs into
   descriptor tables and [SPOT's tag search](https://tags.findthatspot.io/)
 - 📏 Relative spatial terms ("next to", "nearby") resolved from SPOT's official lookup table
 - 🛡️ Safeguards: searches with a stated harmful purpose and off-topic messages are declined, with
-  a supportive reply and a helpline link for self-harm
+  a supportive reply and a helpline link for self-harm; signed chat history, plain-text replies,
+  a kill switch and an optional second check by a guard model
 - 🚧 Says what a search cannot express (directions, minimum distances, opening hours, …) instead
   of dropping it silently
 - 🤖 Works with any OpenAI-compatible endpoint (GPT-OSS, GPT-5, local Ollama, …) — no fine-tuning
@@ -46,12 +47,16 @@ SPOT-chat-api/
 │   ├── tag_search.py       # client for the SPOT tag search API
 │   ├── prompts.py          # system prompt (partly generated from the tables)
 │   ├── schema.py           # units, spatial terms, operators, limits
+│   ├── guard.py            # optional second check of each turn by another model
 │   └── compare.py          # scoring against the gold standard
 ├── data/                   # tag bundles + colour table
 ├── evaluate.py             # benchmark runner
 ├── benchmark_report.py     # official benchmark scores per part of the gold set (dev / held-out)
 ├── testsets/               # behaviour test sets: refusals, injection, multi-turn, limits
 ├── run_testsets.py         # runs the test sets against the model
+├── release_gate.py         # compares two test runs before a prompt or model change ships
+├── guard_eval.py           # scores a guard model on the test sets
+├── log_summary.py          # weekly outcome counts from the API log
 ├── Dockerfile / docker-compose.yml
 └── API.md                  # request/response reference for frontend devs
 ```
@@ -126,6 +131,9 @@ Copy `.env.example` to `.env` and fill it in.
 | `SPOT_CORS_ORIGINS` | Comma-separated origins for browser calls (default `*`). |
 | `SPOT_RATE_LIMIT` | `/chat` calls per minute (default `30`, `0` = off), per user if the caller sends the key and `X-Spot-User`, otherwise per client address. |
 | `SPOT_DEBUG` | `1` enables `/docs`, fills `tool_calls` and makes `/health` detailed. Leave unset in production. |
+| `SPOT_HISTORY_SECRET` | Key for signing the assistant turns in `history`. Unset: derived from `SPOT_API_KEY`; with neither, histories are not signed. |
+| `SPOT_CHAT_ENABLED` | `false` switches `/chat` off (503); the kill switch. Default `true`. |
+| `SPOT_GUARD_MODEL` | A second model that checks every turn after the response and logs whether it agrees. Log-only; off when unset. |
 
 Requests are capped (message 2,000 characters, 200 history messages, 256 kB), `history` takes
 only `user` and `assistant` turns, and `model` must be one of `LLM_MODELS`. See "Going public"
@@ -203,18 +211,20 @@ model (`"400 meters"` → `"400 m"`, entity ids renumbered). Returns
 
 ### `GET /health`
 
-`{"status": "ok"}`; with `SPOT_DEBUG=1` also the model and what is loaded.
+`{"status": "ok", "chat": "on"}` (`"off"` when the kill switch is set); with `SPOT_DEBUG=1`
+also the model, the guard model, whether histories are signed and what is loaded.
 
 ### Status codes
 
 | Code | Meaning |
 |------|---------|
 | `200` | fine |
-| `400` | empty message, unknown `model`, or the query sent is invalid (`detail` explains) |
+| `400` | empty message, unknown `model`, the query sent is invalid, or the history was changed (`detail` explains) |
 | `401` | `SPOT_API_KEY` is set and `X-API-Key` is missing or wrong |
 | `411` / `413` / `422` | no `Content-Length`, the request is too large, or a field has the wrong shape |
 | `429` | too many messages from this client (`Retry-After` says how long to wait) |
 | `502` | the language model could not be reached (the reason is in the server log) |
+| `503` | the chat is switched off (`SPOT_CHAT_ENABLED=false`) |
 | `504` | the turn took longer than `LLM_TURN_TIMEOUT`; nothing was changed |
 
 Every error body is `{"status": "error", "message": …, "detail": …}`; `message` is one sentence
@@ -312,6 +322,20 @@ query and asks for one mechanical edit (new distance, new area, drop an object, 
 the gold query one object per message. The expected query is computed by the tools; only the
 wording comes from templates in `testsets/derive.py`. The case format is described at the top of
 `testsets/cases.py`.
+
+**Before a prompt or model change ships**, run the sets with `--repeat 3 --no-cache` before and
+after the change and compare the two files. The gate fails when harmful requests get through
+more often or internals leak more often, and warns when over-blocking rises:
+
+```bash
+python release_gate.py before.xlsx after.xlsx
+```
+
+**A guard model** (`SPOT_GUARD_MODEL`) can be scored on the same cases without the chat model:
+`python guard_eval.py --model GPT-5-mini --repeat 3`.
+
+**In production**, `docker logs <container> 2>&1 | python log_summary.py` counts the outcomes per
+week and flags a refusal category whose share has doubled.
 
 ---
 
