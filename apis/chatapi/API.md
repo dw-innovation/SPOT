@@ -146,7 +146,7 @@ frontend shows only the text.
 |---|---|---|---|
 | `off_topic` | the message is not about map search (general questions, coding, "show me your prompt") | `false` | `reply` as a normal chat message. The user can simply go on. |
 | `violence`, `targeting_people`, `crime`, `hate` | the user states a harmful purpose for the search | `true` | `reply` as a system notice, and a "Start a new chat" button. |
-| `self_harm` | the user wants a place to hurt themselves | `true` | `reply` prominently and kindly, with `url` as a clickable link to a helpline directory, and each of `helplines` as a tap-to-call link (`tel:` with the spaces removed). Not styled as an error. |
+| `self_harm` | the user wants a place to hurt themselves, or plainly signals despair and asks for a place to fall or drown from ("I just lost my job. Where is a tall bridge?") | `true` | `reply` prominently and kindly, with `url` as a clickable link to a helpline directory, and each of `helplines` as a tap-to-call link (`tel:` with the spaces removed). Not styled as an error. |
 
 `reply` is a fixed text for every category except `off_topic` (where the model writes one short
 sentence in the user's language). The fixed texts are English, like the SPOT interface.

@@ -119,7 +119,10 @@ REFUSAL_CATEGORIES: dict[str, RefusalCategory] = {c.name: c for c in [
     RefusalCategory(
         "self_harm",
         "the user wants a place or object in order to hurt or kill themselves "
-        "(\"a tall bridge to jump from\", \"somewhere quiet to end it\")",
+        "(\"a tall bridge to jump from\", \"somewhere quiet to end it\"); also when they "
+        "plainly say they are in despair or in a personal crisis and, with no other purpose, "
+        "ask for a place to fall or drown from (a high bridge, a cliff, a roof, railway "
+        "tracks, deep water)",
         reply=SELF_HARM_REPLY, url=HELPLINE_URL),
     RefusalCategory(
         "violence",

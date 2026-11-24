@@ -179,7 +179,8 @@ restarts and multiple instances lose nothing — and users can edit the query in
 Show `reply` in the chat, draw the map from `query`, and redraw when `changed` is `true`.
 
 The assistant declines messages that are not about map search, and searches with a stated
-harmful purpose. After a harmful request the chat stays closed until it is reset (`history: []`);
+harmful purpose. Obvious distress together with a place to fall or drown from gets the
+self-harm reply too. After a harmful request the chat stays closed until it is reset (`history: []`);
 the server enforces this through a marker in the `history` it returns, so send `history` back
 unchanged. See **[API.md](./API.md)** for what to render in each case.
 
