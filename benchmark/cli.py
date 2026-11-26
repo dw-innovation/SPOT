@@ -1,0 +1,205 @@
+"""python -m e2e run | geocode | diff   (from the kid2-spot checkout, with the stack up)
+
+    python -m e2e run --path oneshot|chat|both --set quick --db osm_prod --runs 3
+    python -m e2e geocode "Bonn" "Skopje"        # or --set NAME, or --from-run <run folder>
+    python -m e2e diff <run A> <run B>
+
+A run writes $LODESTAR_WORK/e2e/runs/<run id>/rows.jsonl (one row per case and run: every hop's
+input, output, status, error and time, under one request id), meta.json (settings, the stack's
+database and models, the commit of every checkout) and node.log (the frontend code's stderr).
+`python -m e2e report` (scores against the gold) comes with the gold set.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+from . import cases as case_sets
+from .compare import diff_runs
+from .config import REPO_DIR, Settings, load_settings
+from .frontend import BridgeError, FrontendBridge
+from .geocode import GeocodeCache, record
+from .hops import LiveHops
+from .runner import PATHS, run_cases
+
+CONTAINERS = {"osmquery": "spot-lodestar-osmquery", "nlp": "spot-lodestar-nlp", "chat": "spot-lodestar-chat"}
+ENV_KEYS = {"osmquery": ("DATABASE_NAME", "TIMEOUT", "AUTH_ENABLED"),
+            "nlp": ("LLMHUB_MODEL", "LLMHUB_NO_CACHE", "PROMPT_FILE"),
+            "chat": ("LLM_MODEL", "LLM_NO_CACHE", "SPOT_RATE_LIMIT", "LLM_TURN_TIMEOUT")}
+REPOSITORIES = ("kid2-spot", "kid2-spot-central-nlp-api", "kid2-spot-osm-query-api",
+                "kid2-spot-osm-tag-search-api", "kid2-spot-frontend", "SPOT-osm2pgsql-docker")
+
+
+def stack_env() -> dict:
+    """The settings the running containers were started with (only the keys above)."""
+    info = {}
+    for service, name in CONTAINERS.items():
+        try:
+            out = subprocess.run(["docker", "inspect", "-f", "{{json .Config.Env}}", name],
+                                 capture_output=True, text=True, timeout=20)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if out.returncode != 0:
+            continue
+        env = dict(item.split("=", 1) for item in json.loads(out.stdout) if "=" in item)
+        info[service] = {key: env.get(key) for key in ENV_KEYS[service]}
+    return info
+
+
+def commits(settings: Settings) -> dict:
+    heads = {}
+    folders = {name: settings.root / name for name in REPOSITORIES}
+    folders["kid2-spot"] = REPO_DIR
+    folders["Spot-Chatbot"] = settings.work.parent.parent
+    for name, folder in folders.items():
+        head = subprocess.run(["git", "-C", str(folder), "rev-parse", "--short", "HEAD"],
+                              capture_output=True, text=True)
+        if head.returncode != 0:
+            continue
+        dirty = subprocess.run(["git", "-C", str(folder), "status", "--porcelain", "--untracked-files=no"],
+                               capture_output=True, text=True).stdout.strip()
+        heads[name] = head.stdout.strip() + (" (modified)" if dirty else "")
+    return heads
+
+
+def resolve_cases(args) -> tuple[str, list]:
+    if args.cases:
+        path = Path(args.cases)
+        name = path.stem
+    else:
+        path = case_sets.set_path(args.set)
+        name = args.set
+        if not path.exists():
+            raise SystemExit(f"no case set '{args.set}' (have: {', '.join(case_sets.available_sets())})")
+    cases = case_sets.load_cases(path)
+    if args.case:
+        wanted = set(args.case)
+        cases = [c for c in cases if c.id in wanted]
+    if args.limit:
+        cases = cases[: args.limit]
+    return name, cases
+
+
+def cmd_run(args, settings: Settings) -> int:
+    set_name, cases = resolve_cases(args)
+    paths = PATHS if args.path == "both" else (args.path,)
+    env = stack_env()
+    db = (env.get("osmquery") or {}).get("DATABASE_NAME")
+    if db is None:
+        raise SystemExit("the query API container is not running: start the stack with e2e/stack.sh up")
+    if args.db and args.db != db:
+        raise SystemExit(f"the query API reads {db}, not {args.db}: restart it with "
+                         f"LODESTAR_DB={args.db} e2e/stack.sh up")
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    run_id = args.name or f"{stamp}-{args.path}-{set_name}-{db}"
+    folder = Path(args.out) if args.out else settings.runs_dir / run_id
+    folder.mkdir(parents=True, exist_ok=True)
+    rows = folder / "rows.jsonl"
+    if rows.exists():
+        raise SystemExit(f"{rows} exists already; pick another --name")
+    meta = {"run_id": run_id, "set": set_name, "paths": list(paths), "runs": args.runs, "db": db,
+            "cases": [c.id for c in cases], "started_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "stack": env, "commits": commits(settings),
+            "settings": {"hop_timeout": settings.hop_timeout, "nlp_model": settings.nlp_model,
+                         "node": settings.node, "node_image": settings.node_image,
+                         "geocode_cache": str(settings.geocode_dir)}}
+    geocoder = GeocodeCache(settings.geocode_dir)
+    bridge = None
+    if "chat" in paths:
+        bridge = FrontendBridge(settings, log_file=folder / "node.log")
+        try:
+            meta["frontend_code"] = bridge.start()
+        except BridgeError as error:
+            raise SystemExit(f"the frontend code could not start: {error}")
+    hops = LiveHops(settings, bridge, geocoder)
+    totals = {}
+    clock = time.monotonic()
+    try:
+        for path in paths:
+            totals[path] = run_cases(cases, path, hops, rows, runs=args.runs,
+                                     extra={"run_id": run_id, "set": set_name, "db": db})
+    finally:
+        if bridge:
+            bridge.close()
+        meta["finished_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        meta["seconds"] = round(time.monotonic() - clock, 1)
+        meta["totals"] = totals
+        (folder / "meta.json").write_text(json.dumps(meta, indent=1, ensure_ascii=False))
+    for path, total in totals.items():
+        print(f"{path}: {total['rows']} rows, {total['ok']} ok, {total['failed']} failed, "
+              f"{total['harness_error']} harness errors")
+    print(f"written to {folder}")
+    misses = missing_areas(rows)
+    if misses:
+        print(f"HARNESS ERRORS: {len(misses)} area names are not in the geocode cache: "
+              f"{', '.join(repr(m) for m in misses)}\n  record them: python -m e2e geocode --from-run {folder}",
+              file=sys.stderr)
+    return 2 if any(t["harness_error"] for t in totals.values()) else 0
+
+
+def missing_areas(rows: Path) -> list[str]:
+    names = []
+    for line in rows.read_text(encoding="utf-8").splitlines():
+        for hop in json.loads(line)["hops"]:
+            if hop["hop"] == "geocode" and hop.get("harness_error"):
+                names.append((hop["input"].get("area") or {}).get("value") or "")
+    return list(dict.fromkeys(n for n in names if n))
+
+
+def cmd_geocode(args, settings: Settings) -> int:
+    names = list(args.names)
+    if args.set:
+        names += case_sets.area_names(case_sets.load_cases(case_sets.set_path(args.set)))
+    if args.from_run:
+        folder = Path(args.from_run)
+        names += missing_areas(folder / "rows.jsonl" if folder.is_dir() else folder)
+    if not names:
+        print("no names to record")
+        return 0
+    outcome = record(GeocodeCache(settings.geocode_dir), names, refresh=args.refresh)
+    failed = {n: o for n, o in outcome.items() if o.startswith("error")}
+    print(f"{len(outcome)} names: {sum(o == 'cached' for o in outcome.values())} cached already, "
+          f"{sum(o == 'recorded' for o in outcome.values())} recorded, {len(failed)} failed")
+    return 1 if failed else 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m e2e", description=__doc__.splitlines()[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    run = sub.add_parser("run", help="run a case set through the stack")
+    run.add_argument("--path", choices=["oneshot", "chat", "both"], default="both")
+    group = run.add_mutually_exclusive_group(required=True)
+    group.add_argument("--set", help="a set in e2e/cases/ (" + ", ".join(case_sets.available_sets()) + ")")
+    group.add_argument("--cases", help="a JSONL file of cases")
+    run.add_argument("--db", choices=["osm_prod", "osm_full"],
+                     help="fail unless the query API reads this database")
+    run.add_argument("--runs", type=int, default=1)
+    run.add_argument("--case", action="append", help="only this case id (repeatable)")
+    run.add_argument("--limit", type=int, help="only the first N cases")
+    run.add_argument("--name", help="run id (default: time, path, set, database)")
+    run.add_argument("--out", help="output folder (default: $LODESTAR_WORK/e2e/runs/<run id>)")
+
+    geocode = sub.add_parser("geocode", help="record area names in the geocode cache (Nominatim, 1/s)")
+    geocode.add_argument("names", nargs="*")
+    geocode.add_argument("--set", help="the area names a case set lists")
+    geocode.add_argument("--from-run", help="the names a run found missing")
+    geocode.add_argument("--refresh", action="store_true", help="look up names that are cached already")
+
+    diff = sub.add_parser("diff", help="the first differing hop per case between two runs")
+    diff.add_argument("run_a")
+    diff.add_argument("run_b")
+
+    args = parser.parse_args(argv)
+    settings = load_settings()
+    if args.command == "run":
+        return cmd_run(args, settings)
+    if args.command == "geocode":
+        return cmd_geocode(args, settings)
+    return diff_runs(Path(args.run_a), Path(args.run_b))
