@@ -87,6 +87,48 @@ the LLM hops (`nlp`, `chat`) may answer differently; any other hop that got the 
 give the same output. One known exception is listed apart: the query API cuts a set at 500
 rows without an order, so which rows of a truncated set are kept can change.
 
+## The gold set
+
+`e2e/gold/cases.jsonl` is written by hand: invented sentences (and dialogues) inside the two
+extracts, one per line, each with a category, the query the language model should produce (the
+chat API's format: entities and properties by name, relations), or `"expect": "limit"` for a
+request SPOT cannot answer (the right answer is a clear limit and no search). The categories:
+`basic`, `distance_unit` (every way of writing a distance), `spatial_term` ("near", "next to":
+the prompt's distance table), `multi_object`, `cluster`, `height_compare`, `colour`, `contains`
+(source = the container), `name_diacritics`, `name_nonlatin`, `same_name`, `any_bundle`,
+`property`, `area`, `several_areas`, `vague`, `limit`, `dialogue`.
+
+```
+python -m e2e geocode --set dev          # (and heldout, dialogues) record the area names first
+python -m e2e gold build                 # everything below, both databases
+python -m e2e gold build --case g042     # recompute the ids of one case
+python -m e2e gold check --db osm_prod   # validate, re-check sampled ids, the query API's view
+```
+
+`gold build` writes:
+
+- the gold IMR of each case (in the case sets, under `gold.imr`): each name replaced by the
+  filters of its bundle in the tag index the stack serves (`LODESTAR_TAG_INDEX`), properties and
+  colours as the frontend's `chatQueryToSpotQuery` builds them (colours from the tag search's
+  `datasets/colour_bundles.csv`);
+- the reference SQL of each case, `e2e/gold/sql/<id>.sql`, written from the gold IMR by
+  `e2e/gold.py` and not by the query API, with its own reading of every part (the outline as
+  recorded, not simplified; distance on the sphere; "contains" with its direction; heights in
+  metres whatever the unit; `***any***` in any case; `;` lists; names matched in any case and
+  script; DBSCAN for clusters; two objects of one type are two different objects), so a query
+  API bug shows as a difference instead of being copied into the gold;
+- the gold ids, `e2e/gold/ids.osm_prod.jsonl` and `ids.osm_full.jsonl`: per case and node the
+  OSM ids (`node/1`, `way/2`, `relation/3`; a cluster node lists the members of its clusters,
+  `units` counts the clusters), each query run twice (`stable`);
+- the sets `e2e/cases/dev.jsonl` and `heldout.jsonl` (70/30 within each category, seed 4),
+  `quick.jsonl` (40 dev cases taken in turn from every category) and `dialogues.jsonl` (with
+  their split in `split`).
+
+Gold ids that are empty on `osm_prod` because the import drops the key (colours, floors,
+`outdoor_seating`, `advertising`, lines such as roads) are the right answer there and say so in
+the case's `gold.note`; on `osm_full` every query case has ids. One case (`g013`, restaurants in
+Cologne) is larger than the query API's 500-row cut on purpose.
+
 Tests (stubbed hops, plus the real frontend code against an invented tag search when Docker
 and the node image are there):
 
