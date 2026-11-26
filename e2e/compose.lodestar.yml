@@ -162,6 +162,7 @@ services:
       LLMHUB_ENDPOINT: ${LLM_BASE_URL:?set by stack.sh from the chat .env}
       LLMHUB_KEY: ${LLM_API_KEY:?set by stack.sh from the chat .env}
       LLMHUB_MODEL: ${LODESTAR_NLP_MODEL:-GPT-oss-120b}
+      LLMHUB_NO_CACHE: "1"       # fresh answers from the hub, as the chat's LLM_NO_CACHE
       PROMPT_FILE: /app/data/prompt.txt
       SEARCH_ENDPOINT: http://127.0.0.1:5810/search_osm_tag_v2
       COLOR_BUNDLE_SEARCH: http://127.0.0.1:5810/color_mapping
@@ -192,6 +193,7 @@ services:
       LLM_BASE_URL: ${LLM_BASE_URL:?set by stack.sh from the chat .env}
       LLM_MODEL: ${LLM_MODEL:?set by stack.sh from the chat .env}
       LLM_NO_CACHE: "1"
+      SPOT_RATE_LIMIT: "0"       # the benchmark sends many turns from one client
       SPOT_TAG_SEARCH_URL: http://127.0.0.1:5810/search_osm_tag_v2
       SPOT_API_KEY: ${LODESTAR_CHAT_KEY:-lodestar-local-only}
       SPOT_CORS_ORIGINS: http://127.0.0.1:3000
