@@ -220,6 +220,10 @@ def compare_yaml(area_analyzer: AreaAnalyzer, entity_and_prop_analyzer: EntityAn
     print("!!!!", yaml_pred_string)
     yaml_pred_string = yaml_pred_string.replace('</s>', '')
     _is_parsable_yaml, generated_data = is_parsable_yaml(yaml_pred_string)
+    if not isinstance(generated_data, dict):
+        # An empty answer, plain text or a list: score it as a prediction with nothing in it
+        # instead of stopping the whole run.
+        generated_data = {}
 
     is_perfect_match = False
     ref_area = ref_data['area']

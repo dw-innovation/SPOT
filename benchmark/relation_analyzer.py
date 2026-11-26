@@ -185,7 +185,7 @@ class RelationAnalyzer:
 
         ref_id_to_text_map = {}
         gen_id_to_text_map = {}
-        for ref_ent, gen_ent in full_paired_entities:
+        for ref_ent, gen_ent in full_paired_entities or []:
             ref_id_to_text_map[str(ref_ent['id'])] = ref_ent['normalized_name']
             gen_id_to_text_map[str(gen_ent['id'])] = gen_ent['normalized_name']
         if not gen_rels:
@@ -291,12 +291,16 @@ class RelationAnalyzer:
             print(gen_contain_rels)
             print('===rel contains rels===')
             print(ref_contain_rels)
+            # Each predicted relation can match one gold relation only: a match is taken out of
+            # the remaining predictions (the pair itself, not an item of it), then the next gold
+            # relation is looked up.
             gen_contain_rels_copy = copy.deepcopy(gen_contain_rels)
             for ref_contain_rel in ref_contain_rels:
                 for idx, gen_contain_rel in enumerate(gen_contain_rels_copy):
                     if ref_contain_rel == gen_contain_rel:
-                        gen_contain_rel.pop(idx)
+                        gen_contain_rels_copy.pop(idx)
                         num_correct_contains_rels+=1
+                        break
 
         num_correct_rel_type = num_correct_contains_rels+num_correct_dist_edges
 

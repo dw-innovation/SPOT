@@ -73,13 +73,16 @@ class AreaAnalyzer:
         else:
             raise Exception('Unidentified area type')
 
-        if ref_area['type'] == gen_area['type']:
+        if not isinstance(gen_area, dict):
+            gen_area = {}
+
+        if ref_area['type'] == gen_area.get('type'):
             num_correct_area_type+=1
 
             if ref_area['type'] == 'bbox':
                 num_correct_bbox+=1
             else:
-                if ref_area['value'].lower() == gen_area['value'].lower():
+                if ref_area['value'].lower() == str(gen_area.get('value', '')).lower():
                     num_correct_name_area+=1
                 else:
                     # todo: compare country names

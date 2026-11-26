@@ -251,7 +251,11 @@ class EntityAndPropertyAnalyzer:
         reference_obj['normalized_name'] = normalized_name.lower()
 
         if not predicted_objs:
-            return None, None, {'prediction': [], 'reference': list(reference_obj_mapping.keys())}
+            # Same four values as below, so that a prediction without entities scores as
+            # "everything missing" instead of failing to unpack.
+            unpaired_objs = {'prediction': [], 'reference': list(reference_obj_mapping.keys())}
+            full_unpaired_objs = {'prediction': [], 'reference': list(reference_obj_mapping.values())}
+            return None, None, full_unpaired_objs, unpaired_objs
 
         duplicate_predictions = []
         for predicted_obj in predicted_objs:
