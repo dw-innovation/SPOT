@@ -1,13 +1,15 @@
-"""python -m e2e run | geocode | diff   (from the kid2-spot checkout, with the stack up)
+"""python -m e2e run | geocode | diff | gold   (from the kid2-spot checkout, with the stack up)
 
     python -m e2e run --path oneshot|chat|both --set quick --db osm_prod --runs 3
     python -m e2e geocode "Bonn" "Skopje"        # or --set NAME, or --from-run <run folder>
     python -m e2e diff <run A> <run B>
+    python -m e2e gold build                     # gold IMRs, reference SQL, gold ids, the sets
+    python -m e2e gold check --db osm_prod       # validate, re-check sampled ids, the query API's view
 
 A run writes $LODESTAR_WORK/e2e/runs/<run id>/rows.jsonl (one row per case and run: every hop's
 input, output, status, error and time, under one request id), meta.json (settings, the stack's
 database and models, the commit of every checkout) and node.log (the frontend code's stderr).
-`python -m e2e report` (scores against the gold) comes with the gold set.
+The gold set's source is e2e/gold/cases.jsonl (see e2e/gold.py).
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import cases as case_sets
+from . import gold
 from .compare import diff_runs
 from .config import REPO_DIR, Settings, load_settings
 from .frontend import BridgeError, FrontendBridge
@@ -169,6 +172,24 @@ def cmd_geocode(args, settings: Settings) -> int:
     return 1 if failed else 0
 
 
+def tag_index_path(settings: Settings) -> Path:
+    import os
+    return Path(os.getenv("LODESTAR_TAG_INDEX", settings.work / "e2e" / "tagsearch" / "manual_mapping_v5.jsonl"))
+
+
+def colours_path(settings: Settings) -> Path:
+    return settings.root / "kid2-spot-osm-tag-search-api" / "datasets" / "colour_bundles.csv"
+
+
+def cmd_gold(args, settings: Settings) -> int:
+    if args.action == "build":
+        return gold.build(settings, tag_index_path(settings), colours_path(settings), only=args.case,
+                          databases=tuple(args.db or gold.DATABASES))
+    out = Path(args.out) if args.out else settings.work / "e2e" / "gold" / f"check.{args.db[0] if args.db else 'osm_prod'}.jsonl"
+    return gold.check(settings, tag_index_path(settings), colours_path(settings),
+                      (args.db or ["osm_prod"])[0], out)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m e2e", description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -196,10 +217,19 @@ def main(argv: list[str] | None = None) -> int:
     diff.add_argument("run_a")
     diff.add_argument("run_b")
 
+    gold_cmd = sub.add_parser("gold", help="build or check the gold set (e2e/gold/cases.jsonl)")
+    gold_cmd.add_argument("action", choices=["build", "check"])
+    gold_cmd.add_argument("--db", action="append", choices=list(gold.DATABASES),
+                          help="database (repeatable for build; default: both; check: osm_prod)")
+    gold_cmd.add_argument("--case", action="append", help="build: only recompute the ids of this case")
+    gold_cmd.add_argument("--out", help="check: report file (default: $LODESTAR_WORK/e2e/gold/check.<db>.jsonl)")
+
     args = parser.parse_args(argv)
     settings = load_settings()
     if args.command == "run":
         return cmd_run(args, settings)
     if args.command == "geocode":
         return cmd_geocode(args, settings)
+    if args.command == "gold":
+        return cmd_gold(args, settings)
     return diff_runs(Path(args.run_a), Path(args.run_b))
