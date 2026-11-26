@@ -87,6 +87,54 @@ the LLM hops (`nlp`, `chat`) may answer differently; any other hop that got the 
 give the same output. One known exception is listed apart: the query API cuts a set at 500
 rows without an order, so which rows of a truncated set are kept can change.
 
+## The report
+
+```
+python -m e2e report <run> [--vs <run>] [--categories] [--json]   # a run folder or a run id
+python -m e2e real --sample 300 [--path both] [--seed 5]          # logged prompts, privately
+```
+
+`report` scores every row against its case's gold (the sets' `gold` field and
+`e2e/gold/ids.<db>.jsonl`), prints the figures per path, for dev and held-out apart when a run
+has both, and writes `report.json` into the run folder (the same file every time for the same
+rows). The rules are in `e2e/score.py`'s docstring; in short:
+
+- **pipeline success**: a query case ran its last search; a limit case got no search (the chat
+  answered with an empty query, or the NLP gave no nodes). A limit case answered with a search
+  is a miss ("limit answered with a query", "(noted)" when the chat also listed a limitation).
+  A query case answered with an empty query fails at "chat: no query", although the harness
+  stops it later, at geocode. Harness errors are counted apart and not scored (except a limit
+  case, which is scored on the model's answer).
+- **IMR match** of the search in effect at the end against `gold.imr`, per field: area (the same
+  OSM area in the geocode cache, so "Cologne" = "Köln"), nodes, names (as the official benchmark:
+  equal, same bundle in the tag index, or one name's words within the other's), types, tags (the
+  bundle's filters), properties (the other filters), cluster (minPoints, maxDistance), edges
+  (type, distance in metres, direction of "contains"); "perfect" is all of them. Nodes are paired
+  by their filters, never by name, then by id.
+- **tag match**: cases where every node has the gold bundle, and the share of gold nodes that
+  have it.
+- **result**: precision, recall and F1 of the returned OSM ids against the union of the gold ids;
+  a failed case and an empty answer to a non-empty gold score 0, an empty answer to an empty gold
+  1. A node over the 500-row cut (`gold.over_cut_on`) counts at most 500 ids on both sides; a cut
+  the gold does not expect is listed as "unexpected cut".
+- **empty results, timeouts** (a hop that timed out, or the query API's 408), **latency** of a
+  case (median, p95, share over the frontend's 60 s) and of the LLM hops, and the first failing
+  hop per failure with a short reason.
+
+A run made with `--runs N` gives each figure as the mean of its N runs with the min-max in
+brackets. `--vs` adds the second run's column and the change; a change larger than the wider
+min-max of the two runs is marked "beyond noise" (one run each: no band). The cases that got
+better or worse are listed by id.
+
+`real` sends a seeded sample of distinct logged prompts (default Spot-Chatbot's
+`docs/results/prompt_logs/prompts.parquet`, which needs `pyarrow`: `uv run --no-project
+--python 3.13 --with pyarrow python -m e2e real ...`; `--prompts` takes a .jsonl or .txt too)
+through both paths. Rows go only to `$LODESTAR_WORK/e2e/real/<run id>/` (git-ignored); the
+prompts reach the local stack and the LLM hub, nothing else. Area names are never looked up:
+an area that is not in the geocode cache ends the case as "area not recorded"; a map-view
+query gets a part of Bonn's centre. It prints and keeps (`summary.json`) counts, shares and
+seconds only.
+
 ## The gold set
 
 `e2e/gold/cases.jsonl` is written by hand: invented sentences (and dialogues) inside the two

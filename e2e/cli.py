@@ -1,6 +1,8 @@
-"""python -m e2e run | geocode | diff | gold   (from the kid2-spot checkout, with the stack up)
+"""python -m e2e run | report | real | geocode | diff | gold   (from the kid2-spot checkout, with the stack up)
 
     python -m e2e run --path oneshot|chat|both --set quick --db osm_prod --runs 3
+    python -m e2e report <run folder> [--vs <run folder>] [--categories] [--json]
+    python -m e2e real --sample 300              # logged prompts, privately: failure rates and latency
     python -m e2e geocode "Bonn" "Skopje"        # or --set NAME, or --from-run <run folder>
     python -m e2e diff <run A> <run B>
     python -m e2e gold build                     # gold IMRs, reference SQL, gold ids, the sets
@@ -24,6 +26,8 @@ from pathlib import Path
 
 from . import cases as case_sets
 from . import gold
+from . import real
+from . import score
 from .compare import diff_runs
 from .config import REPO_DIR, Settings, load_settings
 from .frontend import BridgeError, FrontendBridge
@@ -181,6 +185,42 @@ def colours_path(settings: Settings) -> Path:
     return settings.root / "kid2-spot-osm-tag-search-api" / "datasets" / "colour_bundles.csv"
 
 
+def run_folder(text: str, settings: Settings) -> Path:
+    """A run folder, a rows.jsonl, or a run id under $LODESTAR_WORK/e2e/runs/."""
+    path = Path(text)
+    if path.exists():
+        return path
+    if (settings.runs_dir / text).exists():
+        return settings.runs_dir / text
+    raise SystemExit(f"no run at {text} (nor {settings.runs_dir / text})")
+
+
+def cmd_report(args, settings: Settings) -> int:
+    return score.report_command(run_folder(args.run, settings),
+                                run_folder(args.vs, settings) if args.vs else None,
+                                settings, tag_index_path(settings), as_json=args.json, categories=args.categories)
+
+
+def cmd_real(args, settings: Settings) -> int:
+    def make_hops(folder: Path):
+        env = stack_env()
+        db = (env.get("osmquery") or {}).get("DATABASE_NAME")
+        if db is None:
+            raise SystemExit("the query API container is not running: start the stack with e2e/stack.sh up")
+        bridge = None
+        meta = {"db": db, "stack": env, "commits": commits(settings)}
+        paths = PATHS if args.path == "both" else (args.path,)
+        if "chat" in paths:
+            bridge = FrontendBridge(settings, log_file=folder / "node.log")
+            try:
+                meta["frontend_code"] = bridge.start()
+            except BridgeError as error:
+                raise SystemExit(f"the frontend code could not start: {error}")
+        return LiveHops(settings, bridge, GeocodeCache(settings.geocode_dir)), (bridge.close if bridge else (lambda: None)), meta
+
+    return real.real_command(args, settings, make_hops)
+
+
 def cmd_gold(args, settings: Settings) -> int:
     if args.action == "build":
         return gold.build(settings, tag_index_path(settings), colours_path(settings), only=args.case,
@@ -207,6 +247,19 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--name", help="run id (default: time, path, set, database)")
     run.add_argument("--out", help="output folder (default: $LODESTAR_WORK/e2e/runs/<run id>)")
 
+    report = sub.add_parser("report", help="score a run against the gold set")
+    report.add_argument("run", help="run folder, its rows.jsonl, or a run id")
+    report.add_argument("--vs", help="a second run to compare with (same forms)")
+    report.add_argument("--categories", action="store_true", help="also print the figures per category")
+    report.add_argument("--json", action="store_true", help="print the report as JSON")
+
+    real_cmd = sub.add_parser("real", help="logged prompts through the stack, privately (counts and latency only)")
+    real_cmd.add_argument("--sample", type=int, default=300)
+    real_cmd.add_argument("--seed", type=int, default=real.SEED)
+    real_cmd.add_argument("--path", choices=["oneshot", "chat", "both"], default="both")
+    real_cmd.add_argument("--prompts", help="prompt file (.parquet, .jsonl or .txt; default: the prompt logs)")
+    real_cmd.add_argument("--name", help="run id (default: time, path, size)")
+
     geocode = sub.add_parser("geocode", help="record area names in the geocode cache (Nominatim, 1/s)")
     geocode.add_argument("names", nargs="*")
     geocode.add_argument("--set", help="the area names a case set lists")
@@ -232,4 +285,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_geocode(args, settings)
     if args.command == "gold":
         return cmd_gold(args, settings)
+    if args.command == "report":
+        return cmd_report(args, settings)
+    if args.command == "real":
+        return cmd_real(args, settings)
     return diff_runs(Path(args.run_a), Path(args.run_b))
