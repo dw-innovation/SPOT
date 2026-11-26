@@ -1,0 +1,6 @@
+{"id": "h01", "sentence": "bakeries within 100 m of a bus stop in Aachen", "areas": ["Aachen"]}
+{"id": "h02", "sentence": "pharmacies in Skopje", "areas": ["Skopje"]}
+{"id": "h03", "sentence": "restaurants within 300 meters of a park in Köln", "areas": ["Köln"]}
+{"id": "h04", "sentence": "a supermarket next to a fuel station in Bonn", "areas": ["Bonn"]}
+{"id": "h05", "sentence": "playgrounds in Ohrid", "areas": ["Ohrid"]}
+{"id": "h06", "turns": ["bars in Bonn", "only those within 100 m of a river"], "areas": ["Bonn"]}

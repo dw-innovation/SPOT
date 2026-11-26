@@ -1,0 +1,91 @@
+// Runs the frontend's own chat code for the end-to-end harness (e2e/frontend.py).
+//
+// One JSON request per line on stdin, one JSON answer per line on stdout, in order:
+//   {"id": 1, "op": "convert", "requestId": "...", "query": <ChatQuery>}
+//       -> chatQueryToSpotQuery(query) from src/lib/chatQuery.server.ts
+//   {"id": 2, "op": "sync", "chatQuery": ..., "spotQuery": ...}   -> syncChatQuery (src/lib/chat.ts)
+//   {"id": 3, "op": "merge", "current": ..., "sent": ..., "received": ..., "imr": ...}
+//       -> mergeChatTurn (src/lib/chat.ts)
+// Answer: {"id", "ok": true, "result", "fetches"} or {"id", "ok": false, "error", "errorClass",
+// "httpStatus", "fetches"}. "fetches" lists every HTTP call the code made (the tag search), with
+// status, time and body; "httpStatus" is what /api/transformSentence would answer (400 for a
+// ChatQueryConversionError, 500 otherwise). Start with
+//   node --import ./register.mjs ./bridge.mjs     (FRONTEND_ROOT, SPOT_TAG_SEARCH_URL set)
+import path from "node:path";
+import readline from "node:readline";
+import { pathToFileURL } from "node:url";
+
+const ROOT = process.env.FRONTEND_ROOT || "/frontend";
+const MAX_BODY = 200_000;
+
+let fetches = [];
+let requestId = null;
+const realFetch = globalThis.fetch;
+
+globalThis.fetch = async (input, init = {}) => {
+  const url = typeof input === "string" ? input : input.url ?? String(input);
+  const headers = new Headers(init.headers || {});
+  if (requestId) headers.set("X-Request-ID", requestId);
+  const record = { url, method: init.method || "GET", startedAt: new Date().toISOString() };
+  fetches.push(record);
+  const start = performance.now();
+  try {
+    const response = await realFetch(input, { ...init, headers });
+    const text = await response.clone().text();
+    record.status = response.status;
+    record.seconds = (performance.now() - start) / 1000;
+    try {
+      record.body = JSON.parse(text);
+    } catch {
+      record.body = text.slice(0, MAX_BODY);
+    }
+    return response;
+  } catch (error) {
+    record.status = 0;
+    record.seconds = (performance.now() - start) / 1000;
+    record.error = `${error?.name || "Error"}: ${error?.message || error}`;
+    throw error;
+  }
+};
+
+const load = (file) => import(pathToFileURL(path.join(ROOT, file)).href);
+const conversion = await load("src/lib/chatQuery.server.ts");
+const chat = await load("src/lib/chat.ts");
+
+const OPS = {
+  convert: (req) => conversion.chatQueryToSpotQuery(req.query),
+  sync: (req) => chat.syncChatQuery(req.chatQuery, req.spotQuery),
+  merge: (req) =>
+    chat.mergeChatTurn({ current: req.current, sent: req.sent, received: req.received, imr: req.imr }),
+};
+
+const answer = (message) => process.stdout.write(JSON.stringify(message) + "\n");
+answer({ id: 0, ok: true, result: { ready: true, ops: Object.keys(OPS), node: process.version } });
+
+for await (const line of readline.createInterface({ input: process.stdin, crlfDelay: Infinity })) {
+  if (!line.trim()) continue;
+  let req;
+  try {
+    req = JSON.parse(line);
+  } catch (error) {
+    answer({ id: null, ok: false, error: `bad request: ${error.message}`, errorClass: "BadRequest", fetches: [] });
+    continue;
+  }
+  fetches = [];
+  requestId = req.requestId || null;
+  try {
+    const op = OPS[req.op];
+    if (!op) throw new Error(`unknown op '${req.op}'`);
+    answer({ id: req.id, ok: true, result: await op(req), fetches });
+  } catch (error) {
+    const conversionError = error instanceof conversion.ChatQueryConversionError;
+    answer({
+      id: req.id,
+      ok: false,
+      error: error?.message || String(error),
+      errorClass: conversionError ? "ChatQueryConversionError" : error?.name || "Error",
+      httpStatus: conversionError ? 400 : 500,
+      fetches,
+    });
+  }
+}
