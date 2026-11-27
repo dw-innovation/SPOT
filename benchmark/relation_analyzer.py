@@ -68,21 +68,24 @@ class RelationAnalyzer:
         optional spatial terms; determine a 'perfect' result flag.
 
     Notes:
-        - Entity IDs in relations are mapped to normalized names using
-          `full_paired_entities` (list of (ref_entity, gen_entity) pairs).
+        - The ends of gold and predicted relations are compared through the entity pairing
+          `full_paired_entities` (list of (ref_entity, gen_entity) pairs), not by name.
         - For distance metric normalization, unknown metrics are mapped via
           `DIST_LOOKUP` as a fallback.
     """
-    def __init__(self, relative_spatial_terms: str='datageneration/prompts/relative_spatial_terms.csv'):
+    def __init__(self, relative_spatial_terms: str='datageneration/prompts/relative_spatial_terms.csv',
+                 strict_spatial_terms: bool = False):
         """
         Initialize the analyzer and load relative spatial term mappings.
 
         Args:
             relative_spatial_terms: Path to the CSV of relative spatial terms.
+            strict_spatial_terms: When True, a gold spatial term the prediction does not give
+                (or gives from another distance class) makes the relations imperfect. Off by
+                default: the terms are counted, but the perfect match stays as before.
         """
-        self.rel_terms = load_rel_spatial_terms(relative_spatial_terms)
-        print(self.rel_terms)
-        # todo implement rel spatial
+        self.rel_terms = {term.lower(): dist for term, dist in load_rel_spatial_terms(relative_spatial_terms).items() if term}
+        self.strict_spatial_terms = strict_spatial_terms
 
     def compose_dist_metric(self, dist):
         """
@@ -94,34 +97,59 @@ class RelationAnalyzer:
         Returns:
             tuple[str, str]: (value, metric) as produced by `compose_metric`.
         """
-        return compose_metric(dist)
+        if dist is None:
+            return None, None
+        return compose_metric(str(dist))
+
+    def same_spatial_term(self, ref_term, gen_term) -> bool:
+        """True when the prediction gives the gold term (any case and spacing), or another term
+        of the same distance class in the relative spatial terms table."""
+        if not ref_term or not gen_term:
+            return False
+        ref_term = str(ref_term).strip().lower()
+        gen_term = str(gen_term).strip().lower()
+        if ref_term == gen_term:
+            return True
+        return ref_term in self.rel_terms and self.rel_terms.get(gen_term) == self.rel_terms[ref_term]
+
+    @staticmethod
+    def relation_kind(rel_type):
+        rel_type = str(rel_type or '').lower()
+        if 'dist' in rel_type:
+            return 'distance'
+        if 'contain' in rel_type:
+            return 'contains'
+        return None
 
     def compare_relations(self, reference_data, generated_data, full_paired_entities):
         """
         Compare two relation lists (gold vs. generated) and compute metrics.
 
-        Distance relations:
-            - Order of (source, target) does NOT matter.
-            - Edges are compared as frozensets of {source, target}.
-            - Values and metrics are compared; metrics also checked via DIST_LOOKUP.
+        Relations are compared through the entity pairing: an end of a gold relation and an end
+        of a predicted relation are the same object when the two entities are paired in
+        `full_paired_entities`. An end whose entity is not paired matches nothing (the raw ids
+        of unpaired objects are not compared).
 
-        Contains relations:
-            - Order DOES matter; compared as ordered pairs [source, target].
+        Each predicted relation matches at most one gold relation. Distance relations: the order
+        of source and target does not matter; among the matching predictions one with the same
+        distance is preferred. Contains relations: the order matters. Predicted relations left
+        over are invented ("hallucinated") and make the relations imperfect.
 
-        Also counts/validates (when present) relative spatial terms.
+        Spatial terms: a gold term counts as correct when the matched prediction gives the same
+        term or one of the same distance class. They decide the perfect match only with
+        `strict_spatial_terms`.
 
         Args:
             reference_data (dict): Parsed gold YAML dict with 'entities' and 'relations'.
             generated_data (dict): Parsed generated YAML dict with 'entities' and 'relations'.
-            full_paired_entities (list[tuple[dict, dict]]): Pairs (ref_entity, gen_entity)
-                used to map numeric IDs to normalized names before comparison.
+            full_paired_entities (list[tuple[dict, dict]] | None): Pairs (ref_entity, gen_entity).
 
         Returns:
-            dict: Metrics summary containing (subset):
-                - total_rels, total_dist_rels, total_contains_rels
-                - num_correct_rel_type
-                - num_correct_dist_edges, num_correct_dist_rels
-                - num_correct_contains_rels
+            dict: Metrics summary containing:
+                - total_rels, total_dist_rels, total_contains_rels (gold)
+                - total_gen_rels, num_hallucinated_rels (predicted, and those matching nothing)
+                - num_correct_rel_type (matched relations of the right kind and ends)
+                - num_correct_dist_edges, num_correct_dist_rels, num_correct_contains_rels
                 - total_relative_spatial_terms, num_correct_relative_spatial_terms
                 - num_correct_dist_metric, num_correct_dist_value, num_correct_dist
                 - relation_perfect_result (bool)
@@ -129,189 +157,112 @@ class RelationAnalyzer:
         Raises:
             Exception: If a reference relation has an unexpected 'type'.
         """
-        print('==reference data==')
-        print(reference_data)
-        print('==generated data==')
-        print(generated_data)
-        print('==full_paired entities')
-        print(full_paired_entities)
-        total_rels = 0
+        ref_rels = (reference_data or {}).get('relations', None) or []
+        gen_rels = (generated_data or {}).get('relations', None) or []
+        if not isinstance(gen_rels, list):
+            gen_rels = []
+        gen_rels = [rel for rel in gen_rels if isinstance(rel, dict)]
+
+        ref_ends = {}
+        gen_ends = {}
+        for pair_idx, (ref_ent, gen_ent) in enumerate(full_paired_entities or []):
+            ref_ends.setdefault(str(ref_ent.get('id')), set()).add(pair_idx)
+            gen_ends.setdefault(str(gen_ent.get('id')), set()).add(pair_idx)
+
+        def ends(rel, mapping):
+            return mapping.get(str(rel.get('source')), set()), mapping.get(str(rel.get('target')), set())
+
+        total_rels = len(ref_rels)
         total_dist_rels = 0
         total_contains_rels = 0
-        num_correct_rel_type = 0
+        total_relative_spatial_terms = 0
         num_correct_dist_edges = 0
         num_correct_dist_rels = 0
         num_correct_contains_rels = 0
-        total_relative_spatial_terms = 0
         num_correct_relative_spatial_terms = 0
         num_correct_dist_metric = 0
         num_correct_dist_value = 0
         num_correct_dist = 0
-        perfect_result = False
-
-        ref_rels = reference_data.get('relations', None)
-        gen_rels = generated_data.get('relations', None)
-        if not ref_rels:
-            if not gen_rels:
-                perfect_result = True
-            return dict(
-                        total_rels = total_rels,
-                        total_dist_rels=total_dist_rels,
-                        total_contains_rels=total_contains_rels,
-                        num_correct_dist_rels=num_correct_dist_rels,
-                        num_correct_dist_edges=num_correct_dist_edges,
-                        num_correct_contains_rels=num_correct_contains_rels,
-                        total_relative_spatial_terms=total_relative_spatial_terms,
-                        num_correct_relative_spatial_terms=num_correct_relative_spatial_terms,
-                        num_correct_dist_metric=num_correct_dist_metric,
-                        num_correct_dist_value=num_correct_dist_value,
-                        num_correct_dist=num_correct_dist,
-                        num_correct_rel_type=num_correct_rel_type,
-                        relation_perfect_result=perfect_result)
-
-        if ref_rels:
-            total_rels = len(ref_rels)
-            for ref_rel in ref_rels:
-                ref_type = ref_rel.get('type')
-                if 'dist' in ref_type:
-                    total_dist_rels+=1
-                elif 'contain' in ref_type:
-                    total_contains_rels+=1
-                else:
-                    raise Exception(f'Invalid type:\n{ref_rel}')
-                spatial_term = ref_rel.get('spatial_term', None)
-                if spatial_term:
-                    total_relative_spatial_terms+=1
-
-        ref_id_to_text_map = {}
-        gen_id_to_text_map = {}
-        for ref_ent, gen_ent in full_paired_entities or []:
-            ref_id_to_text_map[str(ref_ent['id'])] = ref_ent['normalized_name']
-            gen_id_to_text_map[str(gen_ent['id'])] = gen_ent['normalized_name']
-        if not gen_rels:
-            return dict(total_rels = total_rels,
-                        total_dist_rels=total_dist_rels,
-                        total_contains_rels=total_contains_rels,
-                        num_correct_dist_rels=num_correct_dist_rels,
-                        num_correct_dist_edges=num_correct_dist_edges,
-                        num_correct_contains_rels=num_correct_contains_rels,
-                        total_relative_spatial_terms=total_relative_spatial_terms,
-                        num_correct_relative_spatial_terms=num_correct_relative_spatial_terms,
-                        num_correct_dist_metric=num_correct_dist_metric,
-                        num_correct_dist_value=num_correct_dist_value,
-                        num_correct_dist=num_correct_dist,
-                        num_correct_rel_type=num_correct_rel_type,
-                        relation_perfect_result=perfect_result)
+        num_wrong_spatial_terms = 0
 
         for ref_rel in ref_rels:
-            ref_rel_src_id = str(ref_rel['source'])
-            # i have to do this due to the non-matched entities (that happens when a large mistypo: gas station, brand:lokup a gast station)
-            if ref_rel_src_id in ref_id_to_text_map:
-                ref_rel['source'] = ref_id_to_text_map[ref_rel_src_id]
-            ref_rel_trg_id = str(ref_rel['target'])
-            if ref_rel_trg_id in ref_id_to_text_map:
-                ref_rel['target'] = ref_id_to_text_map[ref_rel_trg_id]
+            kind = self.relation_kind(ref_rel.get('type'))
+            if kind == 'distance':
+                total_dist_rels += 1
+            elif kind == 'contains':
+                total_contains_rels += 1
+            else:
+                raise Exception(f'Invalid type:\n{ref_rel}')
+            if ref_rel.get('spatial_term', None):
+                total_relative_spatial_terms += 1
 
-        for gen_rel in gen_rels:
-            gen_rel_src_id = str(gen_rel['source'])
-            # i have to do this due to the non-matched entities (that happens when a large mistypo: gas station, brand:lokup a gast station)
-            if gen_rel_src_id in gen_id_to_text_map:
-                gen_rel['source'] = gen_id_to_text_map[gen_rel_src_id]
-            gen_rel_trg_id = str(gen_rel['target'])
-            if gen_rel_trg_id in gen_id_to_text_map:
-                gen_rel['target'] = gen_id_to_text_map[gen_rel_trg_id]
+        remaining = list(range(len(gen_rels)))
+        for ref_rel in ref_rels:
+            kind = self.relation_kind(ref_rel.get('type'))
+            ref_src, ref_trg = ends(ref_rel, ref_ends)
+            candidates = []
+            for gen_idx in remaining:
+                gen_rel = gen_rels[gen_idx]
+                if self.relation_kind(gen_rel.get('type')) != kind:
+                    continue
+                gen_src, gen_trg = ends(gen_rel, gen_ends)
+                same_order = bool(ref_src & gen_src) and bool(ref_trg & gen_trg)
+                swapped = bool(ref_src & gen_trg) and bool(ref_trg & gen_src)
+                if same_order or (kind == 'distance' and swapped):
+                    candidates.append(gen_idx)
+            if not candidates:
+                if ref_rel.get('spatial_term', None):
+                    num_wrong_spatial_terms += 1
+                continue
 
-        ref_distance_rels = set()
-        gen_distance_rels = set()
-        ref_contain_rels = list()
-        gen_contain_rels = list()
-        ref_rels_metadata = {}
-        gen_rels_metadata = {}
-        for idx in range(len(ref_rels)):
-            if ref_rels[idx]['type'] == 'contains':
-                ref_contain_rels.append([ref_rels[idx]["source"], ref_rels[idx]["target"]])
-            elif ref_rels[idx]["type"] == "dist" or ref_rels[idx]["type"] == "distance":
-                # source target value spatial term (None if it does not exist)
-                spatial_term = ref_rels[idx].get('spatial_term', None)
-                src_trg_pair = frozenset({ref_rels[idx]["source"], ref_rels[idx]["target"]})
-                print(src_trg_pair)
+            if kind == 'contains':
+                remaining.remove(candidates[0])
+                num_correct_contains_rels += 1
+                continue
 
-                src_trg_pair_str = "-".join(sorted(map(str, src_trg_pair)))
-                ref_rels_metadata[src_trg_pair_str] = {'distance': ref_rels[idx]['value'], 'spatial_term': spatial_term}
-                ref_distance_rels.add(src_trg_pair)
+            ref_dist_value, ref_dist_metric = self.compose_dist_metric(ref_rel.get('value'))
+            ref_normalized_dist = f'{ref_dist_value} {ref_dist_metric}'
 
-        for idx in range(len(gen_rels)):
-            if gen_rels[idx]["type"] == "contains":
-                gen_contain_rels.append([gen_rels[idx]["source"], gen_rels[idx]["target"]])
-            elif gen_rels[idx]["type"] == "dist" or gen_rels[idx]["type"] == "distance":
-                src_trg_pair = frozenset({gen_rels[idx]["source"], gen_rels[idx]["target"]})
-                print(src_trg_pair)
-                src_trg_pair_str = "-".join(sorted(map(str, src_trg_pair)))
-                gen_rels_metadata[src_trg_pair_str] = {'distance': gen_rels[idx]['value']}
-                gen_distance_rels.add(src_trg_pair)
+            def normalized(gen_idx):
+                value, metric = self.compose_dist_metric(gen_rels[gen_idx].get('value'))
+                return value, DIST_LOOKUP.get(metric, metric)
 
-        # Distance Rels Comparison
-        ref_distance_rels = Counter(ref_distance_rels)
-        gen_distance_rels = Counter(gen_distance_rels)
-        for ref_distance_rel in ref_distance_rels:
-            if ref_distance_rel in gen_distance_rels:
-                num_correct_dist_edges+=1
-                print('===ref distance rel....')
-                print(ref_distance_rel)
-                src_trg_pair_str = "-".join(sorted(map(str, ref_distance_rel)))
-                ref_metadata = ref_rels_metadata[src_trg_pair_str]
-                gen_metadata = gen_rels_metadata[src_trg_pair_str]
+            chosen = next((g for g in candidates if '%s %s' % normalized(g) == ref_normalized_dist), candidates[0])
+            remaining.remove(chosen)
+            gen_rel = gen_rels[chosen]
+            num_correct_dist_edges += 1
 
-                ref_dist_value, ref_dist_metric = self.compose_dist_metric(ref_metadata['distance'])
-                gen_dist_value, gen_dist_metric = self.compose_dist_metric(gen_metadata['distance'])
+            gen_dist_value, gen_dist_metric = normalized(chosen)
+            if ref_dist_value == gen_dist_value:
+                num_correct_dist_value += 1
+            if ref_dist_metric == gen_dist_metric:
+                num_correct_dist_metric += 1
+            if ref_normalized_dist == f'{gen_dist_value} {gen_dist_metric}':
+                num_correct_dist += 1
+                num_correct_dist_rels += 1
 
-                ref_spatial = ref_metadata['spatial_term']
-
-                if ref_dist_value == gen_dist_value:
-                    num_correct_dist_value += 1
-                if ref_dist_metric == gen_dist_metric:
-                    num_correct_dist_metric += 1
+            ref_spatial = ref_rel.get('spatial_term', None)
+            if ref_spatial:
+                if self.same_spatial_term(ref_spatial, gen_rel.get('spatial_term', None)):
+                    num_correct_relative_spatial_terms += 1
                 else:
-                    gen_dist_metric = DIST_LOOKUP.get(gen_dist_metric, None)
-                    if ref_dist_metric == gen_dist_metric:
-                        num_correct_dist_metric += 1
+                    num_wrong_spatial_terms += 1
 
-                ref_normalized_dist = f'{ref_dist_value} {ref_dist_metric}'
-                gen_normalized_dist = f'{gen_dist_value} {gen_dist_metric}'
+        num_correct_rel_type = num_correct_contains_rels + num_correct_dist_edges
+        num_hallucinated_rels = len(remaining)
 
-                if ref_normalized_dist == gen_normalized_dist:
-                    num_correct_dist+=1
-                    num_correct_dist_rels+=1
+        perfect_result = (num_correct_rel_type == total_rels and
+                          total_dist_rels == num_correct_dist_rels and
+                          total_contains_rels == num_correct_contains_rels and
+                          num_hallucinated_rels == 0)
+        if self.strict_spatial_terms and num_wrong_spatial_terms:
+            perfect_result = False
 
-                    if ref_spatial:
-                        num_correct_relative_spatial_terms+=1
-        # Contains Rels Comparison
-        if len(gen_contain_rels) > 0:
-            print('===gen contain rels===')
-            print(gen_contain_rels)
-            print('===rel contains rels===')
-            print(ref_contain_rels)
-            # Each predicted relation can match one gold relation only: a match is taken out of
-            # the remaining predictions (the pair itself, not an item of it), then the next gold
-            # relation is looked up.
-            gen_contain_rels_copy = copy.deepcopy(gen_contain_rels)
-            for ref_contain_rel in ref_contain_rels:
-                for idx, gen_contain_rel in enumerate(gen_contain_rels_copy):
-                    if ref_contain_rel == gen_contain_rel:
-                        gen_contain_rels_copy.pop(idx)
-                        num_correct_contains_rels+=1
-                        break
-
-        num_correct_rel_type = num_correct_contains_rels+num_correct_dist_edges
-
-        if (num_correct_rel_type == total_rels) and \
-                (total_dist_rels==num_correct_dist_rels) and \
-                (total_contains_rels==num_correct_contains_rels):
-            perfect_result = True
-
-        return dict(total_rels = total_rels,
+        return dict(total_rels=total_rels,
                     total_dist_rels=total_dist_rels,
                     total_contains_rels=total_contains_rels,
+                    total_gen_rels=len(gen_rels),
+                    num_hallucinated_rels=num_hallucinated_rels,
                     num_correct_dist_rels=num_correct_dist_rels,
                     num_correct_dist_edges=num_correct_dist_edges,
                     num_correct_contains_rels=num_correct_contains_rels,

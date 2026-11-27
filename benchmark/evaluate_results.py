@@ -254,6 +254,32 @@ def compare_yaml(area_analyzer: AreaAnalyzer, entity_and_prop_analyzer: EntityAn
     return all_results
 
 
+def relation_scores(results: pd.DataFrame) -> Dict:
+    """
+    Relation scores over all rows of a results table (one row per sentence).
+
+    Recall-type scores divide by the gold relations, `percentage_rel_precision` by the predicted
+    ones; `num_hallucinated_rels` counts predicted relations that match no gold relation.
+    """
+    total_dist_rels = results['total_dist_rels'].sum()
+    total_contains_rels = results['total_contains_rels'].sum()
+    total_relative_spatial_terms = results['total_relative_spatial_terms'].sum()
+    total_rels = results['total_rels'].sum()
+    total_gen_rels = results['total_gen_rels'].sum()
+    scores = {}
+    scores['percentage_correct_rel_type'] = results['num_correct_rel_type'].sum() / total_rels
+    scores['percentage_rel_recall'] = results['num_correct_rel_type'].sum() / total_rels
+    scores['percentage_rel_precision'] = results['num_correct_rel_type'].sum() / total_gen_rels if total_gen_rels else np.nan
+    scores['num_hallucinated_rels'] = results['num_hallucinated_rels'].sum()
+    scores['percentage_correct_dist_rels'] = results['num_correct_dist_rels'].sum() / total_dist_rels
+    scores['percentage_correct_contains_rels'] = results['num_correct_contains_rels'].sum() / total_contains_rels
+    scores['percentage_correct_dist_value'] = results['num_correct_dist_value'].sum() / total_dist_rels
+    scores['percentage_correct_dist_metric'] = results['num_correct_dist_metric'].sum() / total_dist_rels
+    scores['percentage_correct_dist'] = results['num_correct_dist'].sum() / total_dist_rels
+    scores['percentage_correct_relative_spatial_terms'] = results['num_correct_relative_spatial_terms'].sum() / total_relative_spatial_terms
+    return scores
+
+
 if __name__ == '__main__':
     parser = ArgumentParser()
     parser.add_argument('--key_table_path', type=str, required=True)
@@ -262,6 +288,8 @@ if __name__ == '__main__':
     parser.add_argument('--pred_file_path', type=str, required=True)
     parser.add_argument('--out_file_path', type=str, required=True)
     parser.add_argument('--out_file_path_sum', type=str, required=True)
+    parser.add_argument('--strict_spatial_terms', action='store_true',
+                        help='a gold spatial term the prediction does not give makes the relations imperfect')
     # parser.add_argument('--geolocations_file_path', help='Path to a file containing cities, countries, etc.')
     args = parser.parse_args()
     # geolocations_file_path = args.geolocations_file_path
@@ -287,7 +315,7 @@ if __name__ == '__main__':
     area_analyzer = AreaAnalyzer()
     descriptors = load_key_table(path=args.key_table_path)
     entity_and_prop_analyzer = EntityAndPropertyAnalyzer(descriptors=descriptors)
-    relation_analyzer = RelationAnalyzer()
+    relation_analyzer = RelationAnalyzer(strict_spatial_terms=args.strict_spatial_terms)
 
     results = []
     for prediction, gold_label in tqdm(zip(predictions, gold_labels), total=len(gold_labels)):
@@ -370,18 +398,7 @@ if __name__ == '__main__':
     evaluation_scores['num_missing_properties'] = results['num_missing_properties'].sum()
 
     # Relation Results
-    total_dist_rels = results['total_dist_rels'].sum()
-    total_contains_rels = results['total_contains_rels'].sum()
-    total_relative_spatial_terms = results['total_relative_spatial_terms'].sum()
-    total_rels = results['total_rels'].sum()
-
-    evaluation_scores['percentage_correct_rel_type'] = results['num_correct_rel_type'].sum() / total_rels
-    evaluation_scores['percentage_correct_dist_rels'] = results['num_correct_dist_rels'].sum() / total_dist_rels
-    evaluation_scores['percentage_correct_contains_rels'] = results['num_correct_contains_rels'].sum() / total_contains_rels
-    evaluation_scores['percentage_correct_dist_value'] = results['num_correct_dist_metric'].sum() / total_dist_rels
-    evaluation_scores['percentage_correct_dist_metric'] = results['num_correct_dist_value'].sum() / total_dist_rels
-    evaluation_scores['percentage_correct_dist'] = results['num_correct_dist'].sum() / total_dist_rels
-    evaluation_scores['percentage_correct_relative_spatial_terms'] = results['num_correct_relative_spatial_terms'].sum() / total_relative_spatial_terms
+    evaluation_scores = evaluation_scores | relation_scores(results)
 
     evaluation_scores = evaluation_scores | meta_results
 
