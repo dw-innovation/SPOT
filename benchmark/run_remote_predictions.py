@@ -1,3 +1,5 @@
+"""Predictions from the fine-tuned models on Hugging Face endpoints (HF_LLAMA_ENDPOINT_*).
+For the model production uses through the LLM hub, see run_hub_predictions.py."""
 import pandas as pd
 import requests
 import os
@@ -14,9 +16,18 @@ HF_MAX_NEW_TOKEN = os.getenv("HF_MAX_NEW_TOKEN", 1048)
 HF_TOP_P = os.getenv("HF_TOP_P", 0.1)
 HF_TEMPERATURE = os.getenv("HF_TEMPERATURE", 0.001)
 PROMPT_FILE_DEV = os.getenv("PROMPT_FILE_DEV")
+PROMPT_FILE_PROD = os.getenv("PROMPT_FILE_PROD")
 
-with open(PROMPT_FILE_DEV, 'r') as file:
-    PROMPT_DEV = file.read()
+
+def load_prompt(environment):
+    """The prompt for the environment: PROMPT_FILE_DEV for "development", else PROMPT_FILE_PROD.
+    (The production prompt used to be an undefined name, so a production run stopped with a
+    NameError, and the module could not be imported without PROMPT_FILE_DEV.)"""
+    path = PROMPT_FILE_DEV if environment == "development" else PROMPT_FILE_PROD
+    if not path:
+        raise RuntimeError(f'set {"PROMPT_FILE_DEV" if environment == "development" else "PROMPT_FILE_PROD"}')
+    with open(path, 'r') as file:
+        return file.read()
 
 # {"sentence": "", "model_result": ""}
 
@@ -41,6 +52,7 @@ if __name__ == '__main__':
     gold_sheet_name = 'descriptor_updates_02022026'
     environment = "development"
 
+    prompt = load_prompt(environment)
     gold_ds = pd.read_excel(benchmarking_file, sheet_name=gold_sheet_name)
     gold_ds = gold_ds.to_dict(orient='records')
 
@@ -49,7 +61,7 @@ if __name__ == '__main__':
         sentence = item['sentence']
         response = query({
             "inputs": sentence.lower(),
-            "prompt": PROMPT_DEV if environment == "development" else PROMPT,
+            "prompt": prompt,
             "max_new_tokens": HF_MAX_NEW_TOKEN,
             "top_p": HF_TOP_P,
             "temperature": HF_TEMPERATURE
