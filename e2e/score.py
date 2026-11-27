@@ -83,11 +83,12 @@ def metres(text) -> float | None:
     return lengths.parse_length(text, allow_negative=True)
 
 
-def norm_value(value) -> str:
+def norm_value(value, key: str | None = None) -> str:
     """A filter value in a comparable form: casefolded, and a number with a length unit in
-    metres ("1,5 km" and "1500 m" are "1500 m")."""
+    metres ("1,5 km" and "1500 m" are "1500 m"). The value of a length key (height, width, ...)
+    is a length even without a unit: "10" and "10 m" are both "10 m", as the query API reads them."""
     text = re.sub(r"\s+", " ", str(value).strip()).casefold()
-    if lengths.parse_number(text) is None:
+    if key in gold_mod.LENGTH_KEYS or lengths.parse_number(text) is None:
         found = metres(text)
         if found is not None:
             return metre_text(found)
@@ -107,8 +108,8 @@ def canon(block) -> Any:
     if not isinstance(block, dict):
         return ("?", json.dumps(block, sort_keys=True))
     if "key" in block:
-        return ("leaf", str(block.get("key", "")).strip().casefold(), str(block.get("operator", "")).strip(),
-                norm_value(block.get("value", "")))
+        key = str(block.get("key", "")).strip().casefold()
+        return ("leaf", key, str(block.get("operator", "")).strip(), norm_value(block.get("value", ""), key))
     kind = "or" if "or" in block else "and"
     children = []
     for child in block.get(kind) or []:

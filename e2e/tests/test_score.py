@@ -397,3 +397,14 @@ def test_report_figures_when_a_case_that_ran_has_no_gold_ids():
                             context)]
     figures = score.aggregate(rows)
     assert figures["result_f1_ran"] == 1.0 and figures["result_f1"] == 1.0
+
+
+def test_a_bare_length_value_is_metres():
+    """For a length key, "10" is "10 m" (the query API reads both as 10 m); other keys keep the text."""
+    bare = {"key": "height", "operator": ">", "value": "10"}
+    assert score.canon(bare) == score.canon({**bare, "value": "10 m"}) == score.canon({**bare, "value": "0,01 km"})
+    assert score.canon(bare) != score.canon({**bare, "value": "11 m"})
+    levels = {"key": "building:levels", "operator": ">", "value": "10"}
+    assert score.canon(levels) != score.canon({**levels, "value": "10 m"})
+    assert score.canon({"key": "name", "operator": "=", "value": "1,100 m"}) == \
+        score.canon({"key": "name", "operator": "=", "value": "1100 m"})
