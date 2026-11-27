@@ -1,4 +1,3 @@
-import Image from "next/image";
 import React from "react";
 
 import OSMIconImage from "@/assets/images/osm.png";
@@ -57,14 +56,16 @@ const LayerItem = ({ value, name }: Props) => {
             onClick={() => handleLayerItemClick(value)}
             className="h-10 aspect-square"
           >
-            <Image
-              src={
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={(
                 IMAGES.find((image) => image.type === value)?.image ||
                 VectorIconImage
-              }
-              objectFit="contain"
+              ).src}
+              width={40}
+              height={40}
               className={cn(
-                "border-2 shadow-lg rounded-lg",
+                "h-full w-full object-contain border-2 shadow-lg rounded-lg",
                 currentTilesLayer === value
                   ? "border-primary"
                   : "border-white hover:border-secondary"

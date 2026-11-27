@@ -61,7 +61,6 @@
     "react-select": "^5.10.2",
     "react-spring": "^10.0.4",
     "react-toastify": "^11.1.0",
-    "sharp": "^0.35.4",
     "short-uuid": "^6.0.3",
     "start-server-and-test": "^3.0.12",
     "tailwind-merge": "^3.7.0",
