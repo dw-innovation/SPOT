@@ -24,3 +24,21 @@ def test_frontend_settings_keep_everything_local():
     assert env["OSM_API"] == Settings().query and len(env["SERVICE_TOKEN_SECRET"]) >= 16
     outside = [v for k, v in env.items() if v.startswith("http") and "127.0.0.1" not in v]
     assert all(".invalid" in v for v in outside), outside
+
+
+def test_the_frontend_server_asks_a_local_nominatim_stand_in(tmp_path):
+    """FE22: the frontend's server asks Nominatim, so the stand-in is an HTTP server on loopback."""
+    import urllib.request
+    env = browser.frontend_env(Settings())
+    assert env["NOMINATIM_API"] == browser.LOCAL_NOMINATIM
+    cache = GeocodeCache(tmp_path)
+    cache.store("Bonn", [{"display_name": "Bonn", "geojson": {"type": "Polygon", "coordinates": []}}])
+    asked = []
+    server = browser.serve_nominatim(cache, asked)
+    try:
+        with urllib.request.urlopen(f"{browser.LOCAL_NOMINATIM}?q=Bonn&format=json", timeout=10) as answer:
+            assert json.loads(answer.read())[0]["display_name"] == "Bonn"
+        assert len(asked) == 1 and "q=Bonn" in asked[0]
+    finally:
+        server.shutdown()
+        server.server_close()

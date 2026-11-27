@@ -32,6 +32,22 @@ def sign_in(page, context, report) -> None:
                  f"status {response.status}")
 
 
+def consent(page, context, report) -> None:
+    """Before the first message: the AI notice and the storing question, with no way to search
+    until it is answered; the run declines (the logging decision of 27 Nov 2026)."""
+    question = page.get_by_text("May SPOT store what you type?").first
+    question.wait_for(timeout=60_000)
+    notice = page.get_by_text("is an AI system").first.is_visible()
+    blocked = page.get_by_role("button", name="Search").first.is_disabled()
+    report.check("AI notice and the storing question before the first message", notice and blocked,
+                 f"notice {notice}, search blocked {blocked}")
+    page.get_by_role("button", name="No, do not store it").first.click()
+    page.wait_for_timeout(1000)
+    stored = context.request.get(f"{FRONTEND}/api/consent").json()
+    report.check("the answer is stored, and the question is gone",
+                 stored.get("agreed") is False and not question.is_visible(), str(stored))
+
+
 BUSY = "() => /Analyzing your search|Querying OpenStreetMap/.test(document.body.innerText)"
 
 
@@ -198,6 +214,7 @@ def run_all(page, context, report, asked) -> None:
         lambda: sign_in(page, context, report),
         lambda: security_headers(page, report),
         lambda: (page.wait_for_timeout(2000), shot(page, report, "01-start")),
+        lambda: consent(page, context, report),
         lambda: truncated_search(page, report),
         lambda: zoom_keeps_layer(page, report),
         lambda: google_link(page, report),

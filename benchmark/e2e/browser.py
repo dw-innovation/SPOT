@@ -40,6 +40,10 @@ from .geocode import GeocodeCache, GeocodeCacheMiss
 FRONTEND_PORT = 5814
 CONTAINER = "spot-lodestar-frontend"
 NOMINATIM = "https://nominatim.invalid/search"
+# The frontend's server asks Nominatim since FE22 (/api/areas): a stand-in on this port answers
+# from the geocode cache, as the browser route does for a browser that would still ask.
+NOMINATIM_PORT = 5819
+LOCAL_NOMINATIM = f"http://127.0.0.1:{NOMINATIM_PORT}/search"
 FRONTEND = f"http://127.0.0.1:{FRONTEND_PORT}"
 
 
@@ -66,6 +70,7 @@ def frontend_env(settings: Settings) -> dict[str, str]:
         "NEXT_PUBLIC_SITE_URL": FRONTEND,
         "NEXT_PUBLIC_ENVIRONMENT": "development",
         "NEXT_PUBLIC_NOMINATIM_API": NOMINATIM,
+        "NOMINATIM_API": LOCAL_NOMINATIM,
         "NEXT_PUBLIC_PMTILES_URL": "https://basemap.invalid/basemap.pmtiles",
         "NEXT_PUBLIC_MATOMO_URL": "https://matomo.invalid/matomo.php",
         "NEXT_PUBLIC_MATOMO_SITE_ID": "0",
@@ -163,6 +168,45 @@ def launch_chromium(p, headless: bool):
         return p.chromium.launch(headless=headless, executable_path=str(found[0]))
 
 
+MONGO_CONTAINER = "spot-lodestar-mongo"
+SMOKE_DB = "spot_frontend_smoke"
+
+
+def mongo_eval(script: str) -> str | None:
+    """Runs a mongosh line on the smoke run's frontend database (the stack's Mongo), or None."""
+    try:
+        done = subprocess.run(["docker", "exec", MONGO_CONTAINER, "mongosh", "--quiet", "--port", "27018",
+                               SMOKE_DB, "--eval", script], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
+def serve_nominatim(cache: GeocodeCache, asked: list[str]):
+    """The Nominatim stand-in for the frontend's server, on 127.0.0.1 only; returns the server."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    class Answer(BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802 (the standard library's name)
+            url = f"http://127.0.0.1:{NOMINATIM_PORT}{self.path}"
+            asked.append(url)
+            status, body = nominatim_answer(cache, url)
+            data = body.encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", NOMINATIM_PORT), Answer)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
 def run(settings: Settings, folder: Path, headed: bool = False) -> Report:
     from playwright.sync_api import sync_playwright  # optional dependency of this command only
 
@@ -170,10 +214,14 @@ def run(settings: Settings, folder: Path, headed: bool = False) -> Report:
 
     report = Report(folder)
     cache = GeocodeCache(settings.geocode_dir)
+    # The test user answers the storing question afresh in every run (decision I).
+    mongo_eval("db.consents.deleteMany({})")
+    started = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
     with sync_playwright() as p:
         browser = launch_chromium(p, headless=not headed)
         context = browser.new_context(viewport={"width": 1400, "height": 900}, locale="en-US")
         asked: list[str] = []
+        nominatim = serve_nominatim(cache, asked)
 
         def route(route_, request):
             url = request.url
@@ -195,6 +243,21 @@ def run(settings: Settings, folder: Path, headed: bool = False) -> Report:
             report.check("steps ran to the end", False, f"{type(error).__name__}: {error}")
             page.screenshot(path=str(folder / "error.png"), full_page=True)
         browser.close()
+        nominatim.shutdown()
+        nominatim.server_close()
+    # The user declined: this run's request records hold no text, and say so.
+    counts = mongo_eval(
+        f"const s = {{date: {{$gte: ISODate('{started}')}}}};"
+        "print(JSON.stringify([db.requests.countDocuments(s),"
+        " db.requests.countDocuments({...s, prompt: {$exists: true}}),"
+        " db.requests.countDocuments({...s, consent: false})]))")
+    try:
+        total, with_text, declined = json.loads((counts or "").splitlines()[-1])
+    except (ValueError, IndexError):
+        total = with_text = declined = None
+    report.check("records without text after a decline (decision I)",
+                 bool(total) and with_text == 0 and declined == total,
+                 f"{total} records, {with_text} with text, {declined} marked consent false")
     return report
 
 
