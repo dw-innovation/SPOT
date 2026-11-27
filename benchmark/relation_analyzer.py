@@ -242,7 +242,9 @@ class RelationAnalyzer:
 
             def same_distance(gen_idx):
                 # The same length, whatever its unit ("1.5 km" = "1500 m"); as written when a unit
-                # is unknown.
+                # is unknown. Two relations without a number in their value are not one distance.
+                if ref_dist_value is None or normalized(gen_idx)[0] is None:
+                    return False
                 gen_metres = metres(gen_rels[gen_idx].get('value'))
                 if ref_metres is not None and gen_metres is not None:
                     return ref_metres == gen_metres
@@ -259,7 +261,7 @@ class RelationAnalyzer:
                 num_correct_dist_metric += 1
                 num_correct_dist += 1
                 num_correct_dist_rels += 1
-            else:
+            elif ref_dist_value is not None and gen_dist_value is not None:
                 if ref_dist_value == gen_dist_value:
                     num_correct_dist_value += 1
                 if ref_dist_metric == gen_dist_metric:
