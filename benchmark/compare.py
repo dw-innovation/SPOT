@@ -28,6 +28,8 @@ def normalise(value: Any) -> Any:
         out = {k: normalise(v) for k, v in value.items() if k not in VOLATILE}
         if isinstance(out.get("features"), list):
             out["features"] = sorted(out["features"], key=lambda f: json.dumps(f, sort_keys=True))
+        if isinstance(out.get("distinct_sets"), list):  # the query API lists its sets in no fixed order
+            out["distinct_sets"] = sorted(out["distinct_sets"], key=lambda v: json.dumps(v, sort_keys=True))
         return out
     if isinstance(value, list):
         return [normalise(v) for v in value]

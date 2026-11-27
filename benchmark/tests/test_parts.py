@@ -83,3 +83,10 @@ def test_compare_reports_truncated_sets_apart():
     assert found["broken"] == [] and found["truncated"] == ["run (turn 0: restaurant)"]
     b["hops"][0]["output"]["features"][-1]["id"] = 8  # an untruncated set differs
     assert compare_rows(a, b)["broken"]
+
+
+def test_diff_ignores_the_order_of_the_query_apis_sets():
+    from e2e.compare import normalise
+    a = {"sets": {"distinct_sets": ["bank", "pharmacy"], "stats": {"bank": 2, "pharmacy": 1}}}
+    b = {"sets": {"distinct_sets": ["pharmacy", "bank"], "stats": {"pharmacy": 1, "bank": 2}}}
+    assert normalise(a) == normalise(b)

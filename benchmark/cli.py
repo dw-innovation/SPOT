@@ -289,4 +289,4 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_report(args, settings)
     if args.command == "real":
         return cmd_real(args, settings)
-    return diff_runs(Path(args.run_a), Path(args.run_b))
+    return diff_runs(run_folder(args.run_a, settings), run_folder(args.run_b, settings))
