@@ -27,7 +27,7 @@ def fmt(value, kind: str) -> str:
         return f"{value:.1f}"
     if kind == "pm":   # the official benchmark's percentages are already in percent
         return f"{value:.1f}"
-    return f"{value:g}" if isinstance(value, float) else str(value)
+    return f"{value:.3g}" if isinstance(value, float) else str(value)
 
 
 def cell(figure: dict | None, kind: str) -> str:
@@ -74,7 +74,7 @@ def judge_e2e(mine: dict, base: dict | None) -> tuple[str, list[str]]:
         value = (mine.get(key) or {}).get("mean") or 0
         if value:
             status = "warn" if status == "ok" else status
-            notes.append(f"{value:g} {label} per run")
+            notes.append(f"{value:.2g} {label} per run")
     if base is None:
         notes.append("no baseline")
     return status, notes
