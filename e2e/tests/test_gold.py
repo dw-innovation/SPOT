@@ -160,6 +160,40 @@ def test_split_is_seeded_and_seventy_thirty_per_category():
     assert gold.split(cases(), seed=5) != first
 
 
+def test_a_new_case_gets_its_split_without_moving_the_others(tmp_path):
+    rows = cases()
+    first = gold.split(rows)
+    picked = gold.quick(rows, first, size=9)
+    path = tmp_path / "split.jsonl"
+    gold.write_frozen(rows, first, picked, path)
+    frozen = gold.read_frozen(path)
+    assert gold.split(rows, frozen=frozen) == first and gold.quick(rows, first, frozen=frozen) == sorted(picked)
+    # the unfrozen split of eleven basic cases moves old ones; the frozen one does not
+    more = rows + [{"id": "basic10", "category": "basic", "sentence": "x"},
+                   {"id": "dialogue1", "category": "dialogue", "turns": ["x", "y"]}]
+    assert any(gold.split(more)[k] != v for k, v in first.items())
+    after = gold.split(more, frozen=frozen)
+    assert {k: after[k] for k in first} == first
+    assert after["basic10"] == "heldout"     # basic had 7 dev of 10: 70 %, so the next one is held out
+    assert after["dialogue1"] == "dev"       # a new category starts in dev
+    assert gold.quick(more, after, frozen=frozen) == sorted(picked)   # no new case enters quick
+
+
+def test_the_frozen_split_is_the_one_of_the_sets():
+    from e2e.cases import CASES_DIR
+    frozen = gold.read_frozen()
+    sources = gold.load_source()
+    assert {c["id"] for c in sources} == set(frozen)
+    for name in ("dev", "heldout", "dialogues"):
+        for line in (CASES_DIR / f"{name}.jsonl").read_text(encoding="utf-8").splitlines():
+            row = json.loads(line)
+            assert frozen[row["id"]]["split"] == row["split"], row["id"]
+    quick = {json.loads(line)["id"] for line in (CASES_DIR / "quick.jsonl").read_text().splitlines() if line}
+    assert quick == {i for i, row in frozen.items() if row["quick"]}
+    assignment = gold.split(sources, frozen=frozen)
+    assert set(gold.quick(sources, assignment, frozen=frozen)) == quick
+
+
 def test_quick_spreads_over_the_categories():
     rows = cases()
     picked = gold.quick(rows, gold.split(rows), size=9)

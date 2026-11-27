@@ -25,7 +25,9 @@ The source is `e2e/gold/cases.jsonl`, written by hand, one case per line:
   query API bug shows as a difference instead of being copied into the gold;
 - the gold ids per node and database (`e2e/gold/ids.<db>.jsonl`), each query run twice;
 - the sets `e2e/cases/{dev,heldout,quick,dialogues}.jsonl` (70/30 per category, fixed seed;
-  `quick` = 40 dev cases spread over the categories).
+  `quick` = 40 dev cases spread over the categories), from the split frozen per case id in
+  `e2e/gold/split.jsonl`: a new case gets its split there without moving the others, and does
+  not enter the quick set.
 
 `python -m e2e gold check` validates every gold IMR at the query API, re-checks 3 sampled ids
 per case against their tags and geometry, and runs the gold IMRs through the query API to list
@@ -53,6 +55,7 @@ from .geocode import GeocodeCache
 GOLD_DIR = E2E_DIR / "gold"
 SOURCE = GOLD_DIR / "cases.jsonl"
 SQL_DIR = GOLD_DIR / "sql"
+SPLIT_FILE = GOLD_DIR / "split.jsonl"   # the frozen dev/held-out split and quick set, per case id
 DATABASES = ("osm_prod", "osm_full")
 SEED = 4
 DEV_SHARE = 0.7
@@ -413,8 +416,42 @@ def load_source(path: Path = SOURCE) -> list[dict]:
     return cases
 
 
-def split(cases: list[dict], seed: int = SEED) -> dict[str, str]:
-    """Case id -> "dev" / "heldout", 70/30 within each category (dialogues apart, same rule)."""
+def read_frozen(path: Path | None = None) -> dict[str, dict]:
+    """Case id -> {"split", "quick"} as frozen in e2e/gold/split.jsonl ({} when there is none)."""
+    path = path or SPLIT_FILE
+    if not path.exists():
+        return {}
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return {row["id"]: row for row in rows}
+
+
+def write_frozen(cases: list[dict], assignment: dict[str, str], quick_ids, path: Path | None = None) -> None:
+    quick_ids = set(quick_ids)
+    write_jsonl(path or SPLIT_FILE, [{"id": c["id"], "split": assignment[c["id"]], "quick": c["id"] in quick_ids}
+                                     for c in cases])
+
+
+def split(cases: list[dict], seed: int = SEED, frozen: dict[str, dict] | None = None) -> dict[str, str]:
+    """Case id -> "dev" / "heldout", 70/30 within each category (dialogues apart, same rule).
+
+    With a frozen split (e2e/gold/split.jsonl) every case keeps its split, and a new case gets
+    one without moving the others: in id order within its category, dev while the category's
+    dev share is below 70 %, else held-out. Without one, the seeded shuffle of the first build.
+    """
+    if frozen:
+        assignment = {c["id"]: frozen[c["id"]]["split"] for c in cases if c["id"] in frozen}
+        by_category = defaultdict(list)
+        for case in cases:
+            by_category[case["category"]].append(case["id"])
+        for category in sorted(by_category):
+            ids = by_category[category]
+            dev = sum(1 for i in ids if assignment.get(i) == "dev")
+            total = sum(1 for i in ids if i in assignment)
+            for case_id in sorted(i for i in ids if i not in assignment):
+                assignment[case_id] = "dev" if dev < DEV_SHARE * total or total == 0 else "heldout"
+                dev += assignment[case_id] == "dev"
+                total += 1
+        return assignment
     by_category = defaultdict(list)
     for case in cases:
         by_category[case["category"]].append(case["id"])
@@ -429,8 +466,15 @@ def split(cases: list[dict], seed: int = SEED) -> dict[str, str]:
     return assignment
 
 
-def quick(cases: list[dict], assignment: dict[str, str], size: int = QUICK_SIZE, seed: int = SEED) -> list[str]:
-    """Dev single-turn cases, taken round-robin over the categories in a fixed shuffled order."""
+def quick(cases: list[dict], assignment: dict[str, str], size: int = QUICK_SIZE, seed: int = SEED,
+          frozen: dict[str, dict] | None = None) -> list[str]:
+    """Dev single-turn cases, taken round-robin over the categories in a fixed shuffled order.
+
+    With a frozen split the quick set is the frozen one: a new case does not enter it (so quick
+    runs before and after stay comparable); a case that left dev or the source leaves it."""
+    if frozen:
+        known = {c["id"] for c in cases if "sentence" in c and assignment.get(c["id"]) == "dev"}
+        return sorted(i for i, row in frozen.items() if row.get("quick") and i in known)
     rng = random.Random(seed + 1)
     by_category = defaultdict(list)
     for case in cases:
@@ -537,8 +581,10 @@ def build(settings: Settings, index_path: Path, colours_path: Path, only: list[s
     for db in databases:
         for row in read_ids(db):
             counts[row["id"]][db] = row["counts"]
-    assignment = split(cases)
-    quick_ids = set(quick(cases, assignment))
+    frozen = read_frozen()
+    assignment = split(cases, frozen=frozen)
+    quick_ids = set(quick(cases, assignment, frozen=frozen))
+    write_frozen(cases, assignment, quick_ids)
     sets = {"dev": [], "heldout": [], "quick": [], "dialogues": []}
     for case in cases:
         line = case_line(case, imrs.get(case["id"]), assignment[case["id"]], counts.get(case["id"]))
