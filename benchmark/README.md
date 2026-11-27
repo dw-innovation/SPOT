@@ -10,7 +10,11 @@ OpenStreetMap data) and the official benchmark (the language model's structured 
 ./bench quick                  # starts the stack, the quick set on both paths (1 run), prints the summary
 ./bench full                   # dev, held-out and dialogues (3 runs each), the official benchmark (3 runs, both paths)
 ./bench full --real            # ... and 300 logged prompts (private: counts and seconds only)
-./bench offline                # no LLM hub, free: the tests of every layer's code and the contract copies
+./bench offline [--stack]      # no LLM hub, free: every layer's tests, the contract copies, layers 1, 2 and 4
+                               # (with the stack up; --stack starts it) and every fixed bug's regression case
+./bench offline --repo <repo>  # only one repository's part: its fixes and the contract copies (its CI job)
+./bench cases --bug QA1        # some of the checks and regression cases, one line each (--layer, --target,
+                               # --name; --units adds the fixes' unit tests in the repositories)
 ./bench compare <run> <run>    # two bench runs side by side (or two e2e runs: the harness's own --vs report)
 ./bench summary <run>          # write and print a run's summary again
 ./bench baseline <run>         # make a run the baseline the others are compared with (baseline.json)
@@ -72,13 +76,48 @@ The layers, each pointing at the part that broke:
 
 | layer | what | where |
 |---|---|---|
-| 1 data | import row counts, sampled rows against the extracts | session 18e |
-| 2 tag list | every bundle findable, ids equal to the one list, index not stale | session 18e |
+| 1 data | row counts against the pinned figures, a fixed sample of rows read again in the .osm.pbf extracts, lines and relations present, the planet view and its indexes | `spotbench/cases/data.py` |
+| 2 tag list | ids of the index file equal to the one list (the tag search's bundle sheet), the index file and Elasticsearch not stale, every bundle found by one of its own descriptors | `spotbench/cases/taglist.py` |
 | 3 query model | the official benchmark, sentence → query, both paths | `benchmarking/`, `spotbench/official.py` |
-| 4 services | each service alone; today the copies of the IMR schema and the length vectors | `python -m e2e schema`; session 18e |
+| 4 services | each service alone with invented input: the query API (schema, error codes, units, names, areas, clusters), the tag search, the NLP with a stand-in hub, the chat without the model, the frontend's own code; the copies of the IMR schema and the length vectors | `spotbench/cases/`, `python -m e2e schema` |
 | 5 end to end | both paths, sentence → map features on the small extracts | `e2e/` |
 | 6 dialogues | multi-turn chats to the final map | `e2e/` (set `dialogues`) |
 | 7 real prompts | logged prompts, privately (optional) | `python -m e2e real` |
+
+`./bench offline` runs layers 1, 2 and 4 when the stack is up (`./bench stack up`, or `./bench
+offline --stack`) and shows them as not run otherwise; `./bench quick` and `./bench full` run them
+too (the stack is up anyway; `--no-cases` leaves them out).
+
+## Regression cases
+
+Every bug fixed so far has a case tagged with its ID (`QA1`, `NLP1`, `CAP-bug1`, `RM-hand.17`,
+`Scorer-same-name`, ...) at the cheapest layer that shows it, and the summary names any that comes
+back (**Came back: QA1.**). Two kinds:
+
+- the benchmark's own checks (`spotbench/cases/*.py`): a function with invented input against one
+  service of the stack, the data or the frontend's code, registered with `@case(name, layer=,
+  target=, bugs=(...), needs=(...))`. The NLP is checked alone through a second NLP from the stack's
+  image whose LLM hub is a stand-in (`spotbench/fakehub.py`): a case says what "the model" answered;
+  no hub is spent. `BENCH_NLP_IMAGE` (an older build), `LODESTAR_QUERY_URL`,
+  `LODESTAR_TAGSEARCH_URL`, `LODESTAR_FRONTEND` and `BENCH_DATA_DBS` (other databases) point the
+  cases at older code, to see a case fail before its fix;
+- the fix's own unit test in its repository (the editor, the error records, the scorer, the chat's
+  replay patterns, ...): `spotbench/cases/unit_tests.json` names the IDs, the repository, the test
+  file and the test functions the fix added; each repository's files run once in its own
+  environment (as its README says), and a failing or vanished test names its IDs. A repository not
+  checked out next to this one is skipped with the reason.
+
+A failing end-to-end case also names the bugs its kind of question guards (a cluster case: NLP1,
+CAP-bug3). A new fix gets its case in the same change: a `@case` in `spotbench/cases/` when a service
+alone shows it, else a line in `unit_tests.json` for its unit test.
+
+## CI
+
+`.github/workflows/bench-offline.yml` runs `./bench offline --no-repos` (the layers without the
+stack) once this repository is on GitHub. The SPOT repositories that have CI got a job `Bench`
+(`.github/workflows/bench.yml`) that checks out this repository next to theirs and runs `./bench
+offline --repo <name>`; it waits (a notice, and passes) until `dw-innovation/kid2-spot-benchmark`
+can be read.
 
 The baseline is `baseline.json` (a bench run's name and its e2e runs and official files under
 `LODESTAR_WORK`). A quick run is compared with the baseline's dev run restricted to the quick
@@ -111,7 +150,7 @@ answers vary by one to two points of perfect match from run to run: compare thre
 ## Tests
 
 ```
-./bench offline                                                        # all of the below, with a summary
+./bench offline                                                        # all of the below and the cases, with a summary
 uv run --no-project --python 3.13 --with pytest --with jsonschema python -m pytest -q -p no:cacheprovider e2e/tests spotbench/tests
 HF_HUB_OFFLINE=1 uv run --no-project --python 3.11 --with pytest==8.0.0 --with-requirements benchmarking/requirements.txt \
   python -m pytest -q -p no:cacheprovider benchmarking/tests                # KEY_TABLE=<sheet.xlsx> for a real key table
