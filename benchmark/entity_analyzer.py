@@ -181,14 +181,63 @@ class EntityAndPropertyAnalyzer:
         else:
             return obj
 
+    def normalized_object_name(self, obj):
+        """The name an object is grouped under: 'color' for colour keys, a brand without its
+        'brand:' prefix, else the canonical name of the descriptor's bundle."""
+        name = obj.get('name')
+        name = '' if name is None else str(name).lower()
+        if 'color' in name or 'colour' in name:
+            name = 'color'
+        if 'brand' in name:
+            name = name.replace('brand:', '')
+        else:
+            name = self.normalization_with_descriptors(name)
+        if isinstance(name, list):
+            name = name[0]
+        return name
+
+    @staticmethod
+    def _values(obj):
+        """The values an object holds (its own and its properties'), to tell same-name objects apart."""
+        values = set()
+        if obj.get('value') is not None:
+            values.add(str(obj['value']).lower())
+        for prop in obj.get('properties') or []:
+            if isinstance(prop, dict) and prop.get('value') is not None:
+                values.add(str(prop['value']).lower())
+        return values
+
+    def pair_within(self, reference_group, predicted_group):
+        """Pair the objects of one name group one to one: each gold object takes, of the predicted
+        objects left, the one equal to it, else the one sharing most values (a property's name or
+        brand, a property's number), else the one of the same type, else the first in order."""
+        def equal(ref, pred):
+            try:
+                return normalize(copy.deepcopy(ref)) == normalize(copy.deepcopy(pred))
+            except Exception:
+                return False
+
+        left = list(predicted_group)
+        pairs = []
+        for ref in reference_group:
+            if not left:
+                break
+            ref_values = self._values(ref)
+            best = max(left, key=lambda pred: (equal(ref, pred), len(ref_values & self._values(pred)),
+                                               ref.get('type') == pred.get('type'), -left.index(pred)))
+            left.remove(best)
+            pairs.append((ref, best))
+        return pairs
+
     def pair_objects(self, predicted_objs, reference_objs):
         """
-        Pair entities/properties by (normalized) names, handling duplicates.
+        Pair entities (or properties) of the gold and the prediction.
 
-        This builds mappings of normalized names for reference and predicted
-        objects, applies descriptor normalization (with rules for 'color' and
-        'brand'), and calls `find_pairs_semantic` to pair keys. It also tracks
-        duplicates and constructs “full” paired/unpaired structures.
+        Objects are grouped by their normalized name (descriptor bundles, with the rules for
+        'color' and 'brand'); the gold's and the prediction's groups are paired by meaning with
+        `find_pairs_semantic`; inside two paired groups the objects are paired one to one
+        (`pair_within`), so two objects with the same name or bundle stay two objects. What is
+        left over on either side is unpaired.
 
         Args:
             predicted_objs: List of predicted objects (may be None/empty).
@@ -196,148 +245,64 @@ class EntityAndPropertyAnalyzer:
 
         Returns:
             A 4-tuple:
-                1) full_paired_entities (list[tuple[ref_obj, pred_obj]]):
-                   concrete object pairs for evaluation.
-                2) paired_objs (list[tuple[str, str]]):
-                   pairs of normalized names (ground_truth_name, predicted_name).
-                3) full_unpaired_objs (dict):
-                   {'reference': [unpaired_ref_objs...],
-                    'prediction': [unpaired_pred_objs...]}
-                4) unpaired_objs (dict[str, list[str]]):
-                   {'reference': [unpaired_ref_names...],
-                    'prediction': [unpaired_pred_names...]}
+                1) full_paired_entities (list[tuple[ref_obj, pred_obj]]), or None when nothing
+                   was predicted.
+                2) paired_objs (list[tuple[str, str]]): the normalized names of each pair.
+                3) full_unpaired_objs (dict): {'reference': [objs], 'prediction': [objs]}.
+                4) unpaired_objs (dict): {'reference': [names], 'prediction': [names]}, one
+                   name per unpaired object.
 
-        Notes:
-            - For properties with duplicates (same normalized name but different
-              values), attempts to align by value when constructing pairs.
-            - Values are lowercased strings when present.
+        Values are lowercased strings when present.
         """
-        # create a dictionary of reference entities and predicted entities, names will be the keys
-        predicted_objs = self.lowerize(predicted_objs)
-        reference_objs = self.lowerize(reference_objs)
+        predicted_objs = [obj for obj in self.lowerize(predicted_objs or []) if isinstance(obj, dict)]
+        reference_objs = [obj for obj in self.lowerize(reference_objs or []) if isinstance(obj, dict)]
 
-        reference_obj_mapping = {}
-        predicted_obj_mapping = {}
-        duplicate_references = {}
-        for reference_obj in reference_objs:
-            reference_obj['name'] = reference_obj['name']
-            normalized_name = reference_obj['name']
-            if 'color' in normalized_name or 'colour' in normalized_name:
-                normalized_name = 'color'
-            if 'brand' in normalized_name:
-                normalized_name = normalized_name.replace('brand:', '')
-            else:
-                normalized_name = self.normalization_with_descriptors(normalized_name)
-            if isinstance(normalized_name, list):
-                normalized_name = normalized_name[0]
-            if 'value' in reference_obj:
-                if isinstance(reference_obj['value'], str):
-                    reference_obj['value'] = reference_obj['value'].lower()
-            if normalized_name in reference_obj_mapping:
-                print('==normalized name==')
-                print(normalized_name)
-                if normalized_name not in duplicate_references:
-                    old_ref_obj = reference_obj_mapping[normalized_name]
-                    if 'value' in old_ref_obj:
-                        # this is for props
-                        duplicate_references[normalized_name] = [old_ref_obj['value']]
-                        duplicate_references[normalized_name].append(reference_obj['value'])
-                    else:
-                        duplicate_references[normalized_name] = [old_ref_obj]
-                        duplicate_references[normalized_name].append(reference_obj)
-            else:
-                reference_obj_mapping[normalized_name] = reference_obj
-                reference_obj['normalized_name'] = normalized_name
-        if reference_objs:
-            reference_obj['normalized_name'] = normalized_name.lower()
+        def grouped(objs):
+            groups = {}
+            for obj in objs:
+                if isinstance(obj.get('name'), int):
+                    obj['name'] = str(obj['name'])
+                if obj.get('name') is None:
+                    obj['name'] = ''
+                normalized_name = self.normalized_object_name(obj)
+                obj['normalized_name'] = normalized_name
+                groups.setdefault(normalized_name, []).append(obj)
+            return groups
+
+        reference_groups = grouped(reference_objs)
+        predicted_groups = grouped(predicted_objs)
 
         if not predicted_objs:
-            # Same four values as below, so that a prediction without entities scores as
-            # "everything missing" instead of failing to unpack.
-            unpaired_objs = {'prediction': [], 'reference': list(reference_obj_mapping.keys())}
-            full_unpaired_objs = {'prediction': [], 'reference': list(reference_obj_mapping.values())}
+            # A prediction without objects scores as "everything missing".
+            unpaired_objs = {'prediction': [], 'reference': [o['normalized_name'] for o in reference_objs]}
+            full_unpaired_objs = {'prediction': [], 'reference': list(reference_objs)}
             return None, None, full_unpaired_objs, unpaired_objs
 
-        duplicate_predictions = []
-        for predicted_obj in predicted_objs:
-            if isinstance(predicted_obj['name'], int):
-                predicted_obj['name'] = str(predicted_obj['name'])
-            normalized_name = predicted_obj['name']
-            if 'color' in normalized_name or 'colour' in normalized_name:
-                normalized_name = 'color'
-            if 'brand' in normalized_name:
-                normalized_name = normalized_name.replace('brand:', '')
-            else:
-                normalized_name = self.normalization_with_descriptors(normalized_name)
-            if isinstance(normalized_name, list):
-                normalized_name = normalized_name[0]
-            if 'value' in predicted_obj:
-                if isinstance(predicted_obj['value'], str):
-                    predicted_obj['value'] = predicted_obj['value'].lower()
+        if reference_groups:
+            paired_names, unpaired_names = find_pairs_semantic(reference_list=list(reference_groups),
+                                                               prediction_list=list(predicted_groups))
+        else:
+            paired_names, unpaired_names = [], {'reference': [], 'prediction': list(predicted_groups)}
 
-            if normalized_name in predicted_obj_mapping:
-                # check if we have duplicate props
-                if normalized_name in reference_obj_mapping and 'value' in reference_obj_mapping[normalized_name]:
-                    predicted_value = predicted_obj.get('value', None)
-                    if reference_obj_mapping[normalized_name]['value'] == predicted_value:
-                       old_predicted_obj = predicted_obj_mapping[normalized_name]
-                       duplicate_predictions.append(old_predicted_obj)
-                predicted_obj_mapping[normalized_name] = predicted_obj
-                predicted_obj['normalized_name'] = normalized_name
-                duplicate_predictions.append(predicted_obj)
-            else:
-                predicted_obj_mapping[normalized_name] = predicted_obj
-                predicted_obj['normalized_name'] = normalized_name
+        full_paired_entities = []
+        paired_objs = []
+        full_unpaired_objs = {'reference': [], 'prediction': []}
+        for reference_name, predicted_name in paired_names:
+            references = reference_groups[reference_name]
+            predictions = predicted_groups[predicted_name]
+            pairs = self.pair_within(references, predictions)
+            for ref_obj, pred_obj in pairs:
+                full_paired_entities.append((ref_obj, pred_obj))
+                paired_objs.append((reference_name, predicted_name))
+            paired_ids = {id(obj) for pair in pairs for obj in pair}
+            full_unpaired_objs['reference'] += [o for o in references if id(o) not in paired_ids]
+            full_unpaired_objs['prediction'] += [o for o in predictions if id(o) not in paired_ids]
+        for reference_name in unpaired_names['reference']:
+            full_unpaired_objs['reference'] += reference_groups[reference_name]
+        for predicted_name in unpaired_names['prediction']:
+            full_unpaired_objs['prediction'] += predicted_groups[predicted_name]
 
-        paired_objs, unpaired_objs = find_pairs_semantic(reference_list=list(reference_obj_mapping.keys()), prediction_list=list(predicted_obj_mapping.keys()))
-        print('==paired objs==')
-        print(paired_objs)
-
-        print('==unpaired objs==')
-        print(paired_objs)
-
-        print('==duplicate predictions==')
-        print(duplicate_predictions)
-        for duplicate_prediction in duplicate_predictions:
-            print('==duplicate prediction==')
-            print(duplicate_prediction)
-            unpaired_objs['prediction'].append(duplicate_prediction['normalized_name'])
-
-        print('===unpaired objs===')
-        print(unpaired_objs)
-
-        full_paired_entities = [] # list of tuples
-        for (ground_truth_name, predicted_obj_name) in paired_objs:
-            pred_obj = predicted_obj_mapping[predicted_obj_name]
-            if ground_truth_name in duplicate_references:
-                duplicate_ref_values = duplicate_references[ground_truth_name]
-                for duplicate_ref_value in duplicate_ref_values:
-                    if 'value' in pred_obj:
-                        if duplicate_ref_value == pred_obj['value']:
-                            reference_obj_mapping[ground_truth_name]['value'] = duplicate_ref_value
-                        else:
-                            unpaired_objs['reference'].append(ground_truth_name)
-                    else:
-                        unpaired_objs['reference'].append(ground_truth_name)
-            full_paired_entities.append(
-                (reference_obj_mapping[ground_truth_name],pred_obj)
-            )
-
-        full_unpaired_objs = {
-            'reference': [],
-            'prediction': []
-        }
-
-        for reference_obj_name in unpaired_objs['reference']:
-            full_unpaired_objs['reference'].append(reference_obj_mapping[reference_obj_name])
-
-        print('predicted obj mapping')
-        print(predicted_obj_mapping)
-
-        for pred_obj_name in unpaired_objs['prediction']:
-            print(pred_obj_name)
-            full_unpaired_objs['prediction'].append(predicted_obj_mapping[pred_obj_name])
-
+        unpaired_objs = {side: [o['normalized_name'] for o in objs] for side, objs in full_unpaired_objs.items()}
         return full_paired_entities, paired_objs, full_unpaired_objs, unpaired_objs
 
     def compose_height_value(self, height):
