@@ -86,7 +86,7 @@ def pytest_run(ctx, repo: str, files: list[str]):
         return root, uv("3.11", "pytest", "httpx<0.28", reqs=("requirements.txt",)), env, files
     if repo == "Spot-Chatbot":
         return root, uv("3.13", "pytest", "httpx", reqs=("requirements.txt", "requirements-api.txt")), env, files
-    if repo == "kid2-spot":
+    if repo in ("kid2-spot", "SPOT-osm2pgsql-docker"):
         return root, uv("3.13", "pytest"), env, files
     if repo == "kid2-spot-datageneration":   # run from a scratch folder: its code writes caches into the cwd
         scratch = Path(tempfile.mkdtemp(prefix="bench-datagen-"))
