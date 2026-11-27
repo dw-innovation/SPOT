@@ -103,7 +103,8 @@ python -m e2e real --sample 300 [--path both] [--seed 5]          # logged promp
 has both, and writes `report.json` into the run folder (the same file every time for the same
 rows). The rules are in `e2e/score.py`'s docstring; in short:
 
-- **pipeline success**: a query case ran its last search; a limit case got no search (the chat
+- **pipeline success**: a query case ran its last search, with objects to look for (a search with
+  an area but no objects fails at "area but no objects"); a limit case got no search (the chat
   answered with an empty query, or the NLP gave no nodes). A limit case answered with a search
   is a miss ("limit answered with a query", "(noted)" when the chat also listed a limitation).
   A query case answered with an empty query fails at "chat: no query", although the harness

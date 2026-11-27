@@ -441,3 +441,19 @@ def test_the_60_s_and_the_llm_median_per_route_call():
     assert figures["over_budget"] == 1.0                       # the case took 89 s
     assert figures["route_calls"] == 6 and figures["route_over_budget"] == pytest.approx(1 / 6)
     assert figures["llm_median"] == 60.0 and figures["llm_call_median"] == 30.0
+
+
+def test_an_area_without_objects_is_no_success():
+    nothing = {"reply": "Here is Köln.", "query": {"area": {"type": "area", "value": "Köln"}, "entities": []},
+               "changed": True}
+    later = [hop("convert", {"area": {"type": "area", "value": "Köln"}, "nodes": []}), hop("validate", {}),
+             hop("geocode", {"osm": "relation/62578"}), hop("run", features([]))]
+    final = {"turn": 0, "query": {"area": {"type": "area", "value": "Köln"}, "nodes": []}, "result": features([])}
+    out = score.score_row(chat_row("c1", nothing, later, status="ok", failed_hop=None, final=final), ctx())
+    assert out["success"] is False and out["failure"] == "chat: area but no objects"
+    # the same final query with a node is a success
+    something = {**nothing, "query": {**nothing["query"], "entities": [{"id": 0, "name": "cafe"}]}}
+    final_ok = {**final, "query": {**final["query"], "nodes": [node(0, "cafe", CAFE)]},
+                "result": features(["node/1"])}
+    out = score.score_row(chat_row("c1", something, later, status="ok", failed_hop=None, final=final_ok), ctx())
+    assert out["success"] is True and out["failure"] is None
