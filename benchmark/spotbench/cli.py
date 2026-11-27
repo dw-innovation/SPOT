@@ -401,7 +401,7 @@ def cmd_compare(args, settings: BenchSettings) -> int:
         print(report.summary())
         if args.tables:
             print(report.tables())
-        return 0
+        return 1 if any(s == "fail" for s, _ in report.layer_status().values()) else 0
     # two e2e harness runs: the harness's own side-by-side report
     return subprocess.run([sys.executable, "-m", "e2e", "report", a, "--vs", b, "--categories"], cwd=REPO).returncode
 
