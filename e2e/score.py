@@ -44,7 +44,9 @@ gold does not expect is reported as "unexpected cut".
 Report levels per path, for dev and held-out apart and together: pipeline success, IMR match
 (perfect and per field), tag match (cases and nodes), result P/R/F1 and exact ids, empty
 results, unexpected cuts, timeouts, latency (median, p95, share over 60 s, the frontend's
-budget) and the first failing hop per failure. A run with --runs N gives each figure as the
+budget; per case and per call of the frontend's API routes, which is what the 60 s apply to:
+the chat and convert hops of one turn are one call of /api/transformSentence), the LLM time per
+case and per call, and the first failing hop per failure. A run with --runs N gives each figure as the
 mean of the N runs with their min-max; `--vs` puts two runs side by side, and a change larger
 than the wider min-max of the two is marked as beyond the noise band.
 """
@@ -159,6 +161,26 @@ def edge_type(edge: dict) -> str:
 
 def llm_hops(row: dict) -> list[dict]:
     return [h for h in row["hops"] if h["hop"] in LLM_HOPS]
+
+
+# The frontend's API routes a hop belongs to; each route call has the 60 s budget (maxDuration).
+# The chat path's chat and convert hops of one turn are one call of /api/transformSentence (the
+# route asks the chat API, then converts); sync and merge run in the browser; geocoding is read
+# from the recorded cache here, so it has no realistic time and is left out.
+ROUTE_OF_HOP = {"nlp": "transformSentence", "chat": "transformSentence", "convert": "transformSentence",
+                "validate": "validateQuery", "run": "queryOSM"}
+
+
+def route_calls(row: dict) -> list[float]:
+    """Seconds of every call the frontend makes to its own API routes in this row."""
+    calls: dict[tuple, float] = {}
+    for number, hop in enumerate(row["hops"]):
+        route = ROUTE_OF_HOP.get(hop["hop"])
+        if route is None or hop.get("seconds") is None:
+            continue
+        key = (hop.get("turn"), route) if route == "transformSentence" else (number, route)
+        calls[key] = calls.get(key, 0.0) + hop["seconds"]
+    return [round(v, 3) for v in calls.values()]
 
 
 def llm_answer(hop: dict | None) -> str:
@@ -467,6 +489,8 @@ def score_row(row: dict, ctx: Context) -> dict:
     llm = llm_hops(row)
     first = llm[0] if llm else None
     out["llm_seconds"] = round(sum(h.get("seconds") or 0 for h in llm), 3)
+    out["llm_calls"] = [h["seconds"] for h in llm if h.get("seconds") is not None]
+    out["route_calls"] = route_calls(row)
     if case is None or not gold:
         out.update(scored=False, success=None, failure="no gold for this case")
         return out
@@ -562,6 +586,13 @@ def aggregate(scored: list[dict]) -> dict:
     figures["over_budget"] = share(timed, lambda t: t > BUDGET)
     llm = [s["llm_seconds"] for s in counted if s.get("llm_seconds")]
     figures["llm_median"] = median(llm) if llm else None
+    # per route call and per LLM call, not per case (a case has several calls, a dialogue several turns)
+    calls = [t for s in counted for t in s.get("route_calls") or []]
+    figures["route_calls"] = len(calls)
+    figures["route_p95"] = percentile(calls, 0.95)
+    figures["route_over_budget"] = share(calls, lambda t: t > BUDGET)
+    llm_calls = [t for s in counted for t in s.get("llm_calls") or []]
+    figures["llm_call_median"] = median(llm_calls) if llm_calls else None
     figures["failures"] = dict(sorted(Counter(s["failure"] for s in rows if s.get("failure")).items(),
                                       key=lambda kv: (-kv[1], kv[0])))
     return figures
@@ -637,8 +668,10 @@ ROWS = [("pipeline success", "pipeline_success", "%"), ("  query cases", "query_
         ("  F1 where it ran", "result_f1_ran", "f"), ("result exact ids", "result_exact", "%"),
         ("empty results", "empty_results", "n"), ("unexpected cuts", "unexpected_cuts", "n"),
         ("timeouts", "timeouts", "n"), ("latency median s", "latency_median", "s"),
-        ("latency p95 s", "latency_p95", "s"), ("over 60 s", "over_budget", "%"),
-        ("LLM hop median s", "llm_median", "s"), ("harness errors (unscored)", "harness_errors", "n")]
+        ("latency p95 s", "latency_p95", "s"), ("cases over 60 s", "over_budget", "%"),
+        ("route call p95 s", "route_p95", "s"), ("route calls over 60 s", "route_over_budget", "%"),
+        ("LLM per case median s", "llm_median", "s"), ("LLM call median s", "llm_call_median", "s"),
+        ("harness errors (unscored)", "harness_errors", "n")]
 
 
 def _fmt(value, kind: str) -> str:
