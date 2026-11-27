@@ -118,7 +118,8 @@ rows). The rules are in `e2e/score.py`'s docstring; in short:
   equal, same bundle in the tag index, or one name's words within the other's), types, tags (the
   bundle's filters), properties (the other filters), cluster (minPoints, maxDistance), edges
   (type, distance in metres, direction of "contains"); "perfect" is all of them. Nodes are paired
-  by their filters, never by name, then by id. Distances and lengths are read by the query API's
+  by their filters, never by name, then by id; names, types, tags, properties and cluster are
+  checked on the paired nodes, also when the node counts differ. Distances and lengths are read by the query API's
   rules (`e2e/lengths.py`: "1,100 m" is 1100 m); the value of a length key (height, width, ...)
   is a length even without a unit, so "10" equals "10 m".
 - **tag match**: cases where every node has the gold bundle, and the share of gold nodes that

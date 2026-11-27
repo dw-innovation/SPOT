@@ -481,3 +481,20 @@ def test_names_are_casefolded_on_both_sides():
     assert c.same_bundle("STRASSE", "Straße") and c.same_bundle("Straße", "Wohnstrasse")
     assert score.canon({"key": "name", "operator": "=", "value": "Hauptstraße"}) == \
         score.canon({"key": "Name", "operator": "=", "value": "HAUPTSTRASSE"})
+
+
+def test_a_node_too_many_fails_nodes_not_every_field():
+    gold = CASES["c1"]["gold"]
+    extra = {"area": {"type": "area", "value": "Köln"},
+             "nodes": [node(0, "cafe", CAFE), node(1, "bakery", BAKERY), node(2, "park", PARK)],
+             "edges": [{"source": 0, "target": 1, "type": "distance", "value": "100 m"}]}
+    fields = score.match_imr(extra, gold["imr"], gold["query"], ctx(), "relation/62578")
+    assert fields["nodes"] is False and fields["perfect"] is False
+    assert fields["tags"] and fields["names"] and fields["types"] and fields["properties"] and fields["edges"]
+    missing = {**extra, "nodes": [node(0, "cafe", CAFE)], "edges": []}
+    fields = score.match_imr(missing, gold["imr"], gold["query"], ctx(), "relation/62578")
+    assert fields["nodes"] is False and fields["edges"] is False and fields["tags"] is True
+    assert fields["node_tags"] == [True, False]
+    nothing = {**extra, "nodes": [], "edges": []}
+    fields = score.match_imr(nothing, gold["imr"], gold["query"], ctx(), "relation/62578")
+    assert not any(fields[f] for f in ("nodes", "names", "types", "tags", "properties"))
