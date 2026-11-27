@@ -172,6 +172,9 @@ def test_a_fix_fails_when_its_own_test_fails_or_is_gone(tmp_path):
     assert unit.verdict(entry, cases, True, "")[0] == "pass"
     assert unit.verdict({**entry, "tests": []}, cases, True, "")[0] == "fail"          # the whole file
     assert unit.verdict({**entry, "tests": ["test_renamed"]}, cases, True, "")[1].endswith("test gone (test_renamed)")
+    # one named test gone while another still runs: the fix lost part of its guard (review of M5)
+    both = {**entry, "tests": ["test_equals_in_metres", "test_renamed"]}
+    assert unit.verdict(both, cases, True, "") == ("fail", "tests/test_lengths_qa1.py: test gone (test_renamed)")
     fe5 = {"bugs": ["FE5"], "file": "tests/unit/spotQuery.test.ts", "tests": ["renames the object with that id"]}
     assert unit.verdict(fe5, cases, True, "")[0] == "pass"
     mongo = {"bugs": ["NLP31"], "file": "tests/test_mongo.py", "tests": []}

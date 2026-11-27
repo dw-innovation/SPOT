@@ -147,7 +147,7 @@ def verdict(entry: dict, cases: list[dict], ran: bool, why: str) -> tuple[str, s
                                        or t in c["name"] for t in entry["tests"])]
         found = {t for t in entry["tests"] if any(t in c["name"] for c in mine)}
         lost = [t for t in entry["tests"] if t not in found]
-        if lost and not mine:
+        if lost:
             return "fail", f"{entry['file']}: test gone ({', '.join(lost[:2])})"
     if not mine:
         return "fail", f"{entry['file']}: no test ran ({why})" if why else f"{entry['file']}: no test ran"
