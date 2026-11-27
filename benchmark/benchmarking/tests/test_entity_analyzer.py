@@ -204,7 +204,11 @@ class TestBenchmarking(unittest.TestCase):
         ref_entities = [{'id': 0, 'type': 'cluster', 'name': 'atm', 'minPoints': 8, 'maxDistance': '2 km', 'properties': [{'name': 'name', 'operator': '~', 'value': 'santander'}]}]
         pred_entities = [{'id': 0, 'name': "brand:eight santander atm's", 'type': 'nwr'}, {'id': 1, 'name': "brand:eight santander atm's", 'type': 'nwr'}]
         full_paired_props, paired_props, full_unpaired_props, unpaired_props = self.entity_analyzer.pair_objects(reference_objs=ref_entities, predicted_objs=pred_entities)
-        self.assertEqual(len(unpaired_props['prediction']), 2)
+        # Both predictions name a Santander ATM: one pairs with the gold's ATM cluster (by meaning, as
+        # it does with the real key table too), the second is one too many.
+        self.assertEqual(len(paired_props), 1)
+        self.assertEqual(len(unpaired_props['reference']), 0)
+        self.assertEqual(len(unpaired_props['prediction']), 1)
 
 
 
