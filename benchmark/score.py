@@ -5,7 +5,9 @@
 Every row of a run (rows.jsonl) is scored against its case's gold (`gold` in e2e/cases/*.jsonl)
 and the gold ids of the run's database (e2e/gold/ids.<db>.jsonl). The rules, in short:
 
-Pipeline success. A query case (`gold.expect = "query"`) succeeds when its last search ran.
+Pipeline success. A query case (`gold.expect = "query"`) succeeds when its last search ran and
+had something to look for: a search with an area but no objects ("area but no objects": no nodes,
+or a chat answer of that turn without entities) is no success, even if the query API runs it.
 A limit case (`gold.expect = "limit"`) succeeds when the model gave no search: the chat answered
 with an empty query (a refusal or a question back), or the NLP returned no nodes. A limit case
 answered with a search is a miss ("limit answered with a query", "(noted)" when the chat also
@@ -191,6 +193,17 @@ def llm_answer(hop: dict | None) -> str:
     if hop["hop"] == "nlp":
         return "query" if (output.get("imr") or {}).get("nodes") else "no_query"
     return "query" if (output.get("query") or {}).get("entities") else "no_query"
+
+
+def searched_nothing(row: dict) -> bool:
+    """True when the last search ran without any object to look for: its query has no nodes, or
+    the chat's answer of that turn had an area but no entities (the query API might accept it)."""
+    final = row.get("final") or {}
+    query = final.get("query")
+    if isinstance(query, dict) and isinstance(query.get("nodes"), list) and not query["nodes"]:
+        return True
+    chats = [h for h in row["hops"] if h["hop"] == "chat" and h.get("turn") == final.get("turn")]
+    return bool(chats) and llm_answer(chats[-1]) == "no_query"
 
 
 def noted(hop: dict | None) -> bool:
@@ -515,8 +528,11 @@ def score_row(row: dict, ctx: Context) -> dict:
     # a query case
     answers = [llm_answer(h) for h in llm]
     ran = row["status"] == "ok" and row.get("final") is not None
-    out["success"] = ran
-    if ran:
+    objectless = ran and searched_nothing(row)
+    out["success"] = ran and not objectless
+    if objectless:
+        out["failure"] = ("chat" if row["path"] == "chat" else "nlp") + ": area but no objects"
+    elif ran:
         out["failure"] = None
     elif answers and answers[0] == "no_query":
         out["failure"] = f"{llm[0]['hop']}: no query"
