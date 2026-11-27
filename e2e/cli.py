@@ -7,6 +7,7 @@
     python -m e2e diff <run A> <run B>
     python -m e2e gold build                     # gold IMRs, reference SQL, gold ids, the sets
     python -m e2e gold check --db osm_prod       # validate, re-check sampled ids, the query API's view
+    python -m e2e schema                         # every copy of the IMR schema equals the query API's
 
 A run writes $LODESTAR_WORK/e2e/runs/<run id>/rows.jsonl (one row per case and run: every hop's
 input, output, status, error and time, under one request id), meta.json (settings, the stack's
@@ -27,6 +28,7 @@ from pathlib import Path
 from . import cases as case_sets
 from . import gold
 from . import real
+from . import schema as imr_schema
 from . import score
 from .compare import diff_runs
 from .config import REPO_DIR, Settings, load_settings
@@ -277,6 +279,8 @@ def main(argv: list[str] | None = None) -> int:
     gold_cmd.add_argument("--case", action="append", help="build: only recompute the ids of this case")
     gold_cmd.add_argument("--out", help="check: report file (default: $LODESTAR_WORK/e2e/gold/check.<db>.jsonl)")
 
+    sub.add_parser("schema", help="compare every copy of the IMR schema imr.v1 with the query API's")
+
     args = parser.parse_args(argv)
     settings = load_settings()
     if args.command == "run":
@@ -289,4 +293,6 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_report(args, settings)
     if args.command == "real":
         return cmd_real(args, settings)
+    if args.command == "schema":
+        return imr_schema.main(settings)
     return diff_runs(run_folder(args.run_a, settings), run_folder(args.run_b, settings))

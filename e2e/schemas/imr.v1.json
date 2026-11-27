@@ -1,0 +1,155 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:spot:imr:v1",
+  "title": "SPOT IMR v1",
+  "description": "The search a SPOT query runs: an area, the objects to find (nodes) and how they relate (edges). This file is owned by the query API, which enforces it; the NLP API, the frontend, the chat API and the end-to-end benchmark keep byte-identical copies with a drift check. The root schema is the form /run-spot-query and /get-pg-query accept (the area resolved to a polygon or a box, at least one node). definitions.Draft is the form before the area is resolved: what the NLP API and the chat conversion produce and /validate-spot-query accepts (an area by name, a bbox area without its box, no nodes for an answer with nothing to search). Fields not named here are allowed and ignored. Change the version in $id and in the file name for a change that rejects what the previous version accepted.",
+  "definitions": {
+    "Condition": {
+      "description": "One tag test, e.g. amenity = cafe. 'name' is an optional label.",
+      "type": "object",
+      "properties": {
+        "key": { "type": "string" },
+        "value": { "type": "string" },
+        "operator": { "type": "string", "enum": ["=", "<", ">", "~"] },
+        "name": { "type": "string" }
+      },
+      "required": ["key", "value", "operator"]
+    },
+    "Group": {
+      "description": "All ('and') or any ('or') of a non-empty list of tests.",
+      "type": "object",
+      "properties": {
+        "and": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/NestedCondition" } },
+        "or": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/NestedCondition" } }
+      },
+      "oneOf": [{ "required": ["and"] }, { "required": ["or"] }]
+    },
+    "NestedCondition": {
+      "oneOf": [{ "$ref": "#/definitions/Condition" }, { "$ref": "#/definitions/Group" }]
+    },
+    "Filters": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/NestedCondition" }
+    },
+    "NWR": {
+      "description": "Single objects (nodes, ways, relations). 'name' is the set's name in the result and must be unique in the query; 'display_name' is the label the frontend shows.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "type": { "type": "string", "const": "nwr" },
+        "name": { "type": "string", "minLength": 1 },
+        "display_name": { "type": "string" },
+        "filters": { "$ref": "#/definitions/Filters" }
+      },
+      "required": ["id", "name", "filters", "type"]
+    },
+    "Cluster": {
+      "description": "Groups of at least minPoints objects, each within maxDistance (e.g. '50 m') of the next.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "type": { "type": "string", "const": "cluster" },
+        "name": { "type": "string", "minLength": 1 },
+        "display_name": { "type": "string" },
+        "filters": { "$ref": "#/definitions/Filters" },
+        "minPoints": { "type": "integer", "minimum": 1 },
+        "maxDistance": { "type": "string", "minLength": 1 }
+      },
+      "required": ["id", "name", "filters", "type", "minPoints", "maxDistance"]
+    },
+    "Node": {
+      "oneOf": [{ "$ref": "#/definitions/Cluster" }, { "$ref": "#/definitions/NWR" }]
+    },
+    "DistanceEdge": {
+      "description": "Source and target within 'value' (e.g. '200 m') of each other. 'spatial_term' is the user's word for it.",
+      "type": "object",
+      "properties": {
+        "source": { "type": "number" },
+        "target": { "type": "number" },
+        "type": { "type": "string", "const": "distance" },
+        "value": { "type": "string", "minLength": 1 },
+        "spatial_term": { "$ref": "#/definitions/SpatialTerm" }
+      },
+      "required": ["source", "target", "type", "value"]
+    },
+    "ContainsEdge": {
+      "description": "The source contains the target.",
+      "type": "object",
+      "properties": {
+        "source": { "type": "number" },
+        "target": { "type": "number" },
+        "type": { "type": "string", "const": "contains" },
+        "spatial_term": { "$ref": "#/definitions/SpatialTerm" }
+      },
+      "required": ["source", "target", "type"]
+    },
+    "SpatialTerm": {
+      "description": "The user's word for the relation ('next to', 'in'), for display only; the query ignores it. Usually a string, but no type is required: the NLP API's YAML reading turns 'on' or 'yes' into true."
+    },
+    "Edges": {
+      "type": "array",
+      "items": { "oneOf": [{ "$ref": "#/definitions/DistanceEdge" }, { "$ref": "#/definitions/ContainsEdge" }] }
+    },
+    "Geometry": {
+      "description": "A GeoJSON geometry, in practice a Polygon or MultiPolygon from the geocoder or the map.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string" },
+        "coordinates": { "type": "array" }
+      },
+      "required": ["type", "coordinates"]
+    },
+    "Box": {
+      "description": "[min lon, min lat, max lon, max lat]",
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 4,
+      "maxItems": 4
+    },
+    "Area": {
+      "description": "type 'area': a named area ('value'), with its outline in 'geometry' once resolved. type 'bbox': a box, the map view while 'bbox' is missing or empty.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["area", "bbox"] },
+        "value": { "type": "string" },
+        "geometry": { "$ref": "#/definitions/Geometry" },
+        "bbox": {
+          "description": "The box, or [] while the map view is still to come (the chat conversion sends it so).",
+          "anyOf": [{ "type": "array", "maxItems": 0 }, { "$ref": "#/definitions/Box" }]
+        }
+      },
+      "required": ["type"],
+      "if": { "properties": { "type": { "const": "area" } } },
+      "then": {
+        "anyOf": [
+          { "properties": { "value": { "minLength": 1 } }, "required": ["value"] },
+          { "required": ["geometry"] }
+        ]
+      }
+    },
+    "ResolvedArea": {
+      "description": "An area the query can run on: an outline for type 'area', the box for type 'bbox'.",
+      "allOf": [{ "$ref": "#/definitions/Area" }],
+      "if": { "properties": { "type": { "const": "area" } } },
+      "then": { "required": ["geometry"] },
+      "else": { "properties": { "bbox": { "$ref": "#/definitions/Box" } }, "required": ["bbox"] }
+    },
+    "Draft": {
+      "description": "The IMR before the area is resolved (see the description at the top).",
+      "type": "object",
+      "properties": {
+        "area": { "$ref": "#/definitions/Area" },
+        "nodes": { "type": "array", "items": { "$ref": "#/definitions/Node" } },
+        "edges": { "$ref": "#/definitions/Edges" }
+      },
+      "required": ["area", "nodes"]
+    }
+  },
+  "type": "object",
+  "properties": {
+    "area": { "$ref": "#/definitions/ResolvedArea" },
+    "nodes": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/Node" } },
+    "edges": { "$ref": "#/definitions/Edges" }
+  },
+  "required": ["area", "nodes"]
+}

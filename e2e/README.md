@@ -178,11 +178,23 @@ the case's `gold.note`; on `osm_full` every query case has ids. One case (`g013`
 Cologne) is larger than the query API's 500-row cut on purpose.
 
 Tests (stubbed hops, plus the real frontend code against an invented tag search when Docker
-and the node image are there):
+and the node image are there; `jsonschema` only for the check of the gold IMRs against the IMR
+schema, skipped without it):
 
 ```
-uv run --no-project --python 3.13 --with pytest python -m pytest -q -p no:cacheprovider e2e/tests
+uv run --no-project --python 3.13 --with pytest --with jsonschema python -m pytest -q -p no:cacheprovider e2e/tests
 ```
+
+## The IMR schema
+
+The query API owns the IMR schema `imr.v1` (`kid2-spot-osm-query-api/app/schemas/imr.v1.json`):
+its root is the form `/run-spot-query` takes (the area resolved, at least one node),
+`definitions.Draft` the form before the area is resolved (what the NLP API and the frontend's
+chat conversion produce, and `/validate-spot-query` takes). The NLP API, the frontend, the chat
+API and this benchmark (`e2e/schemas/imr.v1.json`) keep byte-identical copies, each with its own
+drift test. `python -m e2e schema` compares all of them with the source at once (exit 1 when one
+differs or is missing); `e2e/tests/test_schema.py` checks every gold IMR of the sets against the
+draft form, and against the root once an outline or box is filled in.
 
 All containers (`spot-lodestar-*`) use the host network and listen on 127.0.0.1 only:
 
