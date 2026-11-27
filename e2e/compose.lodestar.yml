@@ -163,7 +163,6 @@ services:
       LLMHUB_KEY: ${LLM_API_KEY:?set by stack.sh from the chat .env}
       LLMHUB_MODEL: ${LODESTAR_NLP_MODEL:-GPT-oss-120b}
       LLMHUB_NO_CACHE: "1"       # fresh answers from the hub, as the chat's LLM_NO_CACHE
-      PROMPT_FILE: /app/data/prompt.txt
       SEARCH_ENDPOINT: http://127.0.0.1:5810/search_osm_tag_v2
       COLOR_BUNDLE_SEARCH: http://127.0.0.1:5810/color_mapping
       MONGO_URI: mongodb://127.0.0.1:27018/
