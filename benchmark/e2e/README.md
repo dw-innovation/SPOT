@@ -2,14 +2,15 @@
 
 A local copy of the SPOT backend with frozen OpenStreetMap data, for an end-to-end benchmark
 that covers the whole way from a sentence to the features on the map: the LLM, the tag search,
-geocoding, the query API and PostGIS.
+geocoding, the query API and PostGIS. `./bench` (the repository's root) runs it with the official
+benchmark and writes the summary; this file is about the parts.
 
 ## Layout
 
 The script expects the repositories side by side (override with the variables in `stack.sh`):
 
 ```
-<root>/kid2-spot                      this repository (e2e/)
+<root>/kid2-spot-benchmark            this repository (e2e/)
 <root>/kid2-spot-osm-query-api        built as spot-lodestar-osmquery
 <root>/kid2-spot-central-nlp-api      built as spot-lodestar-nlp
 <root>/kid2-spot-osm-tag-search-api   built as spot-lodestar-tagsearch
@@ -27,7 +28,8 @@ e2e/stack.sh counts   # rows per database, documents per index
 e2e/stack.sh down     # stops everything; the data volumes stay
 ```
 
-`LODESTAR_DB=osm_full e2e/stack.sh up` points the query API at the all-tags database.
+The query API reads `osm_full` (all tags, like production) by default; `LODESTAR_DB=osm_prod e2e/stack.sh up`
+points it at the old filtered import (47 keys).
 The query API runs with `RESPONSE_AREA=summary` (its answer has the area's bounds, not its outline): the
 frontend draws the search area from the outline it sent.
 
@@ -37,7 +39,7 @@ From the root of this repository, with the stack up (Python 3.11+, standard libr
 
 ```
 python -m e2e geocode --set harness        # record the area names of a set (Nominatim, once)
-python -m e2e run --path both --set harness --db osm_prod --runs 1
+python -m e2e run --path both --set harness --db osm_full --runs 1
 python -m e2e diff <run A> <run B>         # which hops differ between two runs
 ```
 
@@ -165,7 +167,7 @@ the prompt's distance table), `multi_object`, `cluster`, `height_compare`, `colo
 python -m e2e geocode --set dev          # (and heldout, dialogues) record the area names first
 python -m e2e gold build                 # everything below, both databases
 python -m e2e gold build --case g042     # recompute the ids of one case
-python -m e2e gold check --db osm_prod   # validate, re-check sampled ids, the query API's view
+python -m e2e gold check --db osm_full   # validate, re-check sampled ids, the query API's view
 ```
 
 `gold build` writes:
