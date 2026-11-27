@@ -22,7 +22,7 @@ export LODESTAR_ROOT="${LODESTAR_ROOT:-$(cd "$E2E_DIR/../.." && pwd)}"
 export SPOT_CHATBOT_DIR="${SPOT_CHATBOT_DIR:-$(cd "$LODESTAR_ROOT/../Spot-Chatbot" 2>/dev/null && pwd || echo "$LODESTAR_ROOT/../Spot-Chatbot")}"
 export LODESTAR_WORK="${LODESTAR_WORK:-$SPOT_CHATBOT_DIR/data/work}"
 export LODESTAR_OSM="${LODESTAR_OSM:-$LODESTAR_WORK/osm/download}"
-export LODESTAR_TAG_INDEX="${LODESTAR_TAG_INDEX:-$LODESTAR_WORK/e2e/tagsearch/manual_mapping_v5.jsonl}"
+export LODESTAR_TAG_INDEX="${LODESTAR_TAG_INDEX:-$LODESTAR_ROOT/kid2-spot-osm-tag-search-api/datasets/imr-tag-search-indices.jsonl}"
 export LODESTAR_HF_HUB="${LODESTAR_HF_HUB:-${HF_HOME:-$HOME/.cache/huggingface}/hub}"
 export LODESTAR_DB="${LODESTAR_DB:-osm_prod}"
 
@@ -126,11 +126,10 @@ es_count() { curl -sf "$ES/$1/_count" 2>/dev/null | python3 -c 'import json,sys;
 
 cmd_index() {
   local force=${1:-} lines
-  if [[ ! -f "$LODESTAR_TAG_INDEX" ]]; then
-    log "building $LODESTAR_TAG_INDEX from $SPOT_CHATBOT_DIR/data/SPOT_OSM-tag-bundles.xlsx"
-    (cd "$SPOT_CHATBOT_DIR" && uv run --no-project --python 3.13 --with 'pandas>=2.0' --with 'openpyxl>=3.1' \
-      python -m bundle_lab.sheet data/SPOT_OSM-tag-bundles.xlsx --out "$LODESTAR_TAG_INDEX") >&2
-  fi
+  # The tag search repository commits its index file, made from its bundle sheet by
+  # app.search_engine.bundle_sheet (which also checks that the two agree).
+  [[ -f "$LODESTAR_TAG_INDEX" ]] || { log "no tag index file at $LODESTAR_TAG_INDEX"; exit 1; }
+  mkdir -p "$LODESTAR_WORK/e2e/tagsearch"
   lines=$(wc -l < "$LODESTAR_TAG_INDEX")
   if [[ "$force" != --force && "$(es_count manual_mapping_v5)" == "$lines" && "$(es_count color_mappings)" != 0 ]]; then
     log "tag search indexes already filled ($lines rows)"; return
