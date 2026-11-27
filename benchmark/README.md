@@ -13,7 +13,7 @@ The script expects the repositories side by side (override with the variables in
 <root>/kid2-spot-osm-query-api        built as spot-lodestar-osmquery
 <root>/kid2-spot-central-nlp-api      built as spot-lodestar-nlp
 <root>/kid2-spot-osm-tag-search-api   built as spot-lodestar-tagsearch
-<root>/SPOT-osm2pgsql-docker          its data/filter.lua and allowed_tags.txt import osm_prod
+<root>/SPOT-osm2pgsql-docker          built as spot-lodestar-import-prod; imports osm_prod
 <root>/../Spot-Chatbot                the chat API, built as spot-lodestar-chat; its .env gives
                                       LLM_API_KEY, LLM_BASE_URL and LLM_MODEL (read only)
 ```
@@ -217,11 +217,13 @@ in `$LODESTAR_WORK/osm/download/` (download URLs:
 `https://download.geofabrik.de/europe/germany/nordrhein-westfalen/koeln-regbez/koeln-regbez-261125.osm.pbf`
 and `https://download.geofabrik.de/europe/macedonia/macedonia-261125.osm.pbf`).
 
-- `osm_prod` is imported the way production is documented: `SPOT-osm2pgsql-docker`'s
-  `filter.lua` and its 47-key `allowed_tags.txt`, with osm2pgsql 1.11 (the script uses
-  `add_row`, which osm2pgsql 2.0 removed). `sql/prod_view.sql` adds the `planet` view over
-  `nodes`, `ways` and `relations`. Production's view and indexes are not in any repository;
-  this database has only osm2pgsql's default GiST index per table.
+- `osm_prod` is imported by the import repository's own image (`SPOT-osm2pgsql-docker`,
+  osm2pgsql 2.1.1; `stack.sh import` builds it): its `filter.lua` with its 47-key
+  `allowed_tags.txt` (closed ways with area tags as polygons, other ways as lines,
+  multipolygon and boundary relations as polygons, route and waterway relations as lines),
+  then its `sql/planet.sql`: the `planet` view over `nodes`, `ways` and `relations`, a GIN index
+  on `tags` per table besides osm2pgsql's GiST on `geom`, and `ANALYZE`. Production's own view
+  and indexes are not in any repository.
 - `osm_full` keeps all tags in one `planet` table (`import/spot_full.lua`, osm2pgsql 2.3).
 
 The tag search index is built from a bundle sheet (`LODESTAR_TAG_INDEX`, a JSONL file in the
