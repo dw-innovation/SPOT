@@ -3,8 +3,9 @@ Predictions of the production model for the benchmark.
 
 The central NLP API sends every sentence to the LLM hub (an OpenAI-compatible endpoint) with its
 system prompt and turns the YAML answer into the IMR. This runner sends the gold sentences to the
-hub exactly as the NLP API does (same system prompt, same user message, the sentence lowercased,
-temperature 0, at most 10,000 tokens) and writes the raw answers in the format
+hub exactly as the NLP API does (same system prompt, same user message, the sentence as written,
+temperature 0, at most 10,000 tokens; `--lowercase` sends it lowercased, as the NLP API did before
+NLP14) and writes the raw answers in the format
 `evaluate_results.py` reads: one JSON line per gold row, in gold order,
 `{"sentence", "model_result"}`, plus the seconds, the token usage and an error per row.
 
@@ -38,19 +39,21 @@ DEFAULT_TIMEOUT = 240        # seconds, as the NLP API's client
 DEFAULT_MAX_TOKENS = 10000   # as the NLP API's client
 
 
-def build_messages(system_prompt: str, sentence: str) -> list:
-    """The chat messages the NLP API sends for one sentence (it lowercases the sentence)."""
+def build_messages(system_prompt: str, sentence: str, lowercase: bool = False) -> list:
+    """The chat messages the NLP API sends for one sentence (as written since NLP14; it used to
+    lowercase it)."""
+    text = sentence.lower() if lowercase else sentence
     return [
         {"role": "system", "content": system_prompt},
-        {"role": "user", "content": f"SENTENCE: {sentence.lower()}\n\nOUTPUT:"},
+        {"role": "user", "content": f"SENTENCE: {text}\n\nOUTPUT:"},
     ]
 
 
 def build_body(model: str, system_prompt: str, sentence: str, max_tokens: int = DEFAULT_MAX_TOKENS,
-               cache: bool = False) -> dict:
+               cache: bool = False, lowercase: bool = False) -> dict:
     body = {
         "model": model,
-        "messages": build_messages(system_prompt, sentence),
+        "messages": build_messages(system_prompt, sentence, lowercase=lowercase),
         "temperature": 0,
         "max_tokens": max_tokens,
     }
@@ -61,13 +64,13 @@ def build_body(model: str, system_prompt: str, sentence: str, max_tokens: int = 
 
 def predict(sentence: str, *, post, endpoint: str, key: str, model: str, system_prompt: str,
             max_tokens: int = DEFAULT_MAX_TOKENS, cache: bool = False, timeout: float = DEFAULT_TIMEOUT,
-            retries: int = 2, pause: float = 5.0) -> dict:
+            retries: int = 2, pause: float = 5.0, lowercase: bool = False) -> dict:
     """Ask the hub for one sentence. `post` is `requests.post` (or a stand-in in tests).
     A failure after the retries gives an empty `model_result` and the error, so the scorer
     counts the row as wrong instead of the run stopping."""
     url = endpoint.rstrip("/") + "/chat/completions"
     headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
-    body = build_body(model, system_prompt, sentence, max_tokens=max_tokens, cache=cache)
+    body = build_body(model, system_prompt, sentence, max_tokens=max_tokens, cache=cache, lowercase=lowercase)
     started = time.monotonic()
     error = None
     for attempt in range(retries + 1):
@@ -142,6 +145,8 @@ def main(argv=None) -> int:
     parser.add_argument("--retries", type=int, default=2)
     parser.add_argument("--cache", action="store_true", help="allow the hub's stored answers")
     parser.add_argument("--ipv4", action="store_true", help="connect over IPv4 only")
+    parser.add_argument("--lowercase", action="store_true",
+                        help="send the sentence lowercased, as the NLP API did before NLP14")
     args = parser.parse_args(argv)
 
     key = os.getenv("LLMHUB_KEY")
@@ -162,7 +167,7 @@ def main(argv=None) -> int:
     started = time.monotonic()
     rows = run(sentences, workers=args.workers, post=requests.post, endpoint=args.endpoint, key=key,
                model=args.model, system_prompt=system_prompt, max_tokens=args.max_tokens,
-               cache=args.cache, timeout=args.timeout, retries=args.retries)
+               cache=args.cache, timeout=args.timeout, retries=args.retries, lowercase=args.lowercase)
     out = Path(args.out_file_path)
     out.parent.mkdir(parents=True, exist_ok=True)
     with out.open("w", encoding="utf-8") as handle:

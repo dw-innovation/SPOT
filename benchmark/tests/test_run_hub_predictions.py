@@ -34,12 +34,18 @@ def answer(content, prompt_tokens=100, completion_tokens=20):
 class TestRequest(unittest.TestCase):
     def test_messages_are_the_nlp_apis(self):
         # kid2-spot-central-nlp-api app/llmhub_inference.py: SystemMessage(prompt) and
-        # HumanMessage(f"SENTENCE: {sentence}\n\nOUTPUT:") with the sentence lowercased.
+        # HumanMessage(f"SENTENCE: {sentence}\n\nOUTPUT:") with the sentence as written (NLP14).
         messages = hub.build_messages('PROMPT', 'Cafes near a Park in Bonn')
         self.assertEqual(messages, [
             {'role': 'system', 'content': 'PROMPT'},
-            {'role': 'user', 'content': 'SENTENCE: cafes near a park in bonn\n\nOUTPUT:'},
+            {'role': 'user', 'content': 'SENTENCE: Cafes near a Park in Bonn\n\nOUTPUT:'},
         ])
+
+    def test_lowercase_sends_it_as_the_nlp_api_did_before(self):
+        messages = hub.build_messages('PROMPT', 'Cafes near a Park in Bonn', lowercase=True)
+        self.assertEqual(messages[1]['content'], 'SENTENCE: cafes near a park in bonn\n\nOUTPUT:')
+        body = hub.build_body('m', 'PROMPT', 'İstanbul', lowercase=False)
+        self.assertEqual(body['messages'][1]['content'], 'SENTENCE: İstanbul\n\nOUTPUT:')
 
     def test_body_asks_for_a_fresh_answer_by_default(self):
         body = hub.build_body('some-model', 'PROMPT', 'x')
