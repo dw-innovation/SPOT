@@ -25,6 +25,9 @@ maintenance window: the services restart, and the frontend and the services must
    password only in `osmquery.env`, the LLM hub key only in `central_nlp.env` and `chat_api.env`,
    `SERVICE_TOKEN_SECRET` in all four). Put `ELASTIC_PASSWORD=...` in the root `.env` and the same value as
    `SEARCH_ENGINE_PASSWORD` in `env/osmtagsearch.env`. The old shared `.env` is no longer read by the containers.
+   Do not carry over `AUTH_ENABLED=false` or `SERVICE_AUTH=off` from an older env file: either switches the token
+   check off (the query API's old sample had `AUTH_ENABLED=false`); `grep -E 'AUTH_ENABLED|SERVICE_AUTH' env/*.env`
+   must print nothing or only `true`/`on`.
 3. **Frontend.** Set `SERVICE_TOKEN_SECRET` (the same value) in its hosting settings. The
    NLP, query, chat and tag search URLs stay as they are. The frontend deployment and the services must go live
    together: a frontend without the secret is refused (401) by every service, and services without it do not start.
