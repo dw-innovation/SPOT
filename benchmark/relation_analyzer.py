@@ -1,7 +1,7 @@
 import copy
 import re
 import pandas as pd
-from benchmarking.utils import  DIST_LOOKUP, compose_metric
+from benchmarking.utils import DIST_LOOKUP, compose_metric, metres
 from collections import Counter
 
 """
@@ -222,24 +222,36 @@ class RelationAnalyzer:
 
             ref_dist_value, ref_dist_metric = self.compose_dist_metric(ref_rel.get('value'))
             ref_normalized_dist = f'{ref_dist_value} {ref_dist_metric}'
+            ref_metres = metres(ref_rel.get('value'))
 
             def normalized(gen_idx):
                 value, metric = self.compose_dist_metric(gen_rels[gen_idx].get('value'))
                 return value, DIST_LOOKUP.get(metric, metric)
 
-            chosen = next((g for g in candidates if '%s %s' % normalized(g) == ref_normalized_dist), candidates[0])
+            def same_distance(gen_idx):
+                # The same length, whatever its unit ("1.5 km" = "1500 m"); as written when a unit
+                # is unknown.
+                gen_metres = metres(gen_rels[gen_idx].get('value'))
+                if ref_metres is not None and gen_metres is not None:
+                    return ref_metres == gen_metres
+                return '%s %s' % normalized(gen_idx) == ref_normalized_dist
+
+            chosen = next((g for g in candidates if same_distance(g)), candidates[0])
             remaining.remove(chosen)
             gen_rel = gen_rels[chosen]
             num_correct_dist_edges += 1
 
             gen_dist_value, gen_dist_metric = normalized(chosen)
-            if ref_dist_value == gen_dist_value:
+            if same_distance(chosen):
                 num_correct_dist_value += 1
-            if ref_dist_metric == gen_dist_metric:
                 num_correct_dist_metric += 1
-            if ref_normalized_dist == f'{gen_dist_value} {gen_dist_metric}':
                 num_correct_dist += 1
                 num_correct_dist_rels += 1
+            else:
+                if ref_dist_value == gen_dist_value:
+                    num_correct_dist_value += 1
+                if ref_dist_metric == gen_dist_metric:
+                    num_correct_dist_metric += 1
 
             ref_spatial = ref_rel.get('spatial_term', None)
             if ref_spatial:

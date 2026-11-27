@@ -3,6 +3,7 @@ import json
 import os
 import re
 import random
+from decimal import Decimal
 import torch
 import pandas as pd
 import numpy as np
@@ -15,13 +16,32 @@ model = SentenceTransformer("cross-encoder/nli-deberta-v3-base")
 
 DIST_LOOKUP = {
     "centimeter": "cm",
+    "centimeters": "cm",
+    "centimetre": "cm",
+    "centimetres": "cm",
+    "meter": "m",
     "meters": "m",
+    "metre": "m",
+    "metres": "m",
+    "kilometer": "km",
     "kilometers": "km",
+    "kilometre": "km",
+    "kilometres": "km",
+    "inch": "in",
     "inches": "in",
+    "foot": "ft",
     "feet": "ft",
+    "yard": "yd",
     "yards": "yd",
+    "mile": "mi",
     "miles": "mi"
 }
+
+# Metres per unit, to compare one length written in two units ("1.5 km" and "1500 m").
+METRES_PER_UNIT = {"mm": "0.001", "cm": "0.01", "m": "1", "km": "1000", "in": "0.0254", "ft": "0.3048",
+                   "yd": "0.9144", "mi": "1609.344"}
+
+NUMBER = re.compile(r'\d+(?:[.,]\d+)*')
 
 def write_output(generated_combs, output_file):
     """
@@ -201,23 +221,46 @@ def are_dicts_equal(dict1, dict2):
 
     return normalized_dict_1 == normalized_dict_2
 
+def read_number(text):
+    """A number as the query API and the NLP read it: a comma before exactly three digits
+    separates thousands ("1,100" is 1100), another comma is a decimal point ("2,5" is 2.5), a
+    single "." is a decimal point, several "." separate thousands. Returns a Decimal."""
+    text = re.sub(r',(?=\d{3}(?!\d))', '', text).replace(',', '.')
+    if text.count('.') > 1:
+        text = text.replace('.', '')
+    return Decimal(text)
+
+
 def compose_metric(height):
     """
-    Extract numeric distance and normalized metric unit from a height string.
+    Extract the number and the normalized unit from a length such as "200 meters", "5ft" or
+    "12.4 yd".
 
     Args:
-        height (str): A height string like "200 meters" or "5ft".
+        height (str): A length as written.
 
     Returns:
         tuple:
-            dist (str | None): Extracted numeric part of the height.
-            metric (str | None): Standardized unit (e.g., "m", "ft").
+            dist (str | None): The number, decimals kept, without trailing zeros ("50.50" → "50.5",
+                "1,100" → "1100").
+            metric (str | None): Standardized unit (e.g., "m", "ft"), lowercase.
     """
-    dist = re.findall(r'\d+', height)
-    if not dist:
+    match = NUMBER.search(str(height))
+    if not match:
         return None, None
-    dist = dist[0]
-    metric = height.replace(dist, '').replace(' ', '')
-    metric = metric.replace('.', '').replace(',', '')
+    dist = format(read_number(match.group()).normalize(), 'f')
+    height = str(height)
+    metric = (height[:match.start()] + height[match.end():]).replace(' ', '')
+    metric = metric.replace('.', '').replace(',', '').lower()
     metric = DIST_LOOKUP.get(metric, metric)
     return dist, metric
+
+
+def metres(length):
+    """A length in metres (a Decimal), or None when it has no number or an unknown unit."""
+    if length is None:
+        return None
+    dist, metric = compose_metric(length)
+    if dist is None or metric not in METRES_PER_UNIT:
+        return None
+    return (Decimal(dist) * Decimal(METRES_PER_UNIT[metric])).quantize(Decimal('0.001'))
