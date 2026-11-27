@@ -248,7 +248,8 @@ class EntityAndPropertyAnalyzer:
             else:
                 reference_obj_mapping[normalized_name] = reference_obj
                 reference_obj['normalized_name'] = normalized_name
-        reference_obj['normalized_name'] = normalized_name.lower()
+        if reference_objs:
+            reference_obj['normalized_name'] = normalized_name.lower()
 
         if not predicted_objs:
             # Same four values as below, so that a prediction without entities scores as

@@ -191,6 +191,24 @@ def normalize_name_brands(data):
     return data
 
 
+def empty_lists_for_nulls(data):
+    """`entities: null`, `relations: null` and `properties: null` read as empty: as no entities, no
+    relations and no properties (they stopped the scoring run with a TypeError)."""
+    if not isinstance(data, dict):
+        return data
+    for key in ('entities', 'relations'):
+        if key in data and not isinstance(data[key], list):
+            data[key] = []
+    data['entities'] = [entity for entity in data.get('entities') or [] if isinstance(entity, dict)]
+    for entity in data['entities']:
+        if 'properties' in entity and not entity['properties']:
+            del entity['properties']
+        elif 'properties' in entity:
+            entity['properties'] = [prop for prop in entity['properties'] if isinstance(prop, dict)] \
+                if isinstance(entity['properties'], list) else []
+    return data
+
+
 def compare_yaml(area_analyzer: AreaAnalyzer, entity_and_prop_analyzer: EntityAndPropertyAnalyzer, relation_analyzer: RelationAnalyzer, yaml_true_string, yaml_pred_string) -> Dict:
     """
     Compare two YAML structures (gold vs. prediction) at area, entity/property, and relation levels.
@@ -224,6 +242,9 @@ def compare_yaml(area_analyzer: AreaAnalyzer, entity_and_prop_analyzer: EntityAn
         # An empty answer, plain text or a list: score it as a prediction with nothing in it
         # instead of stopping the whole run.
         generated_data = {}
+
+    ref_data = empty_lists_for_nulls(ref_data)
+    generated_data = empty_lists_for_nulls(generated_data)
 
     is_perfect_match = False
     ref_area = ref_data['area']
