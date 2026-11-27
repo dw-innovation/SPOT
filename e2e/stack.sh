@@ -134,7 +134,8 @@ cmd_index() {
   if [[ "$force" != --force && "$(es_count manual_mapping_v5)" == "$lines" && "$(es_count color_mappings)" != 0 ]]; then
     log "tag search indexes already filled ($lines rows)"; return
   fi
-  curl -sf -X DELETE "$ES/color_mappings" >/dev/null 2>&1 || true   # its script appends, so start empty
+  # Each run fills new versions and swaps the aliases manual_mapping_v5 and color_mappings, so the
+  # running tag search keeps answering (TS9).
   log "indexing $lines rows (embeds every name on the CPU: a few minutes) ..."
   "${COMPOSE[@]}" --profile setup run --rm --no-deps tagsearch-index > "$LODESTAR_WORK/e2e/tagsearch/index.log" 2>&1 \
     || { tail -20 "$LODESTAR_WORK/e2e/tagsearch/index.log" >&2; exit 1; }
