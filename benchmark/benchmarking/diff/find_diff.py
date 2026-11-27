@@ -1,4 +1,4 @@
-from datageneration.utils import split_descriptors
+from benchmarking.utils import split_descriptors
 import pandas as pd
 
 old_table = pd.read_csv('SPOT_OSM-tag-bundles_old.csv')

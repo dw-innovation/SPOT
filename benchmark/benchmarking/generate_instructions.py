@@ -7,6 +7,8 @@ from collections import defaultdict, Counter
 from argparse import ArgumentParser
 
 from benchmarking.format_text import format_text
+# The area generator is part of kid2-spot-datageneration (legacy): run this script with that
+# repository on PYTHONPATH. Nothing else in the benchmark needs it.
 from datageneration.area_generator import AreaGenerator
 
 """

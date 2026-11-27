@@ -7,7 +7,7 @@ from pathlib import Path
 sentence-transformers was not pinned, so the model that pairs entities by meaning (and with it the
 scores) could change with the next release. Every requirement names one version.'''
 
-REQUIREMENTS = Path(__file__).resolve().parents[2] / 'datageneration' / 'requirements.txt'
+REQUIREMENTS = Path(__file__).resolve().parents[1] / 'requirements.txt'
 
 
 class TestRequirementsPinned(unittest.TestCase):

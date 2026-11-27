@@ -1,4 +1,5 @@
 import copy
+from pathlib import Path
 import re
 import pandas as pd
 from benchmarking.utils import DIST_LOOKUP, compose_metric, metres
@@ -28,6 +29,11 @@ Expected data format (high level):
 - full_paired_entities: list of (ref_entity_dict, gen_entity_dict) pairs where
   each entity dict includes at least 'id' and 'normalized_name'.
 """
+
+# The distance table of the spatial terms ("near", "next to"), copied from kid2-spot-datageneration's
+# datageneration/prompts/relative_spatial_terms.csv when the benchmark moved out of that repository.
+RELATIVE_SPATIAL_TERMS = str(Path(__file__).resolve().parent / 'data' / 'relative_spatial_terms.csv')
+
 
 def load_rel_spatial_terms(relative_spatial_terms_path: str):
     """
@@ -73,7 +79,7 @@ class RelationAnalyzer:
         - For distance metric normalization, unknown metrics are mapped via
           `DIST_LOOKUP` as a fallback.
     """
-    def __init__(self, relative_spatial_terms: str='datageneration/prompts/relative_spatial_terms.csv',
+    def __init__(self, relative_spatial_terms: str=RELATIVE_SPATIAL_TERMS,
                  strict_spatial_terms: bool = False):
         """
         Initialize the analyzer and load relative spatial term mappings.

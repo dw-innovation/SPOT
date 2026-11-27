@@ -10,9 +10,20 @@ import numpy as np
 from rapidfuzz import process, fuzz
 from sklearn.metrics.pairwise import cosine_similarity
 from sentence_transformers import SentenceTransformer
-from datageneration.utils import split_descriptors
 
 model = SentenceTransformer("cross-encoder/nli-deberta-v3-base")
+
+
+def split_descriptors(descriptors: str) -> set:
+    """A pipe-delimited descriptor string as a set of lowercase descriptors ("Coffee| Café |COFFEE " →
+    {"coffee", "café"}). Copied from kid2-spot-datageneration's datageneration/utils.py when the
+    benchmark moved out of that repository, so the scorer needs nothing from it."""
+    processed_descriptors = set()
+    for descriptor in descriptors.split('|'):
+        descriptor = descriptor.strip().lower()
+        if descriptor:
+            processed_descriptors.add(descriptor)
+    return processed_descriptors
 
 DIST_LOOKUP = {
     "centimeter": "cm",
