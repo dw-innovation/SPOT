@@ -42,8 +42,18 @@ VECTORS_COPIES = (
     ("kid2-spot-benchmark", "e2e/tests/data/length_vectors.v1.json"),
 )
 
+# The service token (session 19): one file, run by every service and by this harness.
+AUTH_SOURCE = ("kid2-spot-osm-query-api", "app/service_auth.py")
+AUTH_COPIES = (
+    ("kid2-spot-central-nlp-api", "app/service_auth.py"),
+    ("kid2-spot-osm-tag-search-api", "app/service_auth.py"),
+    ("Spot-Chatbot", "spot_chat/service_auth.py"),
+    ("kid2-spot-benchmark", "e2e/service_auth.py"),
+)
+
 # what is compared: (label, source, copies)
 FAMILIES = {
+    "service_auth": ("the query API's service_auth.py", AUTH_SOURCE, AUTH_COPIES),
     "imr": ("the query API's schema", SOURCE, COPIES),
     "lengths": ("the query API's length vectors", VECTORS_SOURCE, VECTORS_COPIES),
 }

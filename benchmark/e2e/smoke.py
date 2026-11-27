@@ -39,13 +39,9 @@ USER_AGENT = "spot-e2e/0.1"
 
 
 def jwt_token() -> str:
-    """An HS256 token for the query API (AUTH_ENABLED), signed with the local secret."""
-    def b64(data: bytes) -> str:
-        return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
-    header = b64(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-    payload = b64(json.dumps({"sub": "e2e-smoke", "exp": int(time.time()) + 600}).encode())
-    signature = hmac.new(JWT_SECRET.encode(), f"{header}.{payload}".encode(), hashlib.sha256).digest()
-    return f"{header}.{payload}.{b64(signature)}"
+    """The service token of the local stack (e2e/service_auth.py), signed with the local secret."""
+    from e2e import net
+    return net.jwt_token(JWT_SECRET, "e2e-smoke", 600)
 
 
 def call(method: str, url: str, body=None, headers=None, timeout=120):
@@ -126,7 +122,8 @@ def oneshot(sentence: str) -> Run:
     run = Run("oneshot")
     print("one-shot path")
     status, body, seconds = call("POST", f"{NLP}/transform-sentence-to-imr", {
-        "sentence": sentence, "model": "llmhub", "username": "e2e-smoke", "environment": "production"})
+        "sentence": sentence, "model": "llmhub", "username": "e2e-smoke", "environment": "production"},
+        {"Authorization": f"Bearer {jwt_token()}"})
     imr = body.get("imr") if isinstance(body, dict) else None
     names = [node.get("name") for node in (imr or {}).get("nodes", [])]
     if not run.hop("nlp", status, body, seconds, f"nodes {names}", ok=status == 200 and bool(imr)):
@@ -139,7 +136,7 @@ def oneshot(sentence: str) -> Run:
 
 def search_tag(word: str):
     query = urllib.parse.urlencode({"word": word, "limit": 1, "detail": "false"})
-    return call("GET", f"{TAGS}/search_osm_tag_v2?{query}")
+    return call("GET", f"{TAGS}/search_osm_tag_v2?{query}", headers={"Authorization": f"Bearer {jwt_token()}"})
 
 
 def chat_to_spot_query(run: Run, chat_query: dict) -> dict | None:
@@ -167,7 +164,7 @@ def chat_to_spot_query(run: Run, chat_query: dict) -> dict | None:
 def chat(sentence: str) -> Run:
     run = Run("chat")
     print("chat path")
-    status, body, seconds = call("POST", f"{CHAT}/chat", {"message": sentence}, {"X-API-Key": CHAT_KEY})
+    status, body, seconds = call("POST", f"{CHAT}/chat", {"message": sentence}, {"X-API-Key": CHAT_KEY, "Authorization": f"Bearer {jwt_token()}"})
     query = body.get("query") if isinstance(body, dict) else None
     names = [e.get("name") for e in (query or {}).get("entities", [])]
     if not run.hop("chat", status, body, seconds, f"entities {names}; reply {str(body.get('reply', ''))[:60]!r}"

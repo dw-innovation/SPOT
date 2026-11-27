@@ -9,6 +9,8 @@
 # containers on a bridge network have no DNS. Ports:
 #   PostGIS 55433, Elasticsearch 9202 (transport 9302), MongoDB 27018,
 #   tag search 5810, query API 5811, central NLP 5812, chat API 5813.
+# Every service but /health needs the service token (SERVICE_TOKEN_SECRET, LODESTAR_SERVICE_SECRET,
+# default lodestar-local-only); Elasticsearch runs with security on (LODESTAR_ES_PASSWORD).
 
 name: spot-lodestar
 
@@ -41,7 +43,8 @@ services:
     user: "1000:1000"
     environment:
       - discovery.type=single-node
-      - xpack.security.enabled=false
+      - xpack.security.enabled=true      # INF8: as a server runs it; the tag search signs in
+      - ELASTIC_PASSWORD=${LODESTAR_ES_PASSWORD:-lodestar-local-only}
       - network.host=127.0.0.1
       - http.port=9202
       - transport.port=9302
@@ -49,7 +52,7 @@ services:
     volumes:
       - spot-lodestar-esdata:/usr/share/elasticsearch/data
     healthcheck:
-      test: ["CMD", "curl", "-sf", "-o", "/dev/null", "http://127.0.0.1:9202/_cluster/health?wait_for_status=yellow&timeout=2s"]
+      test: ["CMD", "curl", "-sf", "-o", "/dev/null", "-u", "elastic:${LODESTAR_ES_PASSWORD:-lodestar-local-only}", "http://127.0.0.1:9202/_cluster/health?wait_for_status=yellow&timeout=2s"]
       interval: 5s
       timeout: 5s
       retries: 40
@@ -77,6 +80,8 @@ services:
     command: ["sh", "-c", "exec uvicorn main:app --port 5810 --host 127.0.0.1"]
     environment: &tagsearch-env
       SEARCH_ENGINE_HOST: http://127.0.0.1:9202
+      SEARCH_ENGINE_PASSWORD: ${LODESTAR_ES_PASSWORD:-lodestar-local-only}
+      SERVICE_TOKEN_SECRET: &service-secret ${LODESTAR_SERVICE_SECRET:-lodestar-local-only}
       SENT_TRANSFORMER: /hfmodel/snapshots/${LODESTAR_MPNET_SNAPSHOT:-e8c3b32edf5434bc2275fc9bab85f82640a19130}
       SEARCH_CONFIDENCE: "0.5"
       MANUAL_MAPPING: manual_mapping_v5
@@ -136,8 +141,7 @@ services:
       DATABASE_PASSWORD: ${LODESTAR_PG_PASSWORD:-lodestar}
       DATABASE_HOST: 127.0.0.1
       DATABASE_PORT: "55433"
-      JWT_SECRET: ${LODESTAR_JWT_SECRET:-lodestar-local-only}
-      AUTH_ENABLED: "true"
+      SERVICE_TOKEN_SECRET: *service-secret
       TIMEOUT: "20000"
       ENVIRONMENT: production
       # the frontend draws the search area from its own outline (QA21)
@@ -164,6 +168,7 @@ services:
       LLMHUB_KEY: ${LLM_API_KEY:?set by stack.sh from the chat .env}
       LLMHUB_MODEL: ${LODESTAR_NLP_MODEL:-GPT-oss-120b}
       LLMHUB_NO_CACHE: "1"       # fresh answers from the hub, as the chat's LLM_NO_CACHE
+      SERVICE_TOKEN_SECRET: *service-secret
       SEARCH_ENDPOINT: http://127.0.0.1:5810/search_osm_tag_v2
       COLOR_BUNDLE_SEARCH: http://127.0.0.1:5810/color_mapping
       MONGO_URI: mongodb://127.0.0.1:27018/
@@ -175,7 +180,7 @@ services:
       tagsearch:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5812/docs', timeout=4)"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5812/health', timeout=4)"]
       interval: 5s
       timeout: 6s
       retries: 30
@@ -195,7 +200,8 @@ services:
       LLM_NO_CACHE: "1"
       SPOT_RATE_LIMIT: "0"       # the benchmark sends many turns from one client
       SPOT_TAG_SEARCH_URL: http://127.0.0.1:5810/search_osm_tag_v2
-      SPOT_API_KEY: ${LODESTAR_CHAT_KEY:-lodestar-local-only}
+      SPOT_API_KEY: ${LODESTAR_CHAT_KEY:-lodestar-local-only}   # the older key still works next to the token
+      SERVICE_TOKEN_SECRET: *service-secret
       SPOT_CORS_ORIGINS: http://127.0.0.1:3000
     depends_on:
       tagsearch:

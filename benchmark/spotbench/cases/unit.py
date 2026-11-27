@@ -13,6 +13,8 @@ tag search's live tests).
 
 from __future__ import annotations
 
+from e2e import net
+
 import json
 import os
 import subprocess
@@ -80,6 +82,7 @@ def pytest_run(ctx, repo: str, files: list[str]):
     if repo == "kid2-spot-osm-tag-search-api":
         if stack_up:
             env["TAG_SEARCH_TEST_URL"] = ctx.e2e.tagsearch
+            env["TAG_SEARCH_TEST_SECRET"] = net.service_secret()
         return root, uv("3.11", "pytest", "httpx<0.28", reqs=("requirements.txt",)), env, files
     if repo == "Spot-Chatbot":
         return root, uv("3.13", "pytest", "httpx", reqs=("requirements.txt", "requirements-api.txt")), env, files

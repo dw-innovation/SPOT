@@ -34,6 +34,8 @@ DB_CONTAINER = "spot-lodestar-db"
 MONGO_CONTAINER = "spot-lodestar-mongo"
 BENCH_NLP_CONTAINER = "spot-lodestar-bench-nlp"
 ES_URL = os.getenv("LODESTAR_ES_URL", "http://127.0.0.1:9202")
+ES_AUTH = {"Authorization": "Basic " + __import__("base64").b64encode(
+    f"elastic:{os.getenv('LODESTAR_ES_PASSWORD', 'lodestar-local-only')}".encode()).decode()}
 EXTRACTS = ("koeln-regbez-261125.osm.pbf", "macedonia-261125.osm.pbf")
 OSMIUM = ["uv", "run", "--no-project", "--python", "3.13", "--with", "osmium==4.3.2", "python", "-I"]
 
@@ -62,7 +64,7 @@ class Ctx:
 
     def _probe_stack(self) -> str | None:
         for name, url in (("tag search", f"{self.e2e.tagsearch}/health"), ("query API", f"{self.e2e.query}/health"),
-                          ("NLP", f"{self.e2e.nlp}/docs"), ("chat", f"{self.e2e.chat}/health")):
+                          ("NLP", f"{self.e2e.nlp}/health"), ("chat", f"{self.e2e.chat}/health")):
             if net.call("GET", url, timeout=5).status != 200:
                 return f"no stack: the {name} does not answer ({url}; ./bench stack up, or ./bench offline --stack)"
         return None
@@ -72,7 +74,7 @@ class Ctx:
         return None if done.returncode == 0 else "no stack database (spot-lodestar-db; ./bench stack up)"
 
     def _probe_es(self) -> str | None:
-        return None if net.call("GET", ES_URL, timeout=5).status == 200 else f"no Elasticsearch at {ES_URL}"
+        return None if net.call("GET", ES_URL, headers=ES_AUTH, timeout=5).status == 200 else f"no Elasticsearch at {ES_URL}"
 
     def _probe_pbf(self) -> str | None:
         folder = self.settings.work / "osm" / "download"
@@ -132,7 +134,7 @@ class Ctx:
 
     def query(self, path: str, body, auth: bool = True, method: str = "POST", timeout: float = 60) -> net.Response:
         headers = {"Authorization": f"Bearer {self.token()}"} if auth else {}
-        return net.call(method, f"{self.e2e.query}{path}", body, headers, timeout=timeout)
+        return net.call(method, f"{self.e2e.query}{path}", body, headers, timeout=timeout, auth=False)
 
     def run(self, imr: dict, timeout: float = 60) -> dict:
         """A query the API must run: its answer, with `ids` (OSM ids per set) added."""
@@ -152,11 +154,13 @@ class Ctx:
         return net.call("GET", f"{self.e2e.tagsearch}{path}?{urlencode(params)}", timeout=timeout)
 
     def es(self, path: str, body=None, method: str | None = None) -> net.Response:
-        return net.call(method or ("POST" if body is not None else "GET"), f"{ES_URL}{path}", body, timeout=60)
+        return net.call(method or ("POST" if body is not None else "GET"), f"{ES_URL}{path}", body, ES_AUTH, timeout=60)
 
     def chat(self, path: str, body, key: str | None = "default", method: str = "POST") -> net.Response:
         headers = {} if key is None else {"X-API-Key": self.e2e.chat_key if key == "default" else key}
-        return net.call(method, f"{self.e2e.chat}{path}", body, headers, timeout=30)
+        # a call with no key or a wrong one is sent unsigned (what the chat answers to nobody);
+        # with the right one the service token goes along (the chat takes either)
+        return net.call(method, f"{self.e2e.chat}{path}", body, headers, timeout=30, auth=key == "default")
 
     def mongo(self, script: str):
         done = _quiet(["docker", "exec", MONGO_CONTAINER, "mongosh", "--quiet", "--port", "27018",
@@ -187,7 +191,8 @@ class Ctx:
                "SEARCH_ENDPOINT": f"{self.e2e.tagsearch}/search_osm_tag_v2",
                "COLOR_BUNDLE_SEARCH": f"{self.e2e.tagsearch}/color_mapping",
                "MONGO_URI": "mongodb://127.0.0.1:27018/", "MONGO_DB_NAME": "KID2OverpassQueries",
-               "MONGO_COLLECTION_NAME": "benchRequests", "MAX_RETRIES": "2", "LOG_FILE": ""}
+               "MONGO_COLLECTION_NAME": "benchRequests", "MAX_RETRIES": "2", "LOG_FILE": "",
+               "SERVICE_TOKEN_SECRET": net.service_secret()}
         if os.getenv("BENCH_NLP_PROMPT_FILE"):   # an older image that does not find its prompt by itself (NLP19)
             env["PROMPT_FILE"] = os.environ["BENCH_NLP_PROMPT_FILE"]
         cmd = ["docker", "run", "-d", "--rm", "--name", BENCH_NLP_CONTAINER, "--network", "host"]
@@ -200,7 +205,8 @@ class Ctx:
             raise RuntimeError(f"the bench NLP did not start: {done.stderr.strip()[:200]}")
         self._nlp_started = True
         for _ in range(90):
-            if net.call("GET", f"{self.nlp_url}/docs", timeout=3).status == 200:
+            # /docs for an older image that has no /health
+            if any(net.call("GET", f"{self.nlp_url}{path}", timeout=3).status == 200 for path in ("/health", "/docs")):
                 self.log(f"the NLP ({self.nlp_image}) answers on {self.nlp_url} with the stand-in hub")
                 return
             time.sleep(1)

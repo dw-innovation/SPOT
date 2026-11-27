@@ -18,6 +18,7 @@ import subprocess
 import time
 from pathlib import Path
 
+from . import net
 from .config import E2E_DIR, Settings
 
 NODE_DIR = E2E_DIR / "node"
@@ -38,7 +39,7 @@ class FrontendBridge:
         self._buffer = b""
 
     def command(self) -> list[str]:
-        env = {"FRONTEND_ROOT": "/frontend" if self.settings.node == "docker" else str(self.settings.frontend),
+        env = {"SERVICE_TOKEN_SECRET": net.service_secret(), "FRONTEND_ROOT": "/frontend" if self.settings.node == "docker" else str(self.settings.frontend),
                "SPOT_TAG_SEARCH_URL": f"{self.settings.tagsearch}/search_osm_tag_v2"}
         if self.settings.node == "docker":
             args = ["docker", "run", "--rm", "-i", "--network", "host", "--name",

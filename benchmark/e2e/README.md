@@ -218,8 +218,8 @@ then a few searches checked the way a user sees them: the area picker and its ou
 places of one name, "Athens, Greece"), the dots and their colours, the result count and the
 500-row warning, the layer kept while zooming within a step, the Google link of a result, a
 follow-up turn, an unknown share link and the security headers. Nominatim is answered from the
-geocode cache, every other outside request is blocked, and the query API is reached through a
-proxy that puts the stack's service token in place of the session token. Needs Python Playwright
+geocode cache, every other outside request is blocked, and the frontend signs its calls with the
+stack's service secret itself (FE1; there is no proxy any more). Needs Python Playwright
 with a Chromium (`LODESTAR_CHROMIUM` for a given binary); screenshots and `browser.json` go to
 `$LODESTAR_WORK/e2e/browser/<run id>/`. About 3 minutes (the first start of `next dev` compiles),
 about 6 chat turns.
@@ -249,7 +249,7 @@ All containers (`spot-lodestar-*`) use the host network and listen on 127.0.0.1 
 | Elasticsearch | 9202 (transport 9302) |
 | MongoDB (the NLP's request log) | 27018 |
 | tag search | 5810 |
-| query API (JWT on, secret `lodestar-local-only`) | 5811 |
+| query API (service token on, secret `lodestar-local-only`) | 5811 |
 | central NLP | 5812 |
 | chat API (`X-API-Key: lodestar-local-only`) | 5813 |
 
@@ -275,3 +275,12 @@ The tag search index is filled from the tag search repository's committed index 
 which `app.search_engine.bundle_sheet` makes from its bundle sheet `datasets/SPOT_OSM-tag-bundles.csv`,
 a copy of the five used columns of the canonical key table) with its own `app.search_engine.index`;
 the colour index from its `datasets/colour_bundles.csv`.
+
+## The service token and Elasticsearch's login (session 19)
+
+Every service of the stack but its `/health` needs a service token (`e2e/service_auth.py`, the file every service
+runs; `python -m e2e schema` fails when a copy differs). The secret is `LODESTAR_SERVICE_SECRET` (default
+`lodestar-local-only`); `e2e.net.call` signs calls to the stack's ports by itself (`auth=False` leaves one
+unsigned, for the cases that check what a call without a token gets). Make a token by hand: `SERVICE_TOKEN_SECRET=...
+python3 e2e/service_auth.py mint --sub monitor --scope monitor --days 90`. Elasticsearch runs with security on
+(user `elastic`, password `LODESTAR_ES_PASSWORD`, default `lodestar-local-only`); `stack.sh` and the cases sign in.

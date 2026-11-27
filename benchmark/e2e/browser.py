@@ -11,9 +11,8 @@ a step, and a follow-up turn.
 
 Nothing leaves the machine except the hub calls of the chat: Nominatim is answered from the
 recorded geocode cache (a name not recorded fails the step), every other outside request (base
-map, Matomo, Street View) is blocked. The query API needs a JWT the frontend cannot make yet
-(FE1, session 19), so its calls go through a small proxy here that swaps the frontend's session
-token for the stack's service token.
+map, Matomo, Street View) is blocked. The services need a service token (FE1, session 19): the frontend makes its own service token from SERVICE_TOKEN_SECRET (the stack's),
+so no proxy stands between it and the services any more.
 
 Needs Python Playwright with its Chromium (`pip install playwright` and `playwright install
 chromium`, or `uv run --with playwright`). Writes screenshots and `browser.json` under
@@ -26,14 +25,12 @@ import argparse
 import json
 import subprocess
 import sys
-import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import net
@@ -41,49 +38,9 @@ from .config import Settings, load_settings
 from .geocode import GeocodeCache, GeocodeCacheMiss
 
 FRONTEND_PORT = 5814
-PROXY_PORT = 5815
 CONTAINER = "spot-lodestar-frontend"
 NOMINATIM = "https://nominatim.invalid/search"
 FRONTEND = f"http://127.0.0.1:{FRONTEND_PORT}"
-
-
-# --- the query API proxy ------------------------------------------------------------------------
-
-def query_proxy(settings: Settings, port: int = PROXY_PORT) -> ThreadingHTTPServer:
-    """Forwards to the query API with the stack's service token instead of the session token."""
-    token = net.jwt_token(settings.jwt_secret, "browser-smoke")
-
-    class Handler(BaseHTTPRequestHandler):
-        def _forward(self) -> None:
-            length = int(self.headers.get("Content-Length") or 0)
-            body = self.rfile.read(length) if length else None
-            headers = {k: v for k, v in self.headers.items()
-                       if k.lower() not in ("host", "authorization", "content-length", "connection",
-                                            "accept-encoding")}  # plain bodies: no re-encoding here
-            headers["Authorization"] = f"Bearer {token}"
-            request = urllib.request.Request(settings.query + self.path, data=body, headers=headers,
-                                             method=self.command)
-            try:
-                with urllib.request.urlopen(request, timeout=120) as response:
-                    status, payload, kind = response.status, response.read(), response.headers.get(
-                        "Content-Type", "application/json")
-            except urllib.error.HTTPError as error:
-                status, payload, kind = error.code, error.read(), error.headers.get(
-                    "Content-Type", "application/json")
-            self.send_response(status)
-            self.send_header("Content-Type", kind)
-            self.send_header("Content-Length", str(len(payload)))
-            self.end_headers()
-            self.wfile.write(payload)
-
-        do_GET = do_POST = _forward
-
-        def log_message(self, *args) -> None:  # quiet
-            pass
-
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    return server
 
 
 # --- the frontend container ---------------------------------------------------------------------
@@ -100,7 +57,8 @@ def frontend_env(settings: Settings) -> dict[str, str]:
         "SPOT_CHAT_API": settings.chat,
         "SPOT_CHAT_API_KEY": settings.chat_key,
         "SPOT_TAG_SEARCH_URL": f"{settings.tagsearch}/search_osm_tag_v2",
-        "OSM_API": f"http://127.0.0.1:{PROXY_PORT}",
+        "OSM_API": settings.query,
+        "SERVICE_TOKEN_SECRET": net.service_secret(),
         "MONGODB_URI": "mongodb://127.0.0.1:27018",
         "MONGODB_DBNAME": "spot_frontend_smoke",
         "ENVIRONMENT": "development",
@@ -252,7 +210,6 @@ def main(argv: list[str] | None = None) -> int:
     folder = settings.work / "e2e" / "browser" / run_id
     folder.mkdir(parents=True, exist_ok=True)
 
-    proxy = query_proxy(settings)
     process = None
     try:
         if not args.no_start:
@@ -263,7 +220,6 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         report = run(settings, folder, headed=args.headed)
     finally:
-        proxy.shutdown()
         if not args.keep and not args.no_start:
             stop_frontend(process)
 

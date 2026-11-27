@@ -68,6 +68,13 @@ def _tree(tmp_path: Path, contents: dict[str, bytes | None], vectors: dict[str, 
             path = root / repository / relative
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
+    auth = schema.E2E_DIR.joinpath("service_auth.py").read_bytes()
+    for repository, relative in (schema.AUTH_SOURCE, *schema.AUTH_COPIES):
+        if repository == "kid2-spot-benchmark":
+            continue
+        base = tmp_path / "Spot-Chatbot" if repository == "Spot-Chatbot" else root / repository
+        (base / relative).parent.mkdir(parents=True, exist_ok=True)
+        (base / relative).write_bytes(auth)
     chat = tmp_path / "Spot-Chatbot" / "schemas" / "imr.v1.json"
     chat.parent.mkdir(parents=True)
     chat.write_bytes(contents.get("Spot-Chatbot", b"{}"))

@@ -73,6 +73,7 @@ compose_build() {
 
 PG_PORT=55433
 ES=http://127.0.0.1:9202
+ES_USER="elastic:${LODESTAR_ES_PASSWORD:-lodestar-local-only}"   # Elasticsearch runs with security on
 
 log() { printf '[stack] %s\n' "$*" >&2; }
 
@@ -122,7 +123,7 @@ cmd_import() {
   done
 }
 
-es_count() { curl -sf "$ES/$1/_count" 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["count"])' 2>/dev/null || echo 0; }
+es_count() { curl -sf -u "$ES_USER" "$ES/$1/_count" 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["count"])' 2>/dev/null || echo 0; }
 
 cmd_index() {
   local force=${1:-} lines
@@ -139,7 +140,7 @@ cmd_index() {
   log "indexing $lines rows (embeds every name on the CPU: a few minutes) ..."
   "${COMPOSE[@]}" --profile setup run --rm --no-deps tagsearch-index > "$LODESTAR_WORK/e2e/tagsearch/index.log" 2>&1 \
     || { tail -20 "$LODESTAR_WORK/e2e/tagsearch/index.log" >&2; exit 1; }
-  curl -sf -X POST "$ES/manual_mapping_v5,color_mappings/_refresh" >/dev/null
+  curl -sf -u "$ES_USER" -X POST "$ES/manual_mapping_v5,color_mappings/_refresh" >/dev/null
   log "manual_mapping_v5: $(es_count manual_mapping_v5) documents, color_mappings: $(es_count color_mappings)"
 }
 
@@ -158,7 +159,7 @@ cmd_counts() {
 
 cmd_status() {
   "${COMPOSE[@]}" ps --format 'table {{.Name}}\t{{.Status}}'
-  for s in "tagsearch 5810 /health" "osmquery 5811 /health" "nlp 5812 /docs" "chat 5813 /health"; do
+  for s in "tagsearch 5810 /health" "osmquery 5811 /health" "nlp 5812 /health" "chat 5813 /health"; do
     set -- $s
     printf '%-10s 127.0.0.1:%s%-8s %s\n' "$1" "$2" "$3" "$(curl -s -m 5 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$2$3" || true)"
   done

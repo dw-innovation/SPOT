@@ -63,7 +63,7 @@ class Result:
 
 
 REGISTRY: list[Case] = []
-MODULES = ("data", "taglist", "query_api", "tag_search", "nlp", "chat", "frontend")
+MODULES = ("data", "taglist", "query_api", "tag_search", "nlp", "chat", "frontend", "service_auth")
 
 
 def case(name: str, *, layer: int, target: str, bugs: tuple[str, ...] = (), needs: tuple[str, ...] = (),
