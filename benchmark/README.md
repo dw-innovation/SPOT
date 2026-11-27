@@ -183,7 +183,10 @@ python -m e2e gold check --db osm_prod   # validate, re-check sampled ids, the q
   `units` counts the clusters), each query run twice (`stable`);
 - the sets `e2e/cases/dev.jsonl` and `heldout.jsonl` (70/30 within each category, seed 4),
   `quick.jsonl` (40 dev cases taken in turn from every category) and `dialogues.jsonl` (with
-  their split in `split`).
+  their split in `split`). The split and the quick set are frozen per case id in
+  `e2e/gold/split.jsonl` (written by `gold build`): a new case gets its split there, in id order
+  within its category (dev while the category's dev share is below 70 %), without moving any
+  other case, and it does not enter the quick set, so earlier runs stay comparable.
 
 Gold ids that are empty on `osm_prod` because the import drops the key (colours, floors,
 `outdoor_seating`, `advertising`, lines such as roads) are the right answer there and say so in
