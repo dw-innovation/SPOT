@@ -63,6 +63,10 @@ def judge_e2e(mine: dict, base: dict | None) -> tuple[str, list[str]]:
         return "none", ["not run"]
     status, notes = "ok", []
     for key, label in JUDGED:
+        if (mine.get(key) or {}).get("mean") is None and ((base or {}).get(key) or {}).get("mean") is not None:
+            status = "fail"   # nothing scored (every row a harness error): not "the same as the baseline"
+            notes.append(f"{label} not scored")
+            continue
         verdict, delta, band = compare(mine.get(key), (base or {}).get(key), single_runs(mine, base))
         if verdict == "beyond":
             status = "fail"

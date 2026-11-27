@@ -98,6 +98,13 @@ def test_one_run_on_each_side_has_no_band_so_a_drop_only_warns():
     assert status == "warn" and "no noise band" in notes[0]
 
 
+def test_a_run_with_nothing_scored_fails():
+    # every row a harness error: no figure, which compared as "the same" (review of M5)
+    base = runs(3, pipeline_success=fig(0.95, 0.94, 0.96), result_f1=fig(0.9, 0.89, 0.91))
+    status, notes = judge_e2e(runs(1, pipeline_success=fig(None), result_f1=fig(None), harness_errors=fig(40)), base)
+    assert status == "fail" and "pipeline success not scored" in notes
+
+
 def test_timeouts_and_harness_errors_warn():
     mine = {"pipeline_success": fig(0.95), "result_f1": fig(0.9), "timeouts": fig(1), "harness_errors": fig(0)}
     assert judge_e2e(mine, None) == ("warn", ["1 timeouts per run", "no baseline"])
