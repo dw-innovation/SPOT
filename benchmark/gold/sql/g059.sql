@@ -3,7 +3,7 @@
 WITH area AS MATERIALIZED (SELECT {area} AS g),
 n0 AS MATERIALIZED (SELECT p.primitive_type || '/' || p.node_id AS osm_id, p.geom FROM planet p, area WHERE ST_Intersects(p.geom, area.g) AND ((lower((tags->>'amenity')) = lower('bench') OR lower('bench') = ANY(regexp_split_to_array(lower((tags->>'amenity')), '\s*;\s*'))) OR (lower((tags->>'amenity')) = lower('lounger') OR lower('lounger') = ANY(regexp_split_to_array(lower((tags->>'amenity')), '\s*;\s*'))))),
 c0 AS MATERIALIZED (SELECT osm_id, geom, ST_ClusterDBSCAN(ST_Transform(geom, {utm}), eps := 30.0, minpoints := 3) OVER () AS cid FROM n0),
-u0 AS MATERIALIZED (SELECT 'cluster/' || cid AS uid, ST_Centroid(ST_Collect(geom)) AS geom, array_agg(osm_id) AS members FROM c0 WHERE cid IS NOT NULL GROUP BY cid),
+u0 AS MATERIALIZED (SELECT 'cluster/0/' || cid AS uid, ST_Centroid(ST_Collect(geom)) AS geom, array_agg(osm_id) AS members FROM c0 WHERE cid IS NOT NULL GROUP BY cid),
 n1 AS MATERIALIZED (SELECT p.primitive_type || '/' || p.node_id AS osm_id, p.geom FROM planet p, area WHERE ST_Intersects(p.geom, area.g) AND ((lower((tags->>'leisure')) = lower('playground') OR lower('playground') = ANY(regexp_split_to_array(lower((tags->>'leisure')), '\s*;\s*'))) OR (tags ? 'playground'))),
 u1 AS MATERIALIZED (SELECT osm_id AS uid, geom, ARRAY[osm_id] AS members FROM n1),
 g0 AS MATERIALIZED (SELECT DISTINCT u0.uid AS k0, u1.uid AS k1 FROM u0, u1 WHERE u0.geom && ST_Expand(u1.geom, 0.005) AND ST_DWithin(u0.geom::geography, u1.geom::geography, 250.0) AND u0.uid <> u1.uid),
