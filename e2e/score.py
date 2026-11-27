@@ -13,7 +13,8 @@ listed a limitation or a refusal), whatever the later hops did. The harness stop
 whose first answer is empty at geocode (no map view); the scorer reads the chat's answer instead,
 so a query case answered with an empty query fails at "chat: no query". Harness errors (an area
 missing from the geocode cache, the Node process) are not pipeline results: they are counted and
-left out of every share.
+left out of every share. The frontend's code not answering within the hop timeout is not a
+harness error but a timeout at that hop (convert, sync or merge): scored as a failure.
 
 IMR match. The search in effect at the end (the NLP's IMR, the first chat turn's converted
 query, or the last merged search) against `gold.imr`, field by field. Nodes are paired by their
@@ -205,7 +206,20 @@ def result_ids(row: dict) -> set[str] | None:
     return {osm_id for f in final["result"].get("features") or [] for osm_id in f.get("osm_ids") or []}
 
 
-TIMEOUT_PATTERN = re.compile(r"timed? ?out|timeout|queryTimeout", re.I)
+TIMEOUT_PATTERN = re.compile(r"timed? ?out|timeout|queryTimeout|no answer from the frontend code within", re.I)
+# The harness gives up on the frontend's own code (convert, sync, merge) after the hop timeout
+# (e2e/frontend.py): the frontend was too slow, so it is a timeout of the pipeline, not a harness error.
+FRONTEND_TIMEOUT = re.compile(r"no answer from the frontend code within")
+
+
+def frontend_timeout(row: dict) -> dict | None:
+    """The hop at which the frontend's code timed out in a row the harness ended, else None."""
+    if row.get("status") != "harness_error":
+        return None
+    for hop in row["hops"]:
+        if hop.get("harness_error") and FRONTEND_TIMEOUT.search(hop.get("error") or ""):
+            return hop
+    return None
 
 
 def is_timeout(hop: dict) -> bool:
@@ -438,6 +452,10 @@ def score_result(returned: set[str] | None, gold_row: dict | None, over_cut: boo
 
 
 def score_row(row: dict, ctx: Context) -> dict:
+    slow = frontend_timeout(row)
+    if slow is not None:   # a pipeline failure at that hop, scored like any other timeout
+        row = {**row, "status": "failed", "failed_hop": slow["hop"], "failed_turn": slow.get("turn"),
+               "error": slow["error"]}
     case = ctx.cases.get(row["case_id"])
     gold = (case or {}).get("gold") or {}
     db = row.get("db")

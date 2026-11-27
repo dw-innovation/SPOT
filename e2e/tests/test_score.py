@@ -408,3 +408,20 @@ def test_a_bare_length_value_is_metres():
     assert score.canon(levels) != score.canon({**levels, "value": "10 m"})
     assert score.canon({"key": "name", "operator": "=", "value": "1,100 m"}) == \
         score.canon({"key": "name", "operator": "=", "value": "1100 m"})
+
+
+def test_a_timeout_of_the_frontend_code_is_a_timeout_not_a_harness_error():
+    answer = {"reply": "ok", "query": {"area": {"type": "area", "value": "Köln"}, "entities": [{"id": 0, "name": "cafe"}]}}
+    slow = hop("convert", None, ok=False, status=0, seconds=90.0,
+               error="BridgeError: no answer from the frontend code within 90 s")
+    slow["harness_error"] = True
+    row = chat_row("c1", answer, [slow], status="harness_error", failed_hop=None,
+                   error="no answer from the frontend code within 90 s")
+    out = score.score_row(row, ctx())
+    assert out["scored"] is True and out["success"] is False
+    assert out["timeout"] == "convert" and out["failure"] == "convert: timeout" and out["status"] == "failed"
+    figures = score.aggregate([out])
+    assert figures["timeouts"] == 1 and figures["harness_errors"] == 0 and figures["pipeline_success"] == 0.0
+    # a harness error of another kind stays unscored
+    other = {**row, "hops": [row["hops"][0], {**slow, "error": "BridgeError: the frontend code exited (code 1)"}]}
+    assert score.score_row(other, ctx())["scored"] is False
