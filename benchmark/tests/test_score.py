@@ -385,3 +385,15 @@ def test_real_summary_counts_only():
     assert summary["chat"]["outcomes"] == {"no query (refusal or question back)": 1}
     text = real.render(summary) + json.dumps(summary)
     assert secret not in text
+
+
+def test_report_figures_when_a_case_that_ran_has_no_gold_ids():
+    # a case built for another database only (or not built yet): scored without a result, no crash
+    imr = CASES["c1"]["gold"]["imr"]
+    context = ctx()
+    del context.ids["osm_prod"]["c1"]
+    rows = [score.score_row(oneshot_row("c1", imr, ["node/1"]), context),
+            score.score_row(oneshot_row("c2", CASES["c2"]["gold"]["imr"], ["way/9", "node/4"], osm="relation/62508"),
+                            context)]
+    figures = score.aggregate(rows)
+    assert figures["result_f1_ran"] == 1.0 and figures["result_f1"] == 1.0
