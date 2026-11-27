@@ -33,8 +33,10 @@ tag filters wins, then the most shared filter leaves, then equal node ids. Field
   cluster     minPoints and maxDistance (in metres) of every cluster node (only where a cluster is)
   edges       the same relations between the paired nodes: type, distance in metres (1 % slack),
               and the direction for "contains"
-`perfect` = every field. Filter values are compared in any case and distances in metres. A case
-with no IMR fails every field.
+`perfect` = every field. Filter values are compared in any case and distances in metres. names,
+types, tags, properties and cluster are checked on the paired nodes, also when the node counts
+differ (a missing or extra node fails `nodes` and, through its relations, `edges`). A case with
+no IMR (or no node to pair) fails every field.
 
 Result. The OSM ids of every feature of the last run (a cluster lists its members) against the
 union of the gold ids of all nodes: precision, recall, F1. An empty answer to a non-empty gold
@@ -396,8 +398,9 @@ def match_imr(pred: dict | None, gold: dict, gold_query: dict, ctx: Context, pre
     by_id = {n.get("id"): n for n in pred_nodes}
     names = {e.get("id"): e.get("name") for e in gold_query.get("entities") or []}
     fields["nodes"] = len(pred_nodes) == len(gold_nodes)
-    complete = fields["nodes"] and len(pairs) == len(gold_nodes)
-    names_ok = types_ok = tags_ok = props_ok = cluster_ok = complete
+    # the per-node fields are checked on the paired nodes, also when the counts differ (a node
+    # too many or too few is the "nodes" field's miss, not every field's)
+    names_ok = types_ok = tags_ok = props_ok = cluster_ok = bool(pairs)
     node_tags = []
     for g in gold_nodes:
         p = by_id.get(pairs.get(g.get("id")))
