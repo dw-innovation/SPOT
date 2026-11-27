@@ -101,15 +101,27 @@ class RelationAnalyzer:
             return None, None
         return compose_metric(str(dist))
 
+    @staticmethod
+    def compass_direction(term):
+        """The compass direction a term names ("north-east of", "northeast of" and "north east of"
+        are "north-east"), or None."""
+        words = re.findall(r'north|south|east|west', str(term).lower())
+        return '-'.join(words) or None
+
     def same_spatial_term(self, ref_term, gen_term) -> bool:
         """True when the prediction gives the gold term (any case and spacing), or another term
-        of the same distance class in the relative spatial terms table."""
+        of the same distance class in the relative spatial terms table. A term with a compass
+        direction matches only a term with the same direction: "north of" and "south of" share a
+        distance class, not a meaning."""
         if not ref_term or not gen_term:
             return False
         ref_term = str(ref_term).strip().lower()
         gen_term = str(gen_term).strip().lower()
         if ref_term == gen_term:
             return True
+        ref_direction, gen_direction = self.compass_direction(ref_term), self.compass_direction(gen_term)
+        if ref_direction or gen_direction:
+            return ref_direction == gen_direction
         return ref_term in self.rel_terms and self.rel_terms.get(gen_term) == self.rel_terms[ref_term]
 
     @staticmethod
