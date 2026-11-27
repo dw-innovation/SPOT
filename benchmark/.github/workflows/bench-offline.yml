@@ -1,0 +1,36 @@
+name: Bench offline
+
+# ./bench offline (README): the scorer's, the harness's and the bench's own tests, and the
+# regression cases that need neither the local stack nor the LLM hub. Layers 1, 2 and 4 need the
+# stack (the frozen extracts and every service) and show as not run here; the fixes made in the
+# other SPOT repositories are checked by the job "Bench" in each of them (./bench offline --repo).
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      LODESTAR_ROOT: ${{ github.workspace }}
+      LODESTAR_WORK: ${{ runner.temp }}/work
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4, pinned by commit
+        with:
+          path: kid2-spot-benchmark
+
+      - name: uv (builds the scorer's and the tests' environments)
+        run: pipx install uv==0.9.5   # the runner's python3 runs ./bench; uv fetches the Pythons the tests need
+
+      - name: ./bench offline
+        working-directory: kid2-spot-benchmark
+        run: ./bench offline --no-repos --name ci
+
+      - name: The summary
+        if: always()
+        run: cat "$LODESTAR_WORK/bench/ci/summary.md" >> "$GITHUB_STEP_SUMMARY" || true
