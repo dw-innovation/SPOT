@@ -115,7 +115,8 @@ rows). The rules are in `e2e/score.py`'s docstring; in short:
   bundle's filters), properties (the other filters), cluster (minPoints, maxDistance), edges
   (type, distance in metres, direction of "contains"); "perfect" is all of them. Nodes are paired
   by their filters, never by name, then by id. Distances and lengths are read by the query API's
-  rules (`e2e/lengths.py`: "1,100 m" is 1100 m).
+  rules (`e2e/lengths.py`: "1,100 m" is 1100 m); the value of a length key (height, width, ...)
+  is a length even without a unit, so "10" equals "10 m".
 - **tag match**: cases where every node has the gold bundle, and the share of gold nodes that
   have it.
 - **result**: precision, recall and F1 of the returned OSM ids against the union of the gold ids;
