@@ -52,7 +52,9 @@ class StubHops:
         return self._result("sync", dict(chat_query))
 
     def merge(self, current, sent, received, imr, request_id):
-        area_changed = sent["area"] != received["area"]
+        area = current.get("area") or {}
+        picked = area.get("geometry") if area.get("type") == "area" else len(area.get("bbox") or []) == 4
+        area_changed = sent["area"] != received["area"] or not picked
         return self._result("merge", {"spotQuery": {**imr, "area": imr["area"] if area_changed else current["area"]},
                                       "areaChanged": area_changed})
 
@@ -167,6 +169,24 @@ def test_chat_new_area_is_geocoded_again():
     row = run_case(Case.from_dict({"id": "d", "turns": ["bars in Bonn", "and in Aachen?"]}), "chat", hops)
     assert [h["hop"] for h in row["hops"]][-3:] == ["validate", "geocode", "run"]
     assert row["final"]["query"]["area"]["value"] == "Aachen, Germany"
+
+
+def test_chat_empty_first_answer_waits_for_the_next_message():
+    question = {"area": BONN, "entities": []}
+    then = {"area": BONN, "entities": [{"id": 0, "name": "bar"}]}
+    hops = StubHops(chat_answers=[{"query": question, "changed": False}, {"query": then, "changed": True}])
+    row = run_case(Case.from_dict({"id": "d", "turns": ["something nice in Bonn", "bars"]}), "chat", hops)
+    # no validate and no search of the empty query; the second message picks the area
+    assert [(h["hop"], h["turn"]) for h in row["hops"]] == [
+        ("chat", 0), ("convert", 0),
+        ("sync", 1), ("chat", 1), ("convert", 1), ("merge", 1), ("validate", 1), ("geocode", 1), ("run", 1)]
+    assert row["status"] == "ok" and row["final"]["query"]["area"]["value"] == "Bonn, Germany"
+
+
+def test_chat_empty_answer_alone_has_no_result():
+    hops = StubHops(chat_answers=[{"query": {"area": BONN, "entities": []}, "changed": False}])
+    row = run_case(Case.from_dict({"id": "c", "sentence": "something nice in Bonn"}), "chat", hops)
+    assert hops.calls == ["chat", "convert"] and row["final"] is None
 
 
 def test_chat_conversion_failure_stops_the_case():
