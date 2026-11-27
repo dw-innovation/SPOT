@@ -1,13 +1,14 @@
 import unittest
 from benchmarking.evaluate_results import AreaAnalyzer, EntityAndPropertyAnalyzer, compare_yaml
-from benchmarking.utils import load_key_table
+from benchmarking.tests.key_table import descriptors as key_table
 
 '''Run python -m unittest benchmarking.tests.test_entity_analyzer'''
 
 class TestBenchmarking(unittest.TestCase):
     def setUp(self):
         self.area_analyzer = AreaAnalyzer()
-        descriptors = load_key_table(path='datageneration/data/Spot_primary_keys_bundles.xlsx')
+        # A key table written for the tests (KEY_TABLE=<sheet.xlsx> runs them against a real one).
+        descriptors = key_table()
         self.entity_analyzer = EntityAndPropertyAnalyzer(descriptors=descriptors)
 
     def test_perfect_match(self):
