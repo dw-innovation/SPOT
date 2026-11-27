@@ -108,7 +108,9 @@ rows). The rules are in `e2e/score.py`'s docstring; in short:
   is a miss ("limit answered with a query", "(noted)" when the chat also listed a limitation).
   A query case answered with an empty query fails at "chat: no query", although the harness
   stops it later, at geocode. Harness errors are counted apart and not scored (except a limit
-  case, which is scored on the model's answer).
+  case, which is scored on the model's answer). The frontend's own code (convert, sync, merge)
+  not answering within the hop timeout is a timeout of the pipeline at that hop, not a harness
+  error.
 - **IMR match** of the search in effect at the end against `gold.imr`, per field: area (the same
   OSM area in the geocode cache, so "Cologne" = "Köln"), nodes, names (as the official benchmark:
   equal, same bundle in the tag index, or one name's words within the other's), types, tags (the
