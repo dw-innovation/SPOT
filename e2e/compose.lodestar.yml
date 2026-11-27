@@ -205,24 +205,27 @@ services:
       timeout: 6s
       retries: 30
 
-  # One-off imports (profile "import"), run by `stack.sh import`. osm_prod uses the import
-  # repository's own filter.lua and allowed_tags.txt with osm2pgsql 1.11 (the script calls
-  # add_row, removed in osm2pgsql 2.0); osm_full keeps all tags with import/spot_full.lua.
+  # One-off imports (profile "import"), run by `stack.sh import`. osm_prod is imported by the
+  # import repository's own image (SPOT-osm2pgsql-docker: osm2pgsql 2.x, its filter.lua and
+  # 47-key allowed_tags.txt, then its sql/planet.sql); osm_full keeps all tags with
+  # import/spot_full.lua.
   import-prod:
     profiles: ["import"]
-    image: iboates/osm2pgsql:1.11.0@sha256:bb085a6a52ca2c8920bdd7557b80cf9e017f101a9175078d8f24c9f0313b8657
+    build:
+      context: ${LODESTAR_ROOT:-../..}/SPOT-osm2pgsql-docker
+      network: host
+    image: spot-lodestar-import-prod
     container_name: spot-lodestar-import-prod
     network_mode: host
-    entrypoint: ["osm2pgsql"]
     environment:
+      PGHOST: 127.0.0.1
+      PGPORT: "55433"
+      PGUSER: postgres
       PGPASSWORD: ${LODESTAR_PG_PASSWORD:-lodestar}
+      PGDATABASE: osm_prod
+      PBF_PATH: /osm/koeln-regbez-261125.osm.pbf /osm/macedonia-261125.osm.pbf
     volumes:
-      - ${LODESTAR_ROOT:-../..}/SPOT-osm2pgsql-docker/data:/data:ro
       - ${LODESTAR_OSM:?set by stack.sh}:/osm:ro
-    command: >-
-      -H 127.0.0.1 -P 55433 -U postgres -d osm_prod --number-processes 1
-      -O flex -S /data/filter.lua
-      /osm/koeln-regbez-261125.osm.pbf /osm/macedonia-261125.osm.pbf
 
   import-full:
     profiles: ["import"]
