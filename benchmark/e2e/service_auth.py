@@ -79,7 +79,8 @@ def verify(token: str, secret: str, scopes: tuple = SCOPES, now: float | None = 
         raise ServiceTokenError("malformed token") from None
     if not isinstance(header, dict) or header.get("alg") != "HS256" or not isinstance(claims, dict):
         raise ServiceTokenError("malformed token")
-    if not hmac.compare_digest(signature, _sign(secret, f"{header_part}.{payload_part}")):
+    # Compared as bytes: a str with a non-ASCII character makes compare_digest raise TypeError (a 500).
+    if not hmac.compare_digest(signature.encode(), _sign(secret, f"{header_part}.{payload_part}").encode()):
         raise ServiceTokenError("wrong signature")
     if claims.get("iss") != ISSUER:
         raise ServiceTokenError("wrong issuer")
