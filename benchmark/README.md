@@ -56,8 +56,11 @@ the frontend checkout (`LODESTAR_FRONTEND`, default `../kid2-spot-frontend`, wit
 `LODESTAR_NODE=/path/to/node` uses a local Node 22 instead).
 
 Geocoding reads recorded Nominatim answers only (the frontend's request: `format=json`,
-`polygon_geojson=1`, `accept-language=en`; the first Polygon or MultiPolygon wins, as in
-`NamedArea.tsx`), from `$LODESTAR_WORK/e2e/geocode/nominatim/`. A name that was never recorded
+`polygon_geojson=1`, `accept-language=en`, `addressdetails=1`; the frontend's candidate rules of
+`src/lib/geocoding.ts`, mirrored in `e2e/geocode.py`: the outlines in Nominatim's order, a
+settlement known only as a point and ranked above them looked up once more by its address, a
+trailing country kept; the first candidate wins, as in `NamedArea.tsx`), from
+`$LODESTAR_WORK/e2e/geocode/nominatim/`. `geocode` records such second lookups too. A name that was never recorded
 stops that case as a `harness_error`, and the run ends with exit code 2 and the list of missing
 names; `python -m e2e geocode --from-run <run>` records them (one request per second, IPv4, a
 generic User-Agent). A name Nominatim has no area for is the frontend's `noLocations` error: a
