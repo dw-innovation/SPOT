@@ -189,6 +189,24 @@ schema, skipped without it):
 uv run --no-project --python 3.13 --with pytest --with jsonschema python -m pytest -q -p no:cacheprovider e2e/tests
 ```
 
+## The browser smoke run
+
+```
+python3 -m e2e browser [--keep] [--headed] [--no-start]
+```
+
+The frontend checkout itself, in headless Chromium, against the stack (chat path): `next dev` in
+`node:22.21.1` on 127.0.0.1:5814 with the test sign-in (`SPOT_TEST_SIGN_IN=1`, development only),
+then a few searches checked the way a user sees them: the area picker and its outline (several
+places of one name, "Athens, Greece"), the dots and their colours, the result count and the
+500-row warning, the layer kept while zooming within a step, the Google link of a result, a
+follow-up turn, an unknown share link and the security headers. Nominatim is answered from the
+geocode cache, every other outside request is blocked, and the query API is reached through a
+proxy that puts the stack's service token in place of the session token. Needs Python Playwright
+with a Chromium (`LODESTAR_CHROMIUM` for a given binary); screenshots and `browser.json` go to
+`$LODESTAR_WORK/e2e/browser/<run id>/`. About 3 minutes (the first start of `next dev` compiles),
+about 6 chat turns.
+
 ## The IMR schema
 
 The query API owns the IMR schema `imr.v1` (`kid2-spot-osm-query-api/app/schemas/imr.v1.json`):

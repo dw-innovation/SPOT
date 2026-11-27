@@ -282,7 +282,13 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("schema", help="compare every copy of the IMR schema imr.v1 with the query API's")
 
+    browser_cmd = sub.add_parser("browser", help="the real frontend in headless Chromium against the stack")
+    browser_cmd.add_argument("rest", nargs=argparse.REMAINDER, help="--keep, --headed, --no-start")
+
     args = parser.parse_args(argv)
+    if args.command == "browser":
+        from . import browser  # needs Playwright, only for this command
+        return browser.main(args.rest)
     settings = load_settings()
     if args.command == "run":
         return cmd_run(args, settings)
