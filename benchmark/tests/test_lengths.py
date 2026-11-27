@@ -40,3 +40,36 @@ def test_the_scorer_reads_thousands():
     assert score.metres(250) == 250.0
     assert score.metres("5 minutes") is None
 
+
+
+# The gold reads values and tags by the same rules (a tag "1,000" was 1.0 in the gold's SQL).
+
+
+@pytest.mark.parametrize("vector", VECTORS["tags"], ids=lambda v: repr(v["tag"]))
+def test_the_gold_reads_a_tag_in_python_by_the_same_rules(vector):
+    from e2e import gold
+    metres, number = gold._py_metres(vector["tag"]), gold._py_number(vector["tag"])
+    assert metres == (None if vector["metres"] is None else pytest.approx(vector["metres"], abs=1e-9))
+    assert number == (None if vector["number"] is None else pytest.approx(vector["number"], abs=1e-9))
+
+
+def _stack_db() -> bool:
+    import subprocess
+    try:
+        out = subprocess.run(["docker", "inspect", "-f", "{{.State.Running}}", "spot-lodestar-db"],
+                             capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return out.stdout.strip() == "true"
+
+
+@pytest.mark.skipif(not _stack_db(), reason="the local stack's PostGIS (spot-lodestar-db) is not running")
+def test_the_gold_reads_a_tag_in_sql_by_the_same_rules():
+    from e2e import gold
+    rows = ",".join("(" + str(n) + ", " + gold._lit(v["tag"]) + ")" for n, v in enumerate(VECTORS["tags"]))
+    output = gold.psql("osm_prod", gold.FUNCTIONS + "SELECT json_agg(json_build_array(n, pg_temp.metres(t), "
+                       f"pg_temp.num(t)) ORDER BY n) FROM (VALUES {rows}) AS v(n, t);")
+    found = json.loads(output.strip().splitlines()[-1])
+    for (n, metres, number), vector in zip(found, VECTORS["tags"]):
+        assert metres == (None if vector["metres"] is None else pytest.approx(vector["metres"], abs=1e-9)), vector
+        assert number == (None if vector["number"] is None else pytest.approx(vector["number"], abs=1e-9)), vector

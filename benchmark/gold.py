@@ -47,7 +47,7 @@ import subprocess
 from collections import defaultdict
 from pathlib import Path
 
-from . import net
+from . import lengths, net
 from .cases import CASES_DIR
 from .config import E2E_DIR, Settings
 from .geocode import GeocodeCache
@@ -71,11 +71,6 @@ COUNT_KEYS = {"building:levels", "lanes", "lanes:forward", "lanes:backward", "ca
               "roof:levels", "levels"}
 PLACEHOLDERS = ("***example***", "***numeric***")
 
-UNITS = {"m": 1.0, "meter": 1.0, "meters": 1.0, "metre": 1.0, "metres": 1.0,
-         "km": 1000.0, "kilometer": 1000.0, "kilometers": 1000.0, "kilometre": 1000.0,
-         "kilometres": 1000.0, "ft": 0.3048, "foot": 0.3048, "feet": 0.3048,
-         "yd": 0.9144, "yard": 0.9144, "yards": 0.9144,
-         "mi": 1609.344, "mile": 1609.344, "miles": 1609.344}
 
 
 class GoldError(Exception):
@@ -120,20 +115,19 @@ def colour_values(colours, colour: str) -> list[str]:
 
 
 def to_metres(text) -> float:
-    match = re.fullmatch(r"\s*(-?\d+(?:\.\d+)?)\s*([A-Za-z]*)\s*", str(text))
-    if not match:
-        raise GoldError(f"not a distance: {text!r}")
-    unit = match.group(2).lower() or "m"
-    if unit not in UNITS:
-        raise GoldError(f"unknown unit in {text!r}")
-    return float(match.group(1)) * UNITS[unit]
+    """A gold distance or length in metres, by the query API's rules (e2e/lengths.py). The gold
+    is written clean ("1.5 km"; the sentence may say "1,5 km"), so a comma is refused."""
+    found = None if "," in str(text) else lengths.parse_length(text, allow_negative=True)
+    if found is None:
+        raise GoldError(f"not a clean distance: {text!r}")
+    return found
 
 
 def to_number(text) -> float:
-    match = re.fullmatch(r"\s*(-?\d+(?:\.\d+)?)\s*", str(text))
-    if not match:
-        raise GoldError(f"not a number: {text!r}")
-    return float(match.group(1))
+    found = None if "," in str(text) else lengths.parse_number(text)
+    if found is None:
+        raise GoldError(f"not a clean number: {text!r}")
+    return found
 
 
 # ---------------------------------------------------------------------------------------------
@@ -236,19 +230,28 @@ def filter_sql(block) -> str:
 
 
 FUNCTIONS = r"""
+CREATE OR REPLACE FUNCTION pg_temp.numtext(t text) RETURNS float LANGUAGE sql IMMUTABLE AS $f$
+  SELECT CASE WHEN t ~ '^[-−]' THEN -1 ELSE 1 END * CASE
+    WHEN u ~ '^[0-9]+$' THEN u::float
+    WHEN u ~ '^[0-9]{1,3}(\.[0-9]{3})+,[0-9]+$' THEN replace(replace(u, '.', ''), ',', '.')::float
+    WHEN u ~ '^[0-9]{1,3}(,[0-9]{3})+\.[0-9]+$' THEN replace(u, ',', '')::float
+    WHEN u ~ '^[0-9]{1,3}(,[0-9]{3})+$' AND u !~ '^0,' THEN replace(u, ',', '')::float
+    WHEN u ~ '^[0-9]*,[0-9]+$' THEN replace(u, ',', '.')::float
+    WHEN u ~ '^[0-9]*\.[0-9]+$' THEN u::float
+    WHEN u ~ '^[0-9]{1,3}(\.[0-9]{3}){2,}$' AND u !~ '^0\.' THEN replace(u, '.', '')::float
+  END FROM (SELECT regexp_replace(t, '^[-+−]\s*', '') AS u) AS unsigned $f$;
 CREATE OR REPLACE FUNCTION pg_temp.num(t text) RETURNS float LANGUAGE sql IMMUTABLE AS $f$
-  SELECT CASE WHEN t ~ '^\s*-?[0-9]+([.,][0-9]+)?\s*$' THEN replace(trim(t), ',', '.')::float END $f$;
+  SELECT CASE WHEN t ~ '^\s*[-+−]?\s*([0-9]+([.,][0-9]+)*|[.,][0-9]+)\s*$' THEN pg_temp.numtext(trim(t)) END $f$;
 CREATE OR REPLACE FUNCTION pg_temp.metres(t text) RETURNS float LANGUAGE sql IMMUTABLE AS $f$
   SELECT CASE
-    WHEN t ~* '^\s*-?[0-9]+([.,][0-9]+)?\s*(m|meters?|metres?)?\s*$'
-      THEN replace(substring(t from '-?[0-9]+(?:[.,][0-9]+)?'), ',', '.')::float
-    WHEN t ~* '^\s*-?[0-9]+([.,][0-9]+)?\s*(km|kilometers?|kilometres?)\s*$'
-      THEN replace(substring(t from '-?[0-9]+(?:[.,][0-9]+)?'), ',', '.')::float * 1000
-    WHEN t ~* '^\s*-?[0-9]+([.,][0-9]+)?\s*(ft|feet|foot|'')\s*$'
-      THEN replace(substring(t from '-?[0-9]+(?:[.,][0-9]+)?'), ',', '.')::float * 0.3048
     WHEN t ~ '^\s*[0-9]+''\s*[0-9]+(\.[0-9]+)?"\s*$'
       THEN substring(t from '^\s*([0-9]+)')::float * 0.3048
          + substring(t from '''\s*([0-9]+(?:\.[0-9]+)?)"')::float * 0.0254
+    ELSE pg_temp.numtext(substring(t from '^\s*([-+−]?\s*(?:[0-9]+(?:[.,][0-9]+)*|[.,][0-9]+))')) * CASE
+      WHEN t ~* '^\s*[-+−]?\s*([0-9]+([.,][0-9]+)*|[.,][0-9]+)\s*(m|meters?|metres?)?\s*$' THEN 1
+      WHEN t ~* '^\s*[-+−]?\s*([0-9]+([.,][0-9]+)*|[.,][0-9]+)\s*(km|kilometers?|kilometres?)\s*$' THEN 1000
+      WHEN t ~* '^\s*[-+−]?\s*([0-9]+([.,][0-9]+)*|[.,][0-9]+)\s*(ft|feet|foot|'')\s*$' THEN 0.3048
+    END
   END $f$;
 """
 
@@ -635,21 +638,32 @@ def evaluate(block, tags: dict) -> bool:
     return tag.lower() == value.lower() or value.lower() in [p.strip() for p in tag.lower().split(";")]
 
 
+# The units a length tag may carry, as the query API reads tags (its LENGTH_TAG_UNITS).
+TAG_UNITS = {"": 1, "m": 1, "meter": 1, "meters": 1, "metre": 1, "metres": 1, "km": 1000,
+             "kilometer": 1000, "kilometers": 1000, "kilometre": 1000, "kilometres": 1000,
+             "ft": 0.3048, "feet": 0.3048, "foot": 0.3048, "'": 0.3048}
+
+
 def _py_number(text: str):
-    match = re.fullmatch(r"\s*(-?\d+(?:[.,]\d+)?)\s*", text)
-    return float(match.group(1).replace(",", ".")) if match else None
+    """A tag that is a plain number ("1,000" is 1000), by the query API's rules."""
+    return lengths.parse_number(text)
 
 
 def _py_metres(text: str):
-    match = re.fullmatch(r"\s*(-?\d+(?:[.,]\d+)?)\s*([A-Za-z']*)\s*", text)
-    if match:
-        unit = match.group(2).lower()
-        factor = {"": 1, "m": 1, "meter": 1, "meters": 1, "metre": 1, "metres": 1, "km": 1000,
-                  "kilometer": 1000, "kilometers": 1000, "kilometre": 1000, "kilometres": 1000,
-                  "ft": 0.3048, "feet": 0.3048, "foot": 0.3048, "'": 0.3048}.get(unit)
-        return float(match.group(1).replace(",", ".")) * factor if factor else None
+    """A length tag in metres: a number by the query API's rules with a unit of TAG_UNITS, or
+    feet and inches (8'6")."""
     match = re.fullmatch(r"\s*(\d+)'\s*(\d+(?:\.\d+)?)\"\s*", text)
-    return int(match.group(1)) * 0.3048 + float(match.group(2)) * 0.0254 if match else None
+    if match:
+        return int(match.group(1)) * 0.3048 + float(match.group(2)) * 0.0254
+    match = lengths.QUANTITY.fullmatch(text)
+    unit = (match.group("unit") or "").lower() if match else None
+    if unit is None or unit not in TAG_UNITS:
+        return None
+    number = lengths.read_number(match.group("number"))
+    if number is None:
+        return None
+    sign = -1 if match.group("sign") in ("-", "\u2212") else 1
+    return sign * number * TAG_UNITS[unit]
 
 
 def sample_check(case: dict, imr: dict, gold: dict, db: str, geocoder: GeocodeCache, rng: random.Random) -> list[dict]:
