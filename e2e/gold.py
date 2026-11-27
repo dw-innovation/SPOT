@@ -300,7 +300,8 @@ def reference_sql(imr: dict) -> str:
             eps = to_metres(node["maxDistance"])
             parts.append(f"c{i} AS MATERIALIZED (SELECT osm_id, geom, ST_ClusterDBSCAN(ST_Transform(geom, {{utm}}), "
                          f"eps := {eps!r}, minpoints := {int(node['minPoints'])}) OVER () AS cid FROM n{i})")
-            parts.append(f"u{i} AS MATERIALIZED (SELECT 'cluster/' || cid AS uid, ST_Centroid(ST_Collect(geom)) AS geom, "
+            # the cluster's id carries its node: two cluster nodes' clusters 0 are two objects
+            parts.append(f"u{i} AS MATERIALIZED (SELECT 'cluster/{i}/' || cid AS uid, ST_Centroid(ST_Collect(geom)) AS geom, "
                          f"array_agg(osm_id) AS members FROM c{i} WHERE cid IS NOT NULL GROUP BY cid)")
         else:
             parts.append(f"u{i} AS MATERIALIZED (SELECT osm_id AS uid, geom, ARRAY[osm_id] AS members FROM n{i})")

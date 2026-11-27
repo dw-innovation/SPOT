@@ -117,6 +117,17 @@ def test_reference_sql_clusters_in_the_utm_zone():
     assert "ST_ClusterDBSCAN(ST_Transform(geom, {utm}), eps := 20.0, minpoints := 3)" in sql
 
 
+def test_two_cluster_nodes_keep_their_clusters_apart():
+    imr = gold.gold_imr(query([{"id": 0, "type": "cluster", "name": "bench", "minPoints": 3, "maxDistance": "20 m"},
+                               {"id": 1, "type": "cluster", "name": "bench", "minPoints": 2, "maxDistance": "50 m"}],
+                              [{"source": 0, "target": 1, "type": "distance", "value": "100 m"}]), INDEX, COLOURS)
+    sql = gold.reference_sql(imr)
+    # cluster 0 of node 0 and cluster 0 of node 1 had the same id 'cluster/0', so "u0.uid <> u1.uid"
+    # kept them apart as if they were one object
+    assert "'cluster/0/' || cid AS uid" in sql and "'cluster/1/' || cid AS uid" in sql
+    assert "u0.uid <> u1.uid" in sql
+
+
 def test_utm_zone_of_an_outline():
     bonn = {"type": "Polygon", "coordinates": [[[7.0, 50.6], [7.2, 50.6], [7.2, 50.8], [7.0, 50.6]]]}
     skopje = {"type": "MultiPolygon", "coordinates": [[[[21.3, 41.9], [21.5, 41.9], [21.5, 42.1], [21.3, 41.9]]]]}

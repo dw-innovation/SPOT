@@ -176,7 +176,7 @@ python -m e2e gold check --db osm_prod   # validate, re-check sampled ids, the q
   `e2e/gold.py` and not by the query API, with its own reading of every part (the outline as
   recorded, not simplified; distance on the sphere; "contains" with its direction; heights in
   metres whatever the unit; `***any***` in any case; `;` lists; names matched in any case and
-  script; DBSCAN for clusters; two objects of one type are two different objects), so a query
+  script; DBSCAN for clusters, each cluster's id carrying its node; two objects of one type are two different objects), so a query
   API bug shows as a difference instead of being copied into the gold;
 - the gold ids, `e2e/gold/ids.osm_prod.jsonl` and `ids.osm_full.jsonl`: per case and node the
   OSM ids (`node/1`, `way/2`, `relation/3`; a cluster node lists the members of its clusters,
