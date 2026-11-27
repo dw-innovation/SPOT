@@ -425,3 +425,19 @@ def test_a_timeout_of_the_frontend_code_is_a_timeout_not_a_harness_error():
     # a harness error of another kind stays unscored
     other = {**row, "hops": [row["hops"][0], {**slow, "error": "BridgeError: the frontend code exited (code 1)"}]}
     assert score.score_row(other, ctx())["scored"] is False
+
+
+def test_the_60_s_and_the_llm_median_per_route_call():
+    """A dialogue of two turns: each turn's chat and convert are one call of /api/transformSentence."""
+    hops = [hop("chat", {}, seconds=40.0), hop("convert", {}, seconds=25.0), hop("validate", {}, seconds=0.1),
+            hop("geocode", {}, seconds=0.0), hop("run", {}, seconds=1.0),
+            hop("sync", {}, turn=1, seconds=0.01), hop("chat", {}, turn=1, seconds=20.0),
+            hop("convert", {}, turn=1, seconds=1.0), hop("merge", {}, turn=1, seconds=0.01),
+            hop("validate", {}, turn=1, seconds=0.1), hop("run", {}, turn=1, seconds=2.0)]
+    assert sorted(score.route_calls({"hops": hops})) == [0.1, 0.1, 1.0, 2.0, 21.0, 65.0]
+    row = {"case_id": "c1", "path": "chat", "db": "osm_prod", "run_index": 0, "status": "ok", "failed_hop": None,
+           "error": None, "seconds": 89.2, "hops": hops, "final": {"turn": 1, "result": features(["node/1"])}}
+    figures = score.aggregate([score.score_row(row, ctx())])
+    assert figures["over_budget"] == 1.0                       # the case took 89 s
+    assert figures["route_calls"] == 6 and figures["route_over_budget"] == pytest.approx(1 / 6)
+    assert figures["llm_median"] == 60.0 and figures["llm_call_median"] == 30.0

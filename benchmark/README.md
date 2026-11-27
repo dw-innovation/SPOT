@@ -126,8 +126,10 @@ rows). The rules are in `e2e/score.py`'s docstring; in short:
   1. A node over the 500-row cut (`gold.over_cut_on`) counts at most 500 ids on both sides; a cut
   the gold does not expect is listed as "unexpected cut".
 - **empty results, timeouts** (a hop that timed out, or the query API's 408), **latency** of a
-  case (median, p95, share over the frontend's 60 s) and of the LLM hops, and the first failing
-  hop per failure with a short reason.
+  case (median, p95, share over the frontend's 60 s) and of each call of the frontend's API routes
+  (p95, share over 60 s: the 60 s apply to a route call; a chat turn's chat and convert hops are
+  one call of `/api/transformSentence`, geocoding is from the cache and left out), the LLM time
+  per case and per call (median), and the first failing hop per failure with a short reason.
 
 A run made with `--runs N` gives each figure as the mean of its N runs with the min-max in
 brackets. `--vs` adds the second run's column and the change; a change larger than the wider
