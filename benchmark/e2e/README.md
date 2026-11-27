@@ -152,6 +152,20 @@ an area that is not in the geocode cache ends the case as "area not recorded"; a
 query gets a part of Bonn's centre. It prints and keeps (`summary.json`) counts, shares and
 seconds only.
 
+## The query API's speed (session 22)
+
+```
+e2e/stack.sh migrate [osm_full]                    # the speed indexes (sql/speed.sql of the import repository); an import runs it
+python -m e2e speed run --name before --area city --runs 2   # the gold's 165 query IMRs through /run-spot-query
+python -m e2e speed run --name before --area mid  --runs 1   # the same in one 3,750 km2 box: 5-10x more rows to look at
+python -m e2e speed compare before after --area city          # median, p95, timeouts, speed-up, and whether the ids are equal
+```
+
+`run` writes `$LODESTAR_WORK/e2e/speed/<name>.<area>.jsonl` (seconds, status and ids per set per case and run); `compare`
+exits 1 when a case has a new timeout or other ids (a set cut at 500 rows is compared by its count: which 500 come back
+is arbitrary). Warm cache, one query at a time; a timeout counts as 20 s. Run it before and after a change to the query
+API or the indexes, on the same database; session 25 runs it again on the reimport.
+
 ## The gold set
 
 `e2e/gold/cases.jsonl` is written by hand: invented sentences (and dialogues) inside the two

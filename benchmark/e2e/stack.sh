@@ -7,6 +7,8 @@
 #   e2e/stack.sh status    containers and the health of each service
 #   e2e/stack.sh counts    rows per database and documents per tag search index
 #   e2e/stack.sh import [--force]   (re)import osm_prod and osm_full from the pinned extracts
+#   e2e/stack.sh migrate [osm_full|osm_prod]   the speed indexes of the import repository's sql/speed.sql
+#                                    (an import runs it already; safe to run again, e.g. after a reimport)
 #   e2e/stack.sh index [--force]    (re)fill the tag search indexes
 #   e2e/stack.sh reset     down, and delete the data volumes
 #
@@ -106,11 +108,20 @@ import_db() {  # import_db prod|full
     || { tail -20 "$LODESTAR_WORK/e2e/import/$db.log" >&2; exit 1; }
   if [[ "$which" == full ]]; then
     psql_db "$db" "ANALYZE planet"   # the prod image runs its own sql/planet.sql (view, indexes, ANALYZE)
+    cmd_migrate "$db"                # ... and its sql/speed.sql; the one-table import gets it from here
   fi
   end=$(date +%s)
   printf '{"db": "%s", "seconds": %d, "finished": "%s"}\n' "$db" $((end - start)) "$(date -u +%FT%TZ)" \
     > "$LODESTAR_WORK/e2e/import/$db.json"
   log "$db imported in $((end - start)) s"
+}
+
+cmd_migrate() {  # cmd_migrate [db]: sql/speed.sql of the import repository on a database (idempotent)
+  local db=${1:-osm_full} file="$LODESTAR_ROOT/SPOT-osm2pgsql-docker/sql/speed.sql" start
+  [[ -f "$file" ]] || { log "no $file"; exit 1; }
+  start=$(date +%s)
+  docker exec -i spot-lodestar-db psql -h 127.0.0.1 -p "$PG_PORT" -U postgres -d "$db" -v ON_ERROR_STOP=1 -q < "$file"
+  log "$db: speed indexes in $(( $(date +%s) - start )) s"
 }
 
 cmd_import() {
@@ -186,7 +197,8 @@ case "${1:-}" in
   status) cmd_status ;;
   counts) cmd_counts ;;
   import) "${COMPOSE[@]}" up -d --wait db; cmd_import "${2:-}" ;;
+  migrate) "${COMPOSE[@]}" up -d --wait db; cmd_migrate "${2:-osm_full}" ;;
   index) "${COMPOSE[@]}" up -d --wait es; cmd_index "${2:-}" ;;
   reset) "${COMPOSE[@]}" --profile setup --profile import down -v --remove-orphans ;;
-  *) sed -n '2,17p' "$0"; exit 2 ;;
+  *) sed -n '2,19p' "$0"; exit 2 ;;
 esac

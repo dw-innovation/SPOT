@@ -126,7 +126,7 @@ without a baseline.
 
 ## The end-to-end benchmark
 
-`e2e/README.md`: the local stack (`e2e/stack.sh up|down|status|counts|import|index`), the harness
+`e2e/README.md`: the local stack (`e2e/stack.sh up|down|status|counts|import|index|migrate`), the query speed set (`python -m e2e speed run --name <n> [--area city|mid] [--runs N]`, then `speed compare <a> <b>`), the harness
 (`python -m e2e run | report | diff | geocode | gold | schema | real | browser`), the gold set and the
 scoring rules. The stack builds every service from its sibling checkout, so the benchmark measures
 the code on those branches.

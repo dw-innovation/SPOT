@@ -27,6 +27,7 @@ from pathlib import Path
 
 from . import cases as case_sets
 from . import gold
+from . import speed
 from . import real
 from . import schema as imr_schema
 from . import score
@@ -280,6 +281,15 @@ def main(argv: list[str] | None = None) -> int:
     gold_cmd.add_argument("--case", action="append", help="build: only recompute the ids of this case")
     gold_cmd.add_argument("--out", help="check: report file (default: $LODESTAR_WORK/e2e/gold/check.<db>.jsonl)")
 
+    speed_cmd = sub.add_parser("speed", help="the query API's speed on the gold IMRs (median, p95, timeouts, ids)")
+    speed_cmd.add_argument("action", choices=["run", "compare"])
+    speed_cmd.add_argument("names", nargs="*", help="compare: the two run names")
+    speed_cmd.add_argument("--name", default="speed", help="run: the name of the result file")
+    speed_cmd.add_argument("--area", choices=["city", "mid"], default="city",
+                           help="city: each case's own area; mid: one box of about 3,750 km2 for all")
+    speed_cmd.add_argument("--runs", type=int, default=2)
+    speed_cmd.add_argument("--limit", type=int, help="only the first N cases")
+
     sub.add_parser("schema", help="compare every copy of the IMR schema imr.v1 and of the length vectors with the query API's")
 
     browser_cmd = sub.add_parser("browser", help="the real frontend in headless Chromium against the stack")
@@ -300,6 +310,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_report(args, settings)
     if args.command == "real":
         return cmd_real(args, settings)
+    if args.command == "speed":
+        return speed.main(args, settings, tag_index_path(settings), colours_path(settings))
     if args.command == "schema":
         return imr_schema.main(settings)
     return diff_runs(run_folder(args.run_a, settings), run_folder(args.run_b, settings))
