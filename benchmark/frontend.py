@@ -89,7 +89,12 @@ class FrontendBridge:
         self.process.stdin.write(json.dumps({"id": message_id, "op": op, "requestId": request_id,
                                              **payload}).encode() + b"\n")
         self.process.stdin.flush()
+        deadline = start + self.timeout
         answer = self._read(self.timeout)
+        # A late answer to an earlier request that timed out: drop it and keep reading, so one
+        # slow request does not shift every later answer by one.
+        while isinstance(answer.get("id"), int) and answer["id"] < message_id:
+            answer = self._read(max(deadline - time.monotonic(), 0.001))
         if answer.get("id") != message_id:
             raise BridgeError(f"answer {answer.get('id')} for request {message_id}")
         return answer, time.monotonic() - start
