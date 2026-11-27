@@ -113,7 +113,8 @@ rows). The rules are in `e2e/score.py`'s docstring; in short:
   not answering within the hop timeout is a timeout of the pipeline at that hop, not a harness
   error.
 - **IMR match** of the search in effect at the end against `gold.imr`, per field: area (the same
-  OSM area in the geocode cache, so "Cologne" = "Köln"), nodes, names (as the official benchmark:
+  OSM area in the geocode cache, so "Cologne" = "Köln"; a failed last lookup is not replaced by an
+  earlier turn's area), nodes, names (as the official benchmark:
   equal, same bundle in the tag index, or one name's words within the other's), types, tags (the
   bundle's filters), properties (the other filters), cluster (minPoints, maxDistance), edges
   (type, distance in metres, direction of "contains"); "perfect" is all of them. Nodes are paired
