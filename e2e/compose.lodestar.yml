@@ -45,8 +45,7 @@ services:
       - network.host=127.0.0.1
       - http.port=9202
       - transport.port=9302
-      - cluster.routing.allocation.disk.threshold_enabled=false
-      - ES_JAVA_OPTS=-Xms2g -Xmx2g
+      - ES_JAVA_OPTS=-Xms1g -Xmx1g   # as the umbrella compose (TS18); disk watermarks on
     volumes:
       - spot-lodestar-esdata:/usr/share/elasticsearch/data
     healthcheck:
