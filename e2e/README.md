@@ -28,6 +28,8 @@ e2e/stack.sh down     # stops everything; the data volumes stay
 ```
 
 `LODESTAR_DB=osm_full e2e/stack.sh up` points the query API at the all-tags database.
+The query API runs with `RESPONSE_AREA=summary` (its answer has the area's bounds, not its outline): the
+frontend draws the search area from the outline it sent.
 
 ## The benchmark harness
 

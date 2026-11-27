@@ -140,6 +140,8 @@ services:
       AUTH_ENABLED: "true"
       TIMEOUT: "20000"
       ENVIRONMENT: production
+      # the frontend draws the search area from its own outline (QA21)
+      RESPONSE_AREA: summary
     depends_on:
       db:
         condition: service_healthy
