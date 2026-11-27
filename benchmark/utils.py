@@ -134,7 +134,10 @@ def load_key_table(path):
     for row in primary_key_table.to_dict(orient='records'):
         descriptors_str = row['descriptors']
 
-        descriptors_lst = list(split_descriptors(descriptors_str))
+        # The sheet's order, deduplicated: the first descriptor is the bundle's canonical name.
+        # (A set made it depend on Python's hash seed, so it changed from run to run.)
+        descriptors_lst = list(dict.fromkeys(
+            d.strip().lower() for d in str(descriptors_str).split('|') if d.strip()))
 
         for desc in descriptors_lst:
             descriptors[desc] = descriptors_lst
