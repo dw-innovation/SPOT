@@ -135,7 +135,8 @@ def google_link(page, report) -> None:
     page.get_by_role("button", name="Google", exact=True).click()
     url = (page.evaluate("() => window.__opened") or [""])[0]
     report.check("TF Google link opens the place", url.startswith("https://www.google.com/maps/search/"), url[:120])
-    page.locator(".leaflet-popup-close-button").click()
+    # the popup can lie partly outside the window (a point at the map edge): click it in the page
+    page.locator(".leaflet-popup-close-button").evaluate("el => el.click()")
 
 
 def follow_up(page, report) -> None:
