@@ -1,5 +1,5 @@
-"""INF6: the deployment compose mounts no host folder over the NLP's /app/data (the prompt); QA21: the
-local stack's query API answers the area as a summary."""
+"""INF6: the local stack's NLP uses the prompt of its image; QA21: the local stack's query API answers the
+area as a summary. (The deployment compose's half of INF6 is tested in kid2-spot, tests/test_compose.py.)"""
 
 import re
 import unittest
@@ -15,11 +15,6 @@ def service_block(text, name):
 
 
 class DeployCompose(unittest.TestCase):
-    def test_the_nlp_uses_the_prompt_of_its_image(self):
-        block = service_block((ROOT / "docker-compose.yml").read_text(encoding="utf-8"), "central_nlp")
-        self.assertNotIn("/app/data", block)
-        self.assertNotIn("/root/.aws", block)
-
     def test_the_local_stack_uses_the_images_default_prompt(self):
         block = service_block((ROOT / "e2e" / "compose.lodestar.yml").read_text(encoding="utf-8"), "nlp")
         self.assertNotIn("PROMPT_FILE", block)
