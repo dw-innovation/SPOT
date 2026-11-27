@@ -154,7 +154,7 @@ def split_filters(filters) -> tuple[Any, tuple]:
 
 
 def edge_type(edge: dict) -> str:
-    kind = str(edge.get("type", "")).strip().lower()
+    kind = str(edge.get("type", "")).strip().casefold()
     return "distance" if kind in ("dist", "distance") else kind
 
 
@@ -291,7 +291,8 @@ class Context:
                  index: dict[str, list] | None = None, geocoder: GeocodeCache | None = None):
         self.cases = cases
         self.ids = ids or {}
-        self.index = {k: canon(v) for k, v in (index or {}).items()}
+        # casefolded like the names compared with it ("Straße" is "strasse" on both sides)
+        self.index = {k.strip().casefold(): canon(v) for k, v in (index or {}).items()}
         self.geocoder = geocoder
         self._osm: dict[str, str | None] = {}
 

@@ -471,3 +471,13 @@ def test_a_failed_last_geocode_is_not_read_from_the_turn_before():
     gold = CASES["c1"]["gold"]
     fields = score.match_imr(imr, gold["imr"], gold["query"], ctx(), score.final_osm_area({"hops": [first, failed]}))
     assert fields["area"] is False
+
+
+def test_names_are_casefolded_on_both_sides():
+    """The tag index is keyed in lower case ("straße"); the names are casefolded ("strasse")."""
+    index = {"straße": [{"or": [{"key": "highway", "operator": "=", "value": "residential"}]}],
+             "wohnstrasse": [{"or": [{"key": "highway", "operator": "=", "value": "residential"}]}]}
+    c = ctx(index)
+    assert c.same_bundle("STRASSE", "Straße") and c.same_bundle("Straße", "Wohnstrasse")
+    assert score.canon({"key": "name", "operator": "=", "value": "Hauptstraße"}) == \
+        score.canon({"key": "Name", "operator": "=", "value": "HAUPTSTRASSE"})
