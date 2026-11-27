@@ -159,12 +159,13 @@ def normalize(obj):
     if isinstance(obj, dict):
         if 'name' in obj:
             obj['name'] = obj['name'].lower()
-        if 'minPoints' in obj:
-            obj['minpoints'] = obj.pop('minPoints')
-            obj['maxdistance'] = obj.pop('maxDistance')
-        if 'minpoints' in obj or 'maxdistance' in obj:
-            obj['minpoints'] = str(obj['minpoints'])
-            obj['maxdistance'] = str(obj['maxdistance'])
+        # A cluster without one of the two (the model may leave maxDistance out) no longer stops
+        # the run with a KeyError: what is there is compared, a missing key differs from a given one.
+        for camel, lower in (('minPoints', 'minpoints'), ('maxDistance', 'maxdistance')):
+            if camel in obj:
+                obj[lower] = obj.pop(camel)
+            if lower in obj:
+                obj[lower] = str(obj[lower])
         if 'value' in obj:
             if isinstance(obj['value'], int):
                 obj['value'] = str(obj['value'])
