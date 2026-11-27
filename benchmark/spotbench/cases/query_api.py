@@ -266,6 +266,7 @@ def _(ctx):
 def _(ctx):
     """Nodes named '__m' and '__row' (and two long names sharing 63 bytes) find what 'cafe' and 'pharmacy' find."""
     base = ctx.run(cafes_near_pharmacies("200 m"))
+    check(ids(base, "cafe") and ids(base, "pharmacy"), "no café near a pharmacy to compare with")
     for a, b in (("__m", "__row"), ("x" * 63 + "cafe", "x" * 63 + "pharmacy")):
         query = cafes_near_pharmacies("200 m")
         query["nodes"][0]["name"], query["nodes"][1]["name"] = a, b
@@ -341,6 +342,7 @@ def _(ctx):
         return {"type": "area", "value": "Bonn centre", "geometry": geometry}
 
     base = ids(ctx.run(imr(cafe, area=area(polygon))))
+    check(base, "no café in the Bonn outline to compare with")
     feature = {"type": "Feature", "properties": {}, "geometry": polygon}
     for outline in (feature, {"type": "FeatureCollection", "features": [feature]}):
         check(ids(ctx.run(imr(cafe, area=area(outline)))) == base, f"a {outline['type']} finds other objects")

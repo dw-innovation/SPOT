@@ -58,6 +58,7 @@ def _(ctx):
     answer = ctx.tag("/search_osm_tag_v2", word=word, limit=1)
     check(answer.status == 200 and answer.body, f"{word!r}: {answer.status}")
     found = placeholders(answer.body[0]["imr"])
+    check(found, f"{word!r} answers no placeholder, so nothing was checked")
     check(all(p == p.lower() for p in found), f"{word!r} answers {sorted(set(found))}")
     return f"{word!r}: {sorted(set(found)) or 'no placeholder'}"
 

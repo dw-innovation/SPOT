@@ -79,4 +79,4 @@ def _(ctx):
     outline = {"type": "Polygon", "coordinates": [[[7.09, 50.725], [7.11, 50.725], [7.11, 50.74], [7.09, 50.725]]]}
     shape = call(ctx, "searchArea.ts", "searchAreaShape", {"type": "area", "value": "Bonn", "geometry": outline},
                  {"type": "area", "bbox": [7.09, 50.725, 7.11, 50.74]})
-    check(shape, "nothing to draw for an area sent with its outline")
+    check(shape == outline, f"drew {str(shape)[:80]} instead of the outline it was sent with")
