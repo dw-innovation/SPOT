@@ -43,7 +43,8 @@ python -m e2e diff <run A> <run B>         # which hops differ between two runs
 one-shot path, the chat path or both, the way the frontend does:
 
 - one-shot: NLP `/transform-sentence-to-imr` (the NLP looks up the tags itself) → validate →
-  geocode → run;
+  geocode → run; an answer with no nodes (nothing to search) stops after the NLP, as the
+  frontend does;
 - chat: `/chat` → the frontend's own `chatQueryToSpotQuery` → validate → geocode → run; later
   turns of a dialogue go through the frontend's `syncChatQuery` and, when the chat says
   `changed`, `mergeChatTurn` (`ChatPanel.tsx`): a new area is geocoded again, an unchanged one
