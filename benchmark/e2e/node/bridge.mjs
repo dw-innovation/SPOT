@@ -6,6 +6,9 @@
 //   {"id": 2, "op": "sync", "chatQuery": ..., "spotQuery": ...}   -> syncChatQuery (src/lib/chat.ts)
 //   {"id": 3, "op": "merge", "current": ..., "sent": ..., "received": ..., "imr": ...}
 //       -> mergeChatTurn (src/lib/chat.ts)
+//   {"id": 4, "op": "call", "module": "src/lib/units.ts", "fn": "parseLength", "args": ["1,5 km"]}
+//       -> any function a module of src/lib/ exports, called with the args (the benchmark's
+//          layer-4 cases of the frontend's own logic, spotbench/cases/frontend.py)
 // Answer: {"id", "ok": true, "result", "fetches"} or {"id", "ok": false, "error", "errorClass",
 // "httpStatus", "fetches"}. "fetches" lists every HTTP call the code made (the tag search), with
 // status, time and body; "httpStatus" is what /api/transformSentence would answer (400 for a
@@ -57,6 +60,15 @@ const OPS = {
   sync: (req) => chat.syncChatQuery(req.chatQuery, req.spotQuery),
   merge: (req) =>
     chat.mergeChatTurn({ current: req.current, sent: req.sent, received: req.received, imr: req.imr }),
+  call: async (req) => {
+    const file = String(req.module || "");
+    if (!/^src\/lib\/[A-Za-z0-9_.\/-]+\.tsx?$/.test(file) || file.includes("..")) {
+      throw new Error(`call: '${file}' is not a module of src/lib/`);
+    }
+    const module = await load(file);
+    if (typeof module[req.fn] !== "function") throw new Error(`call: ${file} exports no function '${req.fn}'`);
+    return await module[req.fn](...(req.args || []));
+  },
 };
 
 const answer = (message) => process.stdout.write(JSON.stringify(message) + "\n");

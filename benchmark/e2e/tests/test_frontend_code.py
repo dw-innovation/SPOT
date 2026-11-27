@@ -125,3 +125,14 @@ def test_merge_after_an_empty_first_answer_picks_the_area(bridge):
     answer, _ = bridge.request("merge", None, current=current, sent=empty, received=received, imr=imr)
     assert answer["ok"] and answer["result"]["areaChanged"] is True
     assert answer["result"]["spotQuery"]["area"] == imr["area"]
+
+
+def test_call_runs_a_function_of_src_lib(bridge):
+    answer, _ = bridge.request("call", module="src/lib/units.ts", fn="parseLength", args=["1,5 km"])
+    assert answer["ok"] and answer["result"] == 1500
+
+
+def test_call_refuses_what_is_not_a_function_of_src_lib(bridge):
+    for module, fn in (("src/lib/../../package.json", "x"), ("e2e/node/bridge.mjs", "x"), ("src/lib/units.ts", "nothing")):
+        answer, _ = bridge.request("call", module=module, fn=fn, args=[])
+        assert not answer["ok"] and answer["error"].startswith("call:"), (module, answer)
