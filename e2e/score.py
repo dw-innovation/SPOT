@@ -533,8 +533,8 @@ def aggregate(scored: list[dict]) -> dict:
     for key in ("precision", "recall", "f1"):
         figures[f"result_{key}"] = mean(r[key] for r in results) if results else None
     figures["result_exact"] = share(results, lambda r: r["exact"])
-    ran = [s for s in queries if s["success"]]
-    figures["result_f1_ran"] = mean(s["result"]["f1"] for s in ran) if ran else None
+    ran = [s["result"]["f1"] for s in queries if s["success"] and s["result"].get("f1") is not None]
+    figures["result_f1_ran"] = mean(ran) if ran else None
     figures["empty_results"] = sum(1 for s in queries if s.get("empty"))
     figures["unexpected_cuts"] = sum(1 for s in queries if s.get("unexpected_cut"))
     figures["timeouts"] = sum(1 for s in scored if s.get("timeout"))
