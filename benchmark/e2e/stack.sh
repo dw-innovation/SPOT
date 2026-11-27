@@ -14,7 +14,7 @@
 #   LODESTAR_ROOT     folder with the service repositories       (default: two levels up)
 #   SPOT_CHATBOT_DIR  the chat repository; its .env gives LLM_*  (default: $LODESTAR_ROOT/../Spot-Chatbot)
 #   LODESTAR_WORK     data, downloads, outputs                   (default: $SPOT_CHATBOT_DIR/data/work)
-#   LODESTAR_DB       database the query API reads               (default: osm_prod)
+#   LODESTAR_DB       database the query API reads               (default: osm_full)
 set -euo pipefail
 
 E2E_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -24,7 +24,7 @@ export LODESTAR_WORK="${LODESTAR_WORK:-$SPOT_CHATBOT_DIR/data/work}"
 export LODESTAR_OSM="${LODESTAR_OSM:-$LODESTAR_WORK/osm/download}"
 export LODESTAR_TAG_INDEX="${LODESTAR_TAG_INDEX:-$LODESTAR_ROOT/kid2-spot-osm-tag-search-api/datasets/imr-tag-search-indices.jsonl}"
 export LODESTAR_HF_HUB="${LODESTAR_HF_HUB:-${HF_HOME:-$HOME/.cache/huggingface}/hub}"
-export LODESTAR_DB="${LODESTAR_DB:-osm_prod}"
+export LODESTAR_DB="${LODESTAR_DB:-osm_full}"
 
 # Only the three LLM settings are read from the chat's .env (never written).
 if [[ -f "$SPOT_CHATBOT_DIR/.env" ]]; then

@@ -1,12 +1,12 @@
-"""python -m e2e run | report | real | geocode | diff | gold   (from the kid2-spot checkout, with the stack up)
+"""python -m e2e run | report | real | geocode | diff | gold   (from the kid2-spot-benchmark checkout, with the stack up)
 
-    python -m e2e run --path oneshot|chat|both --set quick --db osm_prod --runs 3
+    python -m e2e run --path oneshot|chat|both --set quick --db osm_full --runs 3
     python -m e2e report <run folder> [--vs <run folder>] [--categories] [--json]
     python -m e2e real --sample 300              # logged prompts, privately: failure rates and latency
     python -m e2e geocode "Bonn" "Skopje"        # or --set NAME, or --from-run <run folder>
     python -m e2e diff <run A> <run B>
     python -m e2e gold build                     # gold IMRs, reference SQL, gold ids, the sets
-    python -m e2e gold check --db osm_prod       # validate, re-check sampled ids, the query API's view
+    python -m e2e gold check --db osm_full       # validate, re-check sampled ids, the query API's view
     python -m e2e schema                         # every copy of the IMR schema and the length vectors equals the query API's
 
 A run writes $LODESTAR_WORK/e2e/runs/<run id>/rows.jsonl (one row per case and run: every hop's
@@ -41,7 +41,7 @@ CONTAINERS = {"osmquery": "spot-lodestar-osmquery", "nlp": "spot-lodestar-nlp", 
 ENV_KEYS = {"osmquery": ("DATABASE_NAME", "TIMEOUT", "AUTH_ENABLED"),
             "nlp": ("LLMHUB_MODEL", "LLMHUB_NO_CACHE", "PROMPT_FILE"),
             "chat": ("LLM_MODEL", "LLM_NO_CACHE", "SPOT_RATE_LIMIT", "LLM_TURN_TIMEOUT")}
-REPOSITORIES = ("kid2-spot", "kid2-spot-central-nlp-api", "kid2-spot-osm-query-api",
+REPOSITORIES = ("kid2-spot-benchmark", "kid2-spot-central-nlp-api", "kid2-spot-osm-query-api",
                 "kid2-spot-osm-tag-search-api", "kid2-spot-frontend", "SPOT-osm2pgsql-docker")
 
 
@@ -64,7 +64,7 @@ def stack_env() -> dict:
 def commits(settings: Settings) -> dict:
     heads = {}
     folders = {name: settings.root / name for name in REPOSITORIES}
-    folders["kid2-spot"] = REPO_DIR
+    folders["kid2-spot-benchmark"] = REPO_DIR
     folders["Spot-Chatbot"] = settings.work.parent.parent
     for name, folder in folders.items():
         head = subprocess.run(["git", "-C", str(folder), "rev-parse", "--short", "HEAD"],
@@ -228,9 +228,9 @@ def cmd_gold(args, settings: Settings) -> int:
     if args.action == "build":
         return gold.build(settings, tag_index_path(settings), colours_path(settings), only=args.case,
                           databases=tuple(args.db or gold.DATABASES))
-    out = Path(args.out) if args.out else settings.work / "e2e" / "gold" / f"check.{args.db[0] if args.db else 'osm_prod'}.jsonl"
+    out = Path(args.out) if args.out else settings.work / "e2e" / "gold" / f"check.{args.db[0] if args.db else 'osm_full'}.jsonl"
     return gold.check(settings, tag_index_path(settings), colours_path(settings),
-                      (args.db or ["osm_prod"])[0], out)
+                      (args.db or ["osm_full"])[0], out)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -276,7 +276,7 @@ def main(argv: list[str] | None = None) -> int:
     gold_cmd = sub.add_parser("gold", help="build or check the gold set (e2e/gold/cases.jsonl)")
     gold_cmd.add_argument("action", choices=["build", "check"])
     gold_cmd.add_argument("--db", action="append", choices=list(gold.DATABASES),
-                          help="database (repeatable for build; default: both; check: osm_prod)")
+                          help="database (repeatable for build; default: both; check: osm_full)")
     gold_cmd.add_argument("--case", action="append", help="build: only recompute the ids of this case")
     gold_cmd.add_argument("--out", help="check: report file (default: $LODESTAR_WORK/e2e/gold/check.<db>.jsonl)")
 
