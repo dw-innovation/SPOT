@@ -100,19 +100,30 @@ def truncated_search(page, report) -> None:
                  ", ".join(map(str, colours)))
 
 
+def zoom(page, direction: str) -> None:
+    """The map's zoom button, or Leaflet's keyboard zoom where the button has no label (before
+    FE29)."""
+    button = page.get_by_label(f"Zoom {direction}")
+    if button.count():
+        button.click()
+    else:
+        page.locator(".leaflet-container").focus()
+        page.keyboard.press("Equal" if direction == "in" else "Minus")
+
+
 def zoom_keeps_layer(page, report) -> None:
     """FE14: zooming within a step keeps the layer; dots stay after every step."""
     survived, counts = 0, []
     for _ in range(3):
         page.eval_on_selector(RESULT_PATHS, "el => el.setAttribute('data-smoke', 'kept')")
-        page.get_by_label("Zoom in").click()
+        zoom(page, "in")
         page.wait_for_timeout(1500)
         survived += page.locator("[data-smoke=kept]").count() > 0
         counts.append(result_count(page))
     report.check("FE14 layer kept within a zoom step", survived >= 2, f"{survived} of 3 zoom steps kept it")
     report.check("TF dots stay while zooming", all(c > 0 for c in counts), f"features after each step: {counts}")
     for _ in range(3):
-        page.get_by_label("Zoom out").click()
+        zoom(page, "out")
         page.wait_for_timeout(800)
 
 
@@ -182,16 +193,24 @@ def unknown_share_link(page, report) -> None:
 
 
 def run_all(page, context, report, asked) -> None:
-    sign_in(page, context, report)
-    security_headers(page, report)
-    page.wait_for_timeout(2000)
-    shot(page, report, "01-start")
-    truncated_search(page, report)
-    zoom_keeps_layer(page, report)
-    google_link(page, report)
-    follow_up(page, report)
-    new_search(page)
-    area_picker(page, report)
-    new_search(page)
-    athens(page, report, asked)
-    unknown_share_link(page, report)
+    steps = [
+        lambda: sign_in(page, context, report),
+        lambda: security_headers(page, report),
+        lambda: (page.wait_for_timeout(2000), shot(page, report, "01-start")),
+        lambda: truncated_search(page, report),
+        lambda: zoom_keeps_layer(page, report),
+        lambda: google_link(page, report),
+        lambda: follow_up(page, report),
+        lambda: new_search(page),
+        lambda: area_picker(page, report),
+        lambda: new_search(page),
+        lambda: athens(page, report, asked),
+        lambda: unknown_share_link(page, report),
+    ]
+    for number, step in enumerate(steps, 1):
+        try:
+            step()
+        except Exception as error:  # record it and go on with the next step
+            report.check(f"step {number} ran", False, f"{type(error).__name__}: {str(error)[:200]}")
+            page.screenshot(path=str(report.folder / f"error-step{number}.png"))
+            page.keyboard.press("Escape")
