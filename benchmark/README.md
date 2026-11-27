@@ -226,6 +226,8 @@ and `https://download.geofabrik.de/europe/macedonia/macedonia-261125.osm.pbf`).
   and indexes are not in any repository.
 - `osm_full` keeps all tags in one `planet` table (`import/spot_full.lua`, osm2pgsql 2.3).
 
-The tag search index is built from a bundle sheet (`LODESTAR_TAG_INDEX`, a JSONL file in the
-format of `datasets/imr-tag-search-indices.jsonl`) with the tag search repository's own
-`app.search_engine.index`; the colour index from its `datasets/colour_bundles.csv`.
+The tag search index is filled from the tag search repository's committed index file
+(`LODESTAR_TAG_INDEX`, default `kid2-spot-osm-tag-search-api/datasets/imr-tag-search-indices.jsonl`,
+which `app.search_engine.bundle_sheet` makes from its bundle sheet `datasets/SPOT_OSM-tag-bundles.csv`,
+a copy of the five used columns of the canonical key table) with its own `app.search_engine.index`;
+the colour index from its `datasets/colour_bundles.csv`.

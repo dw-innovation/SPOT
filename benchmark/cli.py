@@ -180,7 +180,8 @@ def cmd_geocode(args, settings: Settings) -> int:
 
 def tag_index_path(settings: Settings) -> Path:
     import os
-    return Path(os.getenv("LODESTAR_TAG_INDEX", settings.work / "e2e" / "tagsearch" / "manual_mapping_v5.jsonl"))
+    default = settings.root / "kid2-spot-osm-tag-search-api" / "datasets" / "imr-tag-search-indices.jsonl"
+    return Path(os.getenv("LODESTAR_TAG_INDEX", default))
 
 
 def colours_path(settings: Settings) -> Path:
