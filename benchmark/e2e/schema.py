@@ -31,7 +31,7 @@ COPIES = (
     ("kid2-spot-central-nlp-api", "app/schemas/imr.v1.json"),
     ("kid2-spot-frontend", "schemas/imr.v1.json"),
     ("Spot-Chatbot", "schemas/imr.v1.json"),
-    ("kid2-spot", "e2e/schemas/imr.v1.json"),
+    ("kid2-spot-benchmark", "e2e/schemas/imr.v1.json"),
 )
 
 VECTORS_COPY = E2E_DIR / "tests" / "data" / "length_vectors.v1.json"
@@ -39,7 +39,7 @@ VECTORS_SOURCE = ("kid2-spot-osm-query-api", "app/tests/data/length_vectors.v1.j
 VECTORS_COPIES = (
     ("kid2-spot-central-nlp-api", "tests/data/length_vectors.v1.json"),
     ("kid2-spot-frontend", "tests/unit/fixtures/length_vectors.v1.json"),
-    ("kid2-spot", "e2e/tests/data/length_vectors.v1.json"),
+    ("kid2-spot-benchmark", "e2e/tests/data/length_vectors.v1.json"),
 )
 
 # what is compared: (label, source, copies)
@@ -59,7 +59,7 @@ def draft_schema(schema: dict) -> dict:
 
 
 def checkout(settings: Settings, repository: str) -> Path:
-    if repository == "kid2-spot":
+    if repository == "kid2-spot-benchmark":
         return REPO_DIR
     if repository == "Spot-Chatbot":
         return Path(os.getenv("SPOT_CHATBOT_DIR", settings.root.parent / "Spot-Chatbot"))
