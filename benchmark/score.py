@@ -22,7 +22,8 @@ IMR match. The search in effect at the end (the NLP's IMR, the first chat turn's
 query, or the last merged search) against `gold.imr`, field by field. Nodes are paired by their
 filters, never by name (the pipeline names nodes as it likes): the pairing with the most equal
 tag filters wins, then the most shared filter leaves, then equal node ids. Fields:
-  area        same type, and the same OSM area in the geocode cache (else the same name, any case)
+  area        same type, and the same OSM area (the last geocode hop's; when it failed, none: an
+              earlier turn's area is not used), else the same name, any case
   nodes       as many nodes as the gold
   names       each gold node's partner has a name of the same bundle (as the official benchmark
               scores names: equal names, or names whose bundles in the tag index are equal)
@@ -227,10 +228,12 @@ def final_imr(row: dict) -> dict | None:
 
 
 def final_osm_area(row: dict) -> str | None:
+    """The OSM area of the last geocode hop; None when that lookup failed (an earlier turn's
+    area is not the search's area)."""
     found = None
     for hop in row["hops"]:
-        if hop["hop"] == "geocode" and hop.get("ok"):
-            found = (hop.get("output") or {}).get("osm") or found
+        if hop["hop"] == "geocode":
+            found = (hop.get("output") or {}).get("osm") if hop.get("ok") else None
     return found
 
 

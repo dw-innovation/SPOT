@@ -457,3 +457,17 @@ def test_an_area_without_objects_is_no_success():
                 "result": features(["node/1"])}
     out = score.score_row(chat_row("c1", something, later, status="ok", failed_hop=None, final=final_ok), ctx())
     assert out["success"] is True and out["failure"] is None
+
+
+def test_a_failed_last_geocode_is_not_read_from_the_turn_before():
+    first = hop("geocode", {"osm": "relation/62578"})
+    failed = hop("geocode", {"name": "Atlantis", "areas": 0}, ok=False, turn=1, status=404,
+                 error="noLocations: no area for 'Atlantis'")
+    assert score.final_osm_area({"hops": [first]}) == "relation/62578"
+    assert score.final_osm_area({"hops": [first, failed]}) is None
+    # the merged search names Atlantis: its area is no longer Köln's
+    imr = {"area": {"type": "area", "value": "Atlantis"}, "nodes": [node(0, "cafe", CAFE), node(1, "bakery", BAKERY)],
+           "edges": [{"source": 0, "target": 1, "type": "distance", "value": "100 m"}]}
+    gold = CASES["c1"]["gold"]
+    fields = score.match_imr(imr, gold["imr"], gold["query"], ctx(), score.final_osm_area({"hops": [first, failed]}))
+    assert fields["area"] is False
