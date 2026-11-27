@@ -34,6 +34,43 @@ class DeployCompose(unittest.TestCase):
         self.assertIn("${SPOT_ES_HEAP:-1g}", COMPOSE)
         self.assertNotIn("threshold_enabled=false", COMPOSE)
 
+    # Session 19 (INF22, QA5/INF9, INF8)
+    def test_each_service_reads_only_its_own_secrets_file(self):
+        files = {}
+        for name in ("osmquery", "central_nlp", "chat_api", "osmtagsearch"):
+            found = re.findall(r"- \./(\S+\.env)", service_block(COMPOSE, name))
+            self.assertEqual(found, [f"env/{name}.env"], name)
+            files[name] = found[0]
+        self.assertEqual(len(set(files.values())), 4)
+        self.assertNotIn("./.env", COMPOSE.replace("root `.env`", ""))
+        self.assertNotIn("env_file", service_block(COMPOSE, "elasticsearch"))
+
+    def test_the_samples_hold_each_services_secrets_only(self):
+        samples = {n: (Path(__file__).resolve().parents[1] / "env" / f"{n}.env.example").read_text(encoding="utf-8")
+                   for n in ("osmquery", "central_nlp", "chat_api", "osmtagsearch")}
+        for name, text in samples.items():
+            self.assertIn("SERVICE_TOKEN_SECRET", text, name)
+        self.assertIn("DATABASE_PASSWORD", samples["osmquery"])
+        self.assertIn("LLMHUB_KEY", samples["central_nlp"])
+        self.assertIn("LLM_API_KEY", samples["chat_api"])
+        for name in ("osmtagsearch", "osmquery", "chat_api"):
+            self.assertNotIn("LLMHUB_KEY", samples[name])
+        for name in ("osmtagsearch", "osmquery", "central_nlp"):
+            self.assertNotIn("LLM_API_KEY", samples[name])
+        for name in ("osmtagsearch", "central_nlp", "chat_api"):
+            self.assertNotIn("DATABASE_PASSWORD", samples[name])
+
+    def test_every_port_is_bound_to_loopback(self):
+        ports = re.findall(r'^\s+- "([^"]+:\d+)"$', COMPOSE, re.M)
+        self.assertEqual(len(ports), 5)
+        for port in ports:
+            self.assertTrue(port.startswith("127.0.0.1:"), port)
+
+    def test_elasticsearch_runs_with_security_on(self):
+        self.assertIn("xpack.security.enabled=true", COMPOSE)
+        self.assertNotIn("xpack.security.enabled=false", COMPOSE)
+        self.assertIn("ELASTIC_PASSWORD=${ELASTIC_PASSWORD:?", COMPOSE)
+
 
 if __name__ == "__main__":
     unittest.main()

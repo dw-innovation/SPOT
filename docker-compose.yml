@@ -7,6 +7,14 @@
 # `docker ps` then shows which commit a container came from, which was
 # impossible while images were built on the server without a version.
 #
+# Secrets (INF22): each service reads only its own file, env/<service>.env (samples in
+# env/*.env.example), so a bug or a leak in one container does not hand over the others'
+# keys: the LLM hub key is in the NLP's and the chat's file only, the database password in the
+# query API's only, the service token secret (FE1) in every service's. The root `.env` is for this
+# file only (image tags, proxies, ELASTIC_PASSWORD); no container reads it.
+# Ports are bound to 127.0.0.1 (QA5/INF9): put a reverse proxy with TLS in front, or a private
+# network, to reach them from other machines (docs: the server runbook in the Lodestar plan).
+#
 # Proxy settings are deployment-specific and live in .env as SPOT_HTTP_PROXY,
 # SPOT_HTTPS_PROXY and SPOT_NO_PROXY. Leave them unset where there is no proxy.
 
@@ -14,20 +22,20 @@ services:
   osmquery:
     image: ghcr.io/dw-innovation/spot-osm-query-api:${OSMQUERY_TAG:-main}
     ports:
-      - "3000:5000"
+      - "127.0.0.1:3000:5000"
     restart: "always"
     env_file:
-      - ./.env
+      - ./env/osmquery.env
     environment:
       no_proxy: "${SPOT_NO_PROXY:-}"
 
   central_nlp:
     image: ghcr.io/dw-innovation/spot-central-nlp-api:${CENTRAL_NLP_TAG:-main}
     ports:
-      - "4000:8080"
+      - "127.0.0.1:4000:8080"
     restart: "always"
     env_file:
-      - ./.env
+      - ./env/central_nlp.env
     # No host folder over /app/data: the system prompt is the image's, so a prompt change in
     # git deploys with the image (INF6). /health shows the prompt's sha256. To try another
     # prompt, mount one file read-only and point PROMPT_FILE at it, e.g.
@@ -43,10 +51,10 @@ services:
   chat_api:
     image: ghcr.io/dw-innovation/spot-chat-api:${CHAT_API_TAG:-main}
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     restart: "always"
     env_file:
-      - ./.env
+      - ./env/chat_api.env
     environment:
       # Browsers calling the API directly need the frontend's origin here.
       SPOT_CORS_ORIGINS: "${SPOT_CORS_ORIGINS:-*}"
@@ -57,10 +65,10 @@ services:
   osmtagsearch:
     image: ghcr.io/dw-innovation/spot-osm-tag-search-api:${OSMTAGSEARCH_TAG:-main}
     ports:
-      - "5000:8080"
+      - "127.0.0.1:5000:8080"
     restart: "always"
     env_file:
-      - ./.env
+      - ./env/osmtagsearch.env
     volumes:
       - ./volumes/osmtagsearch/model:/app/model
     environment:
@@ -72,16 +80,17 @@ services:
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:8.6.2
     environment:
-      - xpack.security.enabled=false
+      # Security on (INF8); the tag search signs in as `elastic` with SEARCH_ENGINE_PASSWORD (env/osmtagsearch.env),
+      # the same value as ELASTIC_PASSWORD in the root .env
+      - xpack.security.enabled=true
+      - ELASTIC_PASSWORD=${ELASTIC_PASSWORD:?set ELASTIC_PASSWORD in .env}
       - discovery.type=single-node
       # The tag search's two indexes hold about 9,000 small documents (768 numbers each, under
       # 30 MB): 1 GB of heap is plenty (TS18); SPOT_ES_HEAP sets another size, e.g. 2g.
       - ES_JAVA_OPTS=-Xms${SPOT_ES_HEAP:-1g} -Xmx${SPOT_ES_HEAP:-1g}
     ports:
-      - "9200:9200"
+      - "127.0.0.1:9200:9200"
     restart: "always"
-    env_file:
-      - ./.env
     networks:
       # Also on the default network so osmtagsearch can reach it as
       # http://elasticsearch:9200.
