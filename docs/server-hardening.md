@@ -62,6 +62,27 @@ with the new value).
 Put the old `.env` back and `SERVICE_AUTH=off` in each service's file (and the frontend), restart. That leaves the
 services open again; do it only to get back up, and fix the cause the same day.
 
+## Limits, logs, health checks and the images (session 20)
+
+- **Images run as a fixed user (uid 10001), not root** (INF26). The tag search's model folder
+  (`volumes/osmtagsearch/model`) must be readable by that user; if the folder is written to at run
+  time (a first download), `chown -R 10001 volumes/osmtagsearch/model` once.
+- **Health checks** (INF21) are in the images: `docker ps` shows `(healthy)`; the chat API, the NLP,
+  the tag search and the query API answer `/health` without a token; Elasticsearch has its own in the compose.
+- **Memory and process limits, log rotation** (INF23, INF28) are in `docker-compose.yml`: 1 GB per
+  service, 3 GB for the tag search, 2 GB for Elasticsearch (`SPOT_NLP_MEM`, `SPOT_CHAT_MEM`,
+  `SPOT_OSMQUERY_MEM`, `SPOT_TAGSEARCH_MEM`, `SPOT_ES_MEM` in `.env`); three log files of 10 MB per container
+  (`SPOT_LOG_MAX_SIZE`, `SPOT_LOG_MAX_FILE`). Check `docker stats` after the first day and raise a limit that is
+  close to its cap: a service killed for memory restarts (`restart: always`) and shows up as restarts in `docker ps`.
+- **The chat API** (RM hand.13 to 16): it is in this compose; `env/chat_api.env` has `LLM_TURN_TIMEOUT=50`;
+  `SPOT_CORS_ORIGINS` is empty by default (the frontend calls from its server; set an origin only for a browser that
+  calls the API directly, never `*`); the built-in rate limit (`SPOT_RATE_LIMIT`, 30 a minute per user) counts per
+  worker in memory, so add a global limit in the reverse proxy (for example 60 requests a minute per address on
+  `/chat`) and TLS there.
+- **Images in CI** (INF10): each repository's `Build image` workflow builds on every pull request and pushes tagged
+  images (`sha-<commit>`, the branch) from `main` and `staging`; its `Tests` workflow runs the unit tests. Pin
+  `*_TAG` in `.env` to a `sha-` tag for a release.
+
 ## Not covered here
 
 - The tag bundle editor (`SPOT-osm-editor`, INF27: it needs a login). It is not in the Lodestar worktrees until

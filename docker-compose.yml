@@ -18,12 +18,27 @@
 # Proxy settings are deployment-specific and live in .env as SPOT_HTTP_PROXY,
 # SPOT_HTTPS_PROXY and SPOT_NO_PROXY. Leave them unset where there is no proxy.
 
+# Log rotation (INF28): Docker keeps every line of a container's output forever by default and
+# fills the disk. Three files of 10 MB per container; SPOT_LOG_MAX_SIZE and SPOT_LOG_MAX_FILE change it.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "${SPOT_LOG_MAX_SIZE:-10m}"
+    max-file: "${SPOT_LOG_MAX_FILE:-3}"
+
+# Limits (INF23): a runaway container cannot take the whole server. The defaults suit the demo's
+# size and the live data; raise them in .env (SPOT_<NAME>_MEM) where a service needs more.
+# Health checks (INF21) are in the images' Dockerfiles; `docker ps` shows (healthy).
+
 services:
   osmquery:
     image: ghcr.io/dw-innovation/spot-osm-query-api:${OSMQUERY_TAG:-main}
     ports:
       - "127.0.0.1:3000:5000"
     restart: "always"
+    logging: *logging
+    mem_limit: ${SPOT_OSMQUERY_MEM:-1g}
+    pids_limit: 512
     env_file:
       - ./env/osmquery.env
     environment:
@@ -34,6 +49,9 @@ services:
     ports:
       - "127.0.0.1:4000:8080"
     restart: "always"
+    logging: *logging
+    mem_limit: ${SPOT_NLP_MEM:-1g}
+    pids_limit: 512
     env_file:
       - ./env/central_nlp.env
     # No host folder over /app/data: the system prompt is the image's, so a prompt change in
@@ -53,11 +71,15 @@ services:
     ports:
       - "127.0.0.1:8000:8000"
     restart: "always"
+    logging: *logging
+    mem_limit: ${SPOT_CHAT_MEM:-1g}
+    pids_limit: 512
     env_file:
       - ./env/chat_api.env
     environment:
-      # Browsers calling the API directly need the frontend's origin here.
-      SPOT_CORS_ORIGINS: "${SPOT_CORS_ORIGINS:-*}"
+      # Only a browser calling the API directly needs the frontend's origin here, never "*" (RM hand.13).
+      # Empty (the default) allows no website: the frontend calls from its server, which CORS does not touch.
+      SPOT_CORS_ORIGINS: "${SPOT_CORS_ORIGINS:-}"
       http_proxy: "${SPOT_HTTP_PROXY:-}"
       https_proxy: "${SPOT_HTTPS_PROXY:-}"
       no_proxy: "${SPOT_NO_PROXY:-}"
@@ -67,6 +89,9 @@ services:
     ports:
       - "127.0.0.1:5000:8080"
     restart: "always"
+    logging: *logging
+    mem_limit: ${SPOT_TAGSEARCH_MEM:-3g}
+    pids_limit: 512
     env_file:
       - ./env/osmtagsearch.env
     volumes:
@@ -91,6 +116,17 @@ services:
     ports:
       - "127.0.0.1:9200:9200"
     restart: "always"
+    logging: *logging
+    # The heap is 1 GB (TS18): the container gets room for it and for the JVM's own memory.
+    mem_limit: ${SPOT_ES_MEM:-2g}
+    pids_limit: 4096
+    healthcheck:
+      # The cluster answers a signed-in request (INF8); "yellow" is normal for one node.
+      test: ["CMD-SHELL", "curl -fsS -u elastic:$$ELASTIC_PASSWORD 'http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow&timeout=5s' >/dev/null"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
     networks:
       # Also on the default network so osmtagsearch can reach it as
       # http://elasticsearch:9200.

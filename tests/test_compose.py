@@ -74,3 +74,32 @@ class DeployCompose(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Session20Hardening(unittest.TestCase):
+    """INF21, INF23, INF28 and RM hand.13: logs rotate, memory is capped, Elasticsearch has a
+    health check, and the chat API's CORS origins are not '*' by default."""
+
+    NAMES = ("osmquery", "central_nlp", "chat_api", "osmtagsearch", "elasticsearch")
+
+    def test_every_service_rotates_its_logs_and_has_a_memory_limit(self):
+        for name in self.NAMES:
+            block = service_block(COMPOSE, name)
+            self.assertIn("logging: *logging", block, name)
+            self.assertRegex(block, r"mem_limit: \$\{SPOT_\w+:-\d+g\}", name)
+            self.assertIn("pids_limit", block, name)
+        self.assertIn('max-size: "${SPOT_LOG_MAX_SIZE:-10m}"', COMPOSE)
+        self.assertIn('max-file: "${SPOT_LOG_MAX_FILE:-3}"', COMPOSE)
+
+    def test_elasticsearch_has_a_signed_in_health_check(self):
+        block = service_block(COMPOSE, "elasticsearch")
+        self.assertIn("healthcheck:", block)
+        self.assertIn("_cluster/health", block)
+
+    def test_the_chat_cors_default_is_not_any_website(self):
+        self.assertNotIn('SPOT_CORS_ORIGINS:-*', COMPOSE)
+        self.assertIn('SPOT_CORS_ORIGINS: "${SPOT_CORS_ORIGINS:-}"', COMPOSE)
+
+    def test_the_chat_turn_timeout_is_in_its_sample(self):
+        sample = (Path(__file__).resolve().parents[1] / "env" / "chat_api.env.example").read_text(encoding="utf-8")
+        self.assertIn("LLM_TURN_TIMEOUT=50", sample)
