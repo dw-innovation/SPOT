@@ -3,7 +3,11 @@
     ./bench quick                  start the stack, the quick set on both paths (1 run), the summary
     ./bench full                   dev, held-out and dialogues (3 runs), the official benchmark (3 runs, both paths)
     ./bench full --real            ... and 300 logged prompts (layer 7, private: counts and seconds only)
-    ./bench offline                no hub, free: the tests of every layer's code and the contract copies
+    ./bench offline [--stack]      no hub, free: the tests of every layer's code, the contract copies, the
+                                   checks of layers 1, 2 and 4 (with the stack up; --stack starts it) and
+                                   every fixed bug's regression case, named by its ID when it comes back
+    ./bench offline --repo <repo>  only one repository's part (its CI job: its fixes and its contract copies)
+    ./bench cases [--bug ID] ...   run some of those checks and regression cases, one line each
     ./bench compare <run> <run>    two bench runs (or two e2e runs) side by side
     ./bench summary <run>          print a bench run's summary again (and rewrite its files)
     ./bench baseline <run>         make a bench run the baseline the others are compared with
@@ -163,9 +167,13 @@ def build_report(settings: BenchSettings, record: dict, base_record: dict | None
     if same_db and base_record.get("official"):
         path = settings.work / base_record["official"] / "official.json"
         off_base = json.loads(path.read_text()) if path.exists() else None
+    offline = record.get("offline")
+    if offline is None and record.get("regressions"):
+        from .cases import layer_verdict
+        offline = {str(layer): layer_verdict(record["regressions"], layer) for layer in (1, 2, 4)}
     return Report(record["name"], record["kind"], record.get("db"), sets, bases, off, off_base,
-                  (base_record or {}).get("name"), offline=record.get("offline"), real=record.get("real"),
-                  scorer=scorer)
+                  (base_record or {}).get("name"), offline=offline, real=record.get("real"),
+                  scorer=scorer, regressions=record.get("regressions"))
 
 
 def publish(settings: BenchSettings, record: dict, base_record: dict | None = None) -> Report:
@@ -199,6 +207,8 @@ def cmd_quick(args, settings: BenchSettings) -> int:
         ensure_stack(args.db)
     record = {"name": name, "kind": "quick", "db": args.db, "started": now(), "sets": {}}
     record["sets"]["quick"] = e2e_run(settings, f"{name}-quick", "quick", "both", args.db, args.runs)
+    if not args.no_cases:
+        record["regressions"] = run_cases(settings, layers=[1, 2, 4])
     record["finished"] = now()
     write_record(settings, record)
     report = publish(settings, record)
@@ -223,6 +233,8 @@ def cmd_full(args, settings: BenchSettings) -> int:
         record["official_spend"] = result.get("spend")
     if args.real:
         record["real"] = real_run(settings, f"{name}-real")
+    if not args.no_cases:
+        record["regressions"] = run_cases(settings, layers=[1, 2, 4])
     record["finished"] = now()
     write_record(settings, record)
     report = publish(settings, record)
@@ -230,43 +242,154 @@ def cmd_full(args, settings: BenchSettings) -> int:
     return 1 if any(s == "fail" for s, _ in report.layer_status().values()) else 0
 
 
-def _pytest(cmd: list[str], env: dict | None = None) -> tuple[bool, str]:
+def _pytest(cmd: list[str], env: dict | None = None, report: Path | None = None) -> tuple[bool, str]:
+    if report is not None:
+        report.parent.mkdir(parents=True, exist_ok=True)
+        report.unlink(missing_ok=True)
+        cmd = cmd + [f"--junitxml={report}"]
     done = subprocess.run(cmd, cwd=REPO, capture_output=True, text=True,
                           env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1", **(env or {})})
     tail = [line for line in done.stdout.splitlines() if " passed" in line or " failed" in line or " error" in line]
     return done.returncode == 0, (tail[-1].strip("= ") if tail else (done.stdout + done.stderr)[-300:].strip())
 
 
-def offline_checks() -> dict:
-    """{layer: (status, text)} of the checks that need no hub and no stack."""
+# What `./bench offline --repo <repository>` checks for one repository (its CI job): the cases of
+# these targets and the unit tests of the bugs fixed there.
+REPO_TARGETS = {"kid2-spot-osm-query-api": ["query API"], "kid2-spot-central-nlp-api": ["NLP"],
+                "kid2-spot-osm-tag-search-api": ["tag search", "tag list"], "kid2-spot-frontend": ["frontend"],
+                "Spot-Chatbot": ["chat"], "SPOT-osm2pgsql-docker": ["data"], "kid2-spot": [],
+                "kid2-spot-analytics": [], "kid2-spot-datageneration": []}
+
+
+def run_cases(settings: BenchSettings, layers=None, repos: bool = False, own_reports=None,
+              unit_repos: list[str] | None = None, cases: bool = True, **select) -> list[dict]:
+    """The checks of layers 1, 2 and 4 and the regression cases (spotbench/cases), as dicts; with
+    `repos` also the fixed bugs' unit tests in the sibling repositories (spotbench/cases/unit.py),
+    with `unit_repos` only those of these repositories."""
+    from .cases import all_cases, run as run_checks, select as pick, unit
+    from .cases.ctx import Ctx
+    ctx = Ctx(settings, log=say)
+    try:
+        chosen = pick(all_cases(), layers=layers, **select) if cases else []
+        if chosen:
+            say(f"{len(chosen)} checks and regression cases (layers {', '.join(sorted({str(c.layer) for c in chosen}))}) ...")
+        results = run_checks(chosen, ctx, log=say)
+        if repos or own_reports is not None or unit_repos:
+            names = unit_repos or (None if repos else ["kid2-spot-benchmark"])
+            results += unit.run(ctx, repos=names, log=say, own_reports=own_reports, bugs=select.get("bugs"))
+    finally:
+        ctx.close()
+    return [r.as_dict() for r in results]
+
+
+def contract_copies(output: str, code: int, settings: BenchSettings | None = None) -> tuple[str, str]:
+    """(status, text) of `python -m e2e schema`: a copy that differs fails; a copy in a repository
+    that is not checked out here (the CI of one repository) is not counted, and without the query
+    API's checkout (the source) nothing is compared."""
+    rows = [line.split(None, 2) for line in output.splitlines() if line.split(None, 1)[:1] and
+            line.split(None, 1)[0] in ("source", "same", "differs", "missing")]
+    if not rows:
+        return ("fail" if code else "ok"), "contract copies: " + output.strip()[-200:]
+    if any(r[0] == "missing" and r[1] == "kid2-spot-osm-query-api" for r in rows):
+        return "none", "contract copies: not compared (no query API checkout, the source)"
+    settings = settings or BenchSettings()
+
+    def checked_out(repository: str) -> bool:
+        folder = {"Spot-Chatbot": settings.chatbot, "kid2-spot-benchmark": REPO}.get(repository, settings.root / repository)
+        return Path(folder).exists()
+
+    bad = [r for r in rows if r[0] == "differs" or (r[0] == "missing" and checked_out(r[1]))]
+    absent = sorted({r[1] for r in rows if r[0] == "missing"} - {r[1] for r in bad})
+    same = sum(r[0] == "same" for r in rows)
+    if bad:
+        return "fail", "contract copies: " + ", ".join(f"{r[1]} {r[0]}" for r in bad) + " (copy the query API's files over them)"
+    return "ok", f"contract copies: {same} equal the query API's" + (f" ({', '.join(absent)} not checked out)" if absent else "")
+
+
+def offline_checks(settings: BenchSettings | None = None, repos: bool = True) -> tuple[dict, list[dict]]:
+    """({layer: (status, text)}, regression results) of everything that needs no hub; layers 1, 2 and
+    the services of layer 4 run when the stack is up and are shown as not run otherwise."""
+    from .cases import layer_verdict
+    settings = settings or BenchSettings()
+    units = settings.work / "bench" / "_units"
     hf = Path(os.getenv("HF_HOME", Path.home() / ".cache" / "huggingface")) / "hub" / "models--cross-encoder--nli-deberta-v3-base"
     hf_env = {"HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"} if hf.exists() else {}
     say("the scorer's tests (layer 3) ...")
     ok3, text3 = _pytest(["uv", "run", "--no-project", "--python", "3.11", "--with", "pytest==8.0.0", "--with-requirements",
                           "benchmarking/requirements.txt", "python", "-m", "pytest", "-q", "-p", "no:cacheprovider",
-                          "benchmarking/tests"], hf_env)
+                          "benchmarking/tests"], hf_env, units / "bench-scorer.xml")
     say("the harness's, the e2e scorer's and the bench's own tests (layers 5 and 6) ...")
     ok5, text5 = _pytest(["uv", "run", "--no-project", "--python", "3.13", "--with", "pytest", "--with", "jsonschema",
-                          "python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "e2e/tests", "spotbench/tests"])
+                          "python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "e2e/tests", "spotbench/tests"],
+                         None, units / "bench-harness.xml")
     say("the copies of the IMR schema and the length vectors (layer 4) ...")
     done = subprocess.run([sys.executable, "-m", "e2e", "schema"], cwd=REPO, capture_output=True, text=True,
                           env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
-    lines = [l for l in done.stdout.splitlines() if l.startswith(("all ", "1 ", "2 ", "3 ", "4 ", "5 "))]
-    return {"3": ("ok" if ok3 else "fail", f"scorer tests: {text3}"),
-            "4": ("ok" if done.returncode == 0 else "fail",
-                  "contract copies: " + ("; ".join(lines) or done.stdout[-200:]) + " (services alone: session 18e)"),
-            "5": ("ok" if ok5 else "fail", f"harness and scorer tests: {text5}"),
-            "6": ("ok" if ok5 else "fail", "the dialogue code is in the same tests")}
+    copies_status, copies = contract_copies(done.stdout, done.returncode, settings)
+    results = run_cases(settings, repos=repos, own_reports=[units / "bench-scorer.xml", units / "bench-harness.xml"])
+
+    def merged(layer: int, ok: bool, text: str) -> tuple[str, str]:
+        status, cases = layer_verdict(results, layer)
+        if not ok:
+            return "fail", f"{text}; {cases}"
+        return (status if status != "none" else "ok"), f"{text}; regression cases: {cases}"
+
+    four_status, four_text = layer_verdict(results, 4)
+    four = ("fail" if "fail" in (copies_status, four_status) else
+            "ok" if "ok" in (copies_status, four_status) else "none",
+            f"{copies}; services alone and regression cases: {four_text}")
+    return {"1": layer_verdict(results, 1), "2": layer_verdict(results, 2),
+            "3": merged(3, ok3, f"scorer tests: {text3}"), "4": four,
+            "5": merged(5, ok5, f"harness and scorer tests: {text5}"),
+            "6": ("ok" if ok5 else "fail", "the dialogue code is in the same tests")}, results
+
+
+def repo_checks(settings: BenchSettings, repo: str) -> tuple[dict, list[dict]]:
+    """./bench offline --repo: what one repository's CI checks, its fixes and its contract copies."""
+    from .cases import layer_verdict
+    if repo not in REPO_TARGETS:
+        raise SystemExit(f"--repo: one of {', '.join(REPO_TARGETS)}")
+    done = subprocess.run([sys.executable, "-m", "e2e", "schema"], cwd=REPO, capture_output=True, text=True,
+                          env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+    copies_status, copies = contract_copies(done.stdout, done.returncode, settings)
+    targets = REPO_TARGETS[repo]
+    results = run_cases(settings, targets=targets, cases=bool(targets), unit_repos=[repo])
+    out = {str(layer): layer_verdict(results, layer) for layer in (1, 2, 4)}
+    status, text = out["4"]
+    out["4"] = ("fail" if "fail" in (copies_status, status) else "ok" if "ok" in (copies_status, status) else "none",
+                f"{copies}; {repo}: {text}")
+    for layer in ("3", "5", "6"):
+        out[layer] = ("none", f"not run (--repo {repo})")
+    return out, results
 
 
 def cmd_offline(args, settings: BenchSettings) -> int:
     name = args.name or default_name("offline")
-    record = {"name": name, "kind": "offline", "db": None, "started": now(), "sets": {}}
-    record["offline"] = offline_checks()
+    if args.stack:
+        ensure_stack(args.db)
+    record = {"name": name, "kind": "offline", "db": stack_db(), "started": now(), "sets": {}}
+    if args.repo:
+        record["repo"] = args.repo
+        record["offline"], record["regressions"] = repo_checks(settings, args.repo)
+    else:
+        record["offline"], record["regressions"] = offline_checks(settings, repos=not args.no_repos)
     record["finished"] = now()
     write_record(settings, record)
     report = publish(settings, record, base_record={})
     return 1 if any(s == "fail" for s, _ in report.layer_status().values()) else 0
+
+
+def cmd_cases(args, settings: BenchSettings) -> int:
+    """Some checks and regression cases, one line each (for a fix, or to see a case fail on old code)."""
+    results = run_cases(settings, layers=args.layer or None, repos=args.units, bugs=args.bug or None,
+                        targets=args.target or None, names=args.name or None)
+    mark = {"pass": "✅", "fail": "❌", "skip": "➖"}
+    for r in results:
+        print(f"{mark[r['status']]} {r['layer']} {r['name']}" + (f" [{', '.join(r['bugs'])}]" if r["bugs"] else "")
+              + (f": {r['detail']}" if r["detail"] else ""))
+    failed = [r for r in results if r["status"] == "fail"]
+    print(f"{len(results) - len(failed)} of {len(results)} pass or were not run; {len(failed)} fail")
+    return 1 if failed else 0
 
 
 def cmd_compare(args, settings: BenchSettings) -> int:
@@ -317,12 +440,24 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--name", help="the bench run's name (default: time and kind)")
         p.add_argument("--db", choices=DATABASES, default=DEFAULT_DB)
         p.add_argument("--no-stack", action="store_true", help="do not start the stack (it must be up)")
+        p.add_argument("--no-cases", action="store_true", help="leave out the checks of layers 1, 2 and 4")
     quick.add_argument("--runs", type=int, default=1)
     full.add_argument("--runs", type=int, default=3)
     full.add_argument("--no-official", action="store_true", help="leave out layer 3")
     full.add_argument("--real", action="store_true", help="also layer 7: 300 logged prompts, privately")
-    offline = sub.add_parser("offline", help="no hub, free: tests and contract copies")
+    offline = sub.add_parser("offline", help="no hub, free: tests, contract copies, layers 1, 2 and 4, regression cases")
     offline.add_argument("--name")
+    offline.add_argument("--stack", action="store_true", help="start the stack first (layers 1, 2 and 4 need it)")
+    offline.add_argument("--db", choices=DATABASES, default=DEFAULT_DB, help="with --stack: the database to start on")
+    offline.add_argument("--no-repos", action="store_true",
+                         help="leave out the fixed bugs' unit tests in the other repositories")
+    offline.add_argument("--repo", help="only what concerns this repository (its CI job): its fixes' cases and tests")
+    cases = sub.add_parser("cases", help="some checks and regression cases, one line each")
+    cases.add_argument("--bug", action="append", help="cases that guard this ID (QA1, NLP1, ...); repeatable")
+    cases.add_argument("--layer", type=int, action="append", help="1, 2 or 4; repeatable")
+    cases.add_argument("--target", action="append", help="data, tag list, query API, tag search, NLP, chat, frontend")
+    cases.add_argument("--name", action="append", help="a part of the case's name; repeatable")
+    cases.add_argument("--units", action="store_true", help="also the fixed bugs' unit tests in the repositories")
     compare = sub.add_parser("compare", help="two bench runs (or two e2e runs) side by side")
     compare.add_argument("run_a")
     compare.add_argument("run_b", help="the run to compare with (the 'before')")
@@ -337,4 +472,5 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     settings = BenchSettings()
     return {"quick": cmd_quick, "full": cmd_full, "offline": cmd_offline, "compare": cmd_compare,
-            "summary": cmd_summary, "baseline": cmd_baseline, "stack": cmd_stack}[args.command](args, settings)
+            "summary": cmd_summary, "baseline": cmd_baseline, "stack": cmd_stack,
+            "cases": cmd_cases}[args.command](args, settings)

@@ -259,6 +259,20 @@ def compact_query(query: dict | None) -> str:
     return "; ".join(parts)
 
 
+# The fixed bugs a kind of e2e case would show again (session 18e): a failing case names them, so a
+# fix that came back on the whole pipeline is said in the summary next to the hop where it broke.
+CATEGORY_BUGS = {
+    "cluster": ("NLP1", "CAP-bug3"), "same_name": ("NLP16", "INF19"), "height_compare": ("QA1", "QA9"),
+    "distance_unit": ("QA2", "NLP5"), "name_nonlatin": ("CAP-bug1",), "name_diacritics": ("CAP-bug1",),
+    "contains": ("CAP-bug4", "INF18"), "colour": ("NLP3", "TS13"), "any_bundle": ("QA20",),
+    "property": ("NLP2", "NLP4", "QA20"), "limit": ("NLP17",), "spatial_term": ("NLP8",),
+}
+
+
+def guards(case: dict) -> tuple[str, ...]:
+    return CATEGORY_BUGS.get(case.get("category") or "", ())
+
+
 def failing_rows(run: SetRun, scorer: Scorer) -> list[dict]:
     """One entry per path and case that failed in at least one run: the first failing run's details."""
     out = {}
@@ -275,7 +289,7 @@ def failing_rows(run: SetRun, scorer: Scorer) -> list[dict]:
                 "set": run.name, "path": s["path"], "case_id": s["case_id"], "kind": kind_of(case),
                 "sentence": case.get("sentence") or " / ".join(case.get("turns") or []),
                 "hop": broke_at(s) or hop_of(s.get("failure")), "reason": s.get("failure"),
-                "failed_runs": 0, "runs": 0,
+                "failed_runs": 0, "runs": 0, "guards": list(guards(case)),
                 "expected": compact_query(gold.get("query")) if gold.get("expect") != "limit" else "a limit, no search",
                 "got": compact_query(got) if got else "(no search)",
                 "gold_imr": gold.get("imr"), "imr": got}

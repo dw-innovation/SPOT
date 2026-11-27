@@ -105,16 +105,17 @@ class Report:
 
     def __init__(self, name: str, kind: str, db: str | None, sets: dict[str, SetRun],
                  bases: dict[str, SetRun | None], official: dict | None, official_base: dict | None,
-                 baseline: str | None, offline: dict | None = None, real: dict | None = None, scorer=None):
+                 baseline: str | None, offline: dict | None = None, real: dict | None = None, scorer=None,
+                 regressions: list[dict] | None = None):
         self.name, self.kind, self.db = name, kind, db
+        self.regressions = regressions or []
         self.sets, self.bases = sets, bases
         self.official, self.official_base = official, official_base
         self.baseline, self.offline, self.real, self.scorer = baseline, offline, real, scorer
 
     # -- statuses -------------------------------------------------------------------------------
     def layer_status(self) -> dict[int, tuple[str, str]]:
-        out = {1: ("none", "built in session 18e"), 2: ("none", "built in session 18e"),
-               4: ("none", "built in session 18e")}
+        out = {1: ("none", "./bench offline"), 2: ("none", "./bench offline"), 4: ("none", "./bench offline")}
         if self.offline:
             for layer, (status, text) in self.offline.items():
                 out[int(layer)] = (status, text)
@@ -198,7 +199,8 @@ class Report:
             shown = sorted(failing, key=lambda e: (-e["failed_runs"] / max(1, e["runs"]), e["case_id"]))[:limit]
             for e in shown:
                 lines.append(f"- `{e['case_id']}` {e['set']} {PATH_NAME.get(e['path'], e['path'])}, "
-                             f"{e['failed_runs']} of {e['runs']} runs, at **{e['hop']}**: {e['reason']}")
+                             f"{e['failed_runs']} of {e['runs']} runs, at **{e['hop']}**: {e['reason']}"
+                             + (f" (guards {', '.join(e['guards'])})" if e.get("guards") else ""))
             if len(failing) > limit:
                 lines.append(f"- and {len(failing) - limit} more (tables.md)")
             worse = [(name, path, case) for name, run in self.sets.items() for path in run.paths()
@@ -210,8 +212,33 @@ class Report:
             lines += ["", self.offline_text()]
         return "\n".join(lines) + "\n"
 
-    def offline_text(self) -> str:
-        return ""
+    def offline_text(self, limit: int = 25) -> str:
+        """The regression cases: how many guard how many fixed bugs, which came back (with the reason),
+        which could not run here and why."""
+        if not self.regressions:
+            return ""
+        results = self.regressions
+        failed = [r for r in results if r["status"] == "fail"]
+        skipped = [r for r in results if r["status"] == "skip"]
+        ids = {b for r in results for b in r["bugs"]}
+        back = sorted({b for r in failed for b in r["bugs"]})
+        lines = [f"## Checks and regression cases ({len(results)}; {len(ids)} fixed bugs by their IDs)", "",
+                 f"{len(results) - len(failed) - len(skipped)} pass, {len(failed)} fail, {len(skipped)} not run here."]
+        if back:
+            lines.append(f"**Came back: {', '.join(back)}.**")
+        for r in failed[:limit]:
+            lines.append(f"- ❌ layer {r['layer']} `{r['name']}`" + (f" [{', '.join(r['bugs'])}]" if r["bugs"] else "")
+                         + f": {r['detail']}")
+        if len(failed) > limit:
+            lines.append(f"- and {len(failed) - limit} more (bench.json)")
+        if skipped:
+            reasons: dict[str, int] = {}
+            for r in skipped:
+                reasons[r["detail"]] = reasons.get(r["detail"], 0) + 1
+            lines.append("")
+            lines.append("Not run here: " + "; ".join(f"{n} × {why}" for why, n in
+                                                       sorted(reasons.items(), key=lambda x: -x[1])[:5]))
+        return "\n".join(lines)
 
     def failing(self) -> list[dict]:
         out = []
