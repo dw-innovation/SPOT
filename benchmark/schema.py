@@ -1,10 +1,16 @@
-"""The IMR schema imr.v1 (INF20) and its copies in the Lodestar checkouts.
+"""The IMR schema imr.v1 (INF20), the number rules' test vectors, and their copies in the
+Lodestar checkouts.
 
 The query API owns `app/schemas/imr.v1.json`, the contract it enforces. The NLP API, the
 frontend, the chat API and this benchmark keep byte-identical copies, each with its own drift
 test; `python -m e2e schema` compares all of them with the source in one go (exit 1 when a copy
 differs or is missing). The gold IMRs of the case sets are checked against this benchmark's
 copy in e2e/tests/test_schema.py.
+
+The query API also owns `app/tests/data/length_vectors.v1.json`, the test vectors of how numbers
+and lengths are read ("1,100 m" is 1100 m); the NLP, the frontend and this benchmark keep
+byte-identical copies and run every vector against their own reader. `python -m e2e schema`
+compares those copies too.
 
 The schema's root is the form the query API runs (area resolved, at least one node);
 `definitions.Draft` is the form before the area is resolved, which the NLP and the frontend's
@@ -28,6 +34,20 @@ COPIES = (
     ("kid2-spot", "e2e/schemas/imr.v1.json"),
 )
 
+VECTORS_COPY = E2E_DIR / "tests" / "data" / "length_vectors.v1.json"
+VECTORS_SOURCE = ("kid2-spot-osm-query-api", "app/tests/data/length_vectors.v1.json")
+VECTORS_COPIES = (
+    ("kid2-spot-central-nlp-api", "tests/data/length_vectors.v1.json"),
+    ("kid2-spot-frontend", "tests/unit/fixtures/length_vectors.v1.json"),
+    ("kid2-spot", "e2e/tests/data/length_vectors.v1.json"),
+)
+
+# what is compared: (label, source, copies)
+FAMILIES = {
+    "imr": ("the query API's schema", SOURCE, COPIES),
+    "lengths": ("the query API's length vectors", VECTORS_SOURCE, VECTORS_COPIES),
+}
+
 
 def load(path: Path = COPY) -> dict:
     return json.loads(path.read_text("utf-8"))
@@ -46,13 +66,15 @@ def checkout(settings: Settings, repository: str) -> Path:
     return settings.root / repository
 
 
-def check(settings: Settings) -> list[tuple[str, Path, str]]:
-    """(repository, file, state) for the source and every copy; state is "source", "same",
-    "differs" or "missing" ("missing" for the source too when its checkout lacks it)."""
-    source = checkout(settings, SOURCE[0]) / SOURCE[1]
-    rows = [(SOURCE[0], source, "source" if source.exists() else "missing")]
+def check(settings: Settings, family: str = "imr") -> list[tuple[str, Path, str]]:
+    """(repository, file, state) for the source and every copy of one family ("imr" or
+    "lengths"); state is "source", "same", "differs" or "missing" ("missing" for the source too
+    when its checkout lacks it)."""
+    _, source_at, copies = FAMILIES[family]
+    source = checkout(settings, source_at[0]) / source_at[1]
+    rows = [(source_at[0], source, "source" if source.exists() else "missing")]
     reference = source.read_bytes() if source.exists() else None
-    for repository, relative in COPIES:
+    for repository, relative in copies:
         path = checkout(settings, repository) / relative
         if not path.exists():
             state = "missing"
@@ -64,14 +86,18 @@ def check(settings: Settings) -> list[tuple[str, Path, str]]:
     return rows
 
 
-def main(settings: Settings) -> int:
-    rows = check(settings)
-    for repository, path, state in rows:
-        print(f"{state:8s} {repository:28s} {path}")
-    bad = [row for row in rows if row[2] in ("differs", "missing")]
-    if bad:
-        print(f"{len(bad)} of {len(rows)} not in line with the query API's schema: copy "
-              f"{SOURCE[0]}/{SOURCE[1]} over them")
-        return 1
-    print(f"all {len(rows) - 1} copies equal the query API's schema")
-    return 0
+def main(settings: Settings, families=tuple(FAMILIES)) -> int:
+    failed = False
+    for family in families:
+        label, source_at, _ = FAMILIES[family]
+        rows = check(settings, family)
+        for repository, path, state in rows:
+            print(f"{state:8s} {repository:28s} {path}")
+        bad = [row for row in rows if row[2] in ("differs", "missing")]
+        if bad:
+            print(f"{len(bad)} of {len(rows)} not in line with {label}: copy "
+                  f"{source_at[0]}/{source_at[1]} over them")
+            failed = True
+        else:
+            print(f"all {len(rows) - 1} copies equal {label}")
+    return 1 if failed else 0
