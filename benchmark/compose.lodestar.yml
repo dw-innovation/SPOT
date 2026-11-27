@@ -113,7 +113,7 @@ services:
       - sh
       - -c
       - >-
-        python -m app.search_engine.index --index_manual_mappings --clear_index
+        python -m app.search_engine.index --index_manual_mappings
         --index_name manual_mapping_v5 --fpath /e2e/manual_mapping.jsonl
         --config_settings es_configs/manual_mapping/settings.json
         --config_mappings es_configs/manual_mapping/mappings.json
