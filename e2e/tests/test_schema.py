@@ -51,13 +51,20 @@ def test_every_gold_imr_fits_the_schema():
         assert resolved.is_valid(ready), (where, [e.message for e in resolved.iter_errors(ready)][:3])
 
 
-def _tree(tmp_path: Path, contents: dict[str, bytes | None]) -> Settings:
+def _tree(tmp_path: Path, contents: dict[str, bytes | None], vectors: dict[str, bytes | None] | None = None) -> Settings:
     root = tmp_path / "lodestar"
     for repository, relative in (schema.SOURCE, *schema.COPIES):
         if repository in ("kid2-spot", "Spot-Chatbot"):
             continue
         data = contents.get(repository, b"{}")
         if data is not None:
+            path = root / repository / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+    own = schema.VECTORS_COPY.read_bytes()
+    for repository, relative in (schema.VECTORS_SOURCE, *schema.VECTORS_COPIES):
+        data = (vectors or {}).get(repository, own)
+        if repository != "kid2-spot" and data is not None:
             path = root / repository / relative
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
@@ -92,6 +99,26 @@ def test_a_missing_source_fails(tmp_path, monkeypatch):
     states = dict((r, s) for r, _, s in schema.check(settings))
     assert states["kid2-spot-osm-query-api"] == "missing"
     assert schema.main(settings) == 1
+
+
+def test_the_length_vectors_are_the_query_apis():
+    source = os.getenv("LENGTH_VECTORS_SOURCE")
+    source = Path(source) if source else REPO_DIR.parent.joinpath("kid2-spot-osm-query-api", *schema.VECTORS_SOURCE[1].split("/"))
+    if not source.exists():
+        pytest.skip(f"the query API's length vectors are not checked out at {source} (set LENGTH_VECTORS_SOURCE)")
+    assert schema.VECTORS_COPY.read_bytes() == source.read_bytes()
+
+
+def test_check_names_a_length_vectors_copy_that_differs(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("SPOT_CHATBOT_DIR", str(tmp_path / "Spot-Chatbot"))
+    own = schema.COPY.read_bytes()
+    settings = _tree(tmp_path, {name: own for name, _ in (schema.SOURCE, *schema.COPIES)},
+                     {"kid2-spot-central-nlp-api": b'{"edited": true}'})
+    states = {repository: state for repository, _, state in schema.check(settings, "lengths")}
+    assert states == {"kid2-spot-osm-query-api": "source", "kid2-spot-central-nlp-api": "differs",
+                      "kid2-spot-frontend": "same", "kid2-spot": "same"}
+    assert schema.main(settings) == 1
+    assert "not in line with the query API's length vectors" in capsys.readouterr().out
 
 
 def test_the_draft_form_keeps_the_definitions():

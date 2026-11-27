@@ -7,7 +7,7 @@
     python -m e2e diff <run A> <run B>
     python -m e2e gold build                     # gold IMRs, reference SQL, gold ids, the sets
     python -m e2e gold check --db osm_prod       # validate, re-check sampled ids, the query API's view
-    python -m e2e schema                         # every copy of the IMR schema equals the query API's
+    python -m e2e schema                         # every copy of the IMR schema and the length vectors equals the query API's
 
 A run writes $LODESTAR_WORK/e2e/runs/<run id>/rows.jsonl (one row per case and run: every hop's
 input, output, status, error and time, under one request id), meta.json (settings, the stack's
@@ -280,7 +280,7 @@ def main(argv: list[str] | None = None) -> int:
     gold_cmd.add_argument("--case", action="append", help="build: only recompute the ids of this case")
     gold_cmd.add_argument("--out", help="check: report file (default: $LODESTAR_WORK/e2e/gold/check.<db>.jsonl)")
 
-    sub.add_parser("schema", help="compare every copy of the IMR schema imr.v1 with the query API's")
+    sub.add_parser("schema", help="compare every copy of the IMR schema imr.v1 and of the length vectors with the query API's")
 
     browser_cmd = sub.add_parser("browser", help="the real frontend in headless Chromium against the stack")
     browser_cmd.add_argument("rest", nargs=argparse.REMAINDER, help="--keep, --headed, --no-start")

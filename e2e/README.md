@@ -114,7 +114,8 @@ rows). The rules are in `e2e/score.py`'s docstring; in short:
   equal, same bundle in the tag index, or one name's words within the other's), types, tags (the
   bundle's filters), properties (the other filters), cluster (minPoints, maxDistance), edges
   (type, distance in metres, direction of "contains"); "perfect" is all of them. Nodes are paired
-  by their filters, never by name, then by id.
+  by their filters, never by name, then by id. Distances and lengths are read by the query API's
+  rules (`e2e/lengths.py`: "1,100 m" is 1100 m).
 - **tag match**: cases where every node has the gold bundle, and the share of gold nodes that
   have it.
 - **result**: precision, recall and F1 of the returned OSM ids against the union of the gold ids;
@@ -217,6 +218,12 @@ API and this benchmark (`e2e/schemas/imr.v1.json`) keep byte-identical copies, e
 drift test. `python -m e2e schema` compares all of them with the source at once (exit 1 when one
 differs or is missing); `e2e/tests/test_schema.py` checks every gold IMR of the sets against the
 draft form, and against the root once an outline or box is filled in.
+
+The query API also owns the test vectors of how numbers and lengths are read
+(`app/tests/data/length_vectors.v1.json`: "1,100 m" is 1100 m, "1,5 km" 1500 m, "1.000 m" 1 m).
+The NLP API, the frontend and this benchmark (`e2e/tests/data/length_vectors.v1.json`) keep
+byte-identical copies and run every vector against their own reader (here `e2e/lengths.py`,
+which the scorer uses); `python -m e2e schema` compares these copies too.
 
 All containers (`spot-lodestar-*`) use the host network and listen on 127.0.0.1 only:
 

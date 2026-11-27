@@ -61,6 +61,7 @@ from typing import Any
 
 from . import cases as case_sets
 from . import gold as gold_mod
+from . import lengths
 from .compare import read_rows, truncated_sets
 from .geocode import GeocodeCache, GeocodeCacheMiss
 
@@ -71,32 +72,31 @@ FIELDS = ("area", "nodes", "names", "types", "tags", "properties", "cluster", "e
 SPLITS = ("dev", "heldout")
 LLM_HOPS = ("nlp", "chat")
 
-UNITS = dict(gold_mod.UNITS, **{"metre": 1.0, "meter": 1.0, "kms": 1000.0, "yds": 0.9144, "mtr": 1.0})
-
-
 # ---------------------------------------------------------------------------------------------
 # Small readers
 
 
 def metres(text) -> float | None:
-    """A distance in metres from "100 m", "1.5 km", "1,5 km", "250 yards", 30; None if unreadable."""
-    if isinstance(text, (int, float)) and not isinstance(text, bool):
-        return float(text)
-    match = re.fullmatch(r"\s*(-?\d+(?:[.,]\d+)?)\s*([A-Za-z]*)\s*", str(text or ""))
-    if not match:
-        return None
-    number = float(match.group(1).replace(",", "."))
-    unit = match.group(2).lower() or "m"
-    return number * UNITS[unit] if unit in UNITS else None
+    """A length in metres from "100 m", "1.5 km", "1,5 km", "1,100 m", "250 yards", 30, by the
+    query API's rules (e2e/lengths.py: "1,100 m" is 1100 m); None if unreadable. Negative values
+    read (an elevation): the scorer compares, it does not refuse."""
+    return lengths.parse_length(text, allow_negative=True)
 
 
 def norm_value(value) -> str:
+    """A filter value in a comparable form: casefolded, and a number with a length unit in
+    metres ("1,5 km" and "1500 m" are "1500 m")."""
     text = re.sub(r"\s+", " ", str(value).strip()).casefold()
-    if re.fullmatch(r"-?\d+(?:[.,]\d+)?\s*[a-z]+", text):
+    if lengths.parse_number(text) is None:
         found = metres(text)
         if found is not None:
-            return f"{found:g} m"
+            return metre_text(found)
     return text
+
+
+def metre_text(found: float) -> str:
+    """1500.0 -> "1500 m", 0.3048 -> "0.3048 m" (to the micrometre, no exponent)."""
+    return f"{found:.6f}".rstrip("0").rstrip(".") + " m"
 
 
 def canon(block) -> Any:
