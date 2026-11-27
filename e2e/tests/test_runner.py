@@ -99,6 +99,19 @@ def test_oneshot_stops_at_the_first_failing_hop(hop):
     assert row["final"] is None
 
 
+def test_oneshot_stops_after_an_answer_with_nothing_to_search():
+    # the frontend (NaturalLanguageTransformationStep) shows the NLP's message and stops
+    class EmptyHops(StubHops):
+        def nlp(self, sentence, request_id):
+            result = super().nlp(sentence, request_id)
+            result.output["imr"]["nodes"] = []
+            return result
+
+    row = run_case(ONE, "oneshot", EmptyHops())
+    assert [h["hop"] for h in row["hops"]] == ["nlp"]
+    assert row["status"] == "ok" and row["final"] is None
+
+
 def test_area_missing_from_the_cache_is_a_harness_error():
     row = run_case(ONE, "oneshot", StubHops(area="missing"))
     assert row["status"] == "harness_error"

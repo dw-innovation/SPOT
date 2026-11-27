@@ -161,6 +161,9 @@ def run_oneshot(case: Case, hops, trace: Trace) -> dict | None:
     if not nlp.ok:
         return None
     imr = nlp.output["imr"]
+    if isinstance(imr.get("nodes"), list) and not imr["nodes"]:
+        # nothing to search (a refusal): the frontend shows the NLP's message and stops here
+        return None
     if not _validate(trace, hops, imr, 0).ok:
         return None
     spot_query = _geocode(trace, hops, case, imr, 0)
