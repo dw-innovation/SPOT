@@ -113,3 +113,15 @@ def test_sync_and_merge(bridge):
     assert merged["spotQuery"]["area"] == spot_query["area"]           # the selected outline stays
     assert merged["spotQuery"]["nodes"][0] == spot_query["nodes"][0]   # an unchanged entity keeps its node
     assert merged["spotQuery"]["nodes"][1]["filters"] == ["park"]
+
+
+def test_merge_after_an_empty_first_answer_picks_the_area(bridge):
+    # the chat's first answer had no entities: nothing was searched, no outline was picked
+    empty = {"area": {"type": "area", "value": "Bonn"}, "entities": [], "relations": []}
+    current = {"area": {"type": "area", "value": "Bonn"}, "nodes": [], "edges": []}
+    received = {**empty, "entities": [{"id": 0, "name": "cafe", "type": "nwr"}]}
+    imr = {"area": {"type": "area", "value": "Bonn"}, "edges": [],
+           "nodes": [{"id": 0, "name": "cafe", "type": "nwr", "filters": ["cafe"]}]}
+    answer, _ = bridge.request("merge", None, current=current, sent=empty, received=received, imr=imr)
+    assert answer["ok"] and answer["result"]["areaChanged"] is True
+    assert answer["result"]["spotQuery"]["area"] == imr["area"]

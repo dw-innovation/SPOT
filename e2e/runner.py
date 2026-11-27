@@ -8,9 +8,10 @@ model's raw output (`rawOutput`) and the IMR with tag filters (`imr`).
 Chat path, first message (the same steps, the chat route instead of the NLP):
     chat -> convert -> validate -> geocode -> run
 `convert` is the frontend's chatQueryToSpotQuery (tag search calls listed under `fetches`).
+A first answer without entities (a question back) starts the chat without a search.
 Each later message (ChatPanel): sync (syncChatQuery) -> chat -> convert; then, only when the chat
-says `changed`: merge (mergeChatTurn) -> validate -> geocode (only if the area changed) -> run.
-A turn with `changed: false` keeps the search and the map as they are.
+says `changed`: merge (mergeChatTurn) -> validate -> geocode (only if the area changed, or none
+was picked yet) -> run. A turn with `changed: false` keeps the search and the map as they are.
 
 A case stops at the first hop that fails, as the user would be stuck there: the row's status is
 "failed" with that hop. "harness_error" means the harness could not run the case (an area name
@@ -198,6 +199,12 @@ def run_chat(case: Case, hops, trace: Trace) -> dict | None:
             return None
         imr = convert.output
         if sent is None:  # the first message: NaturalLanguageTransformationStep, then NamedArea
+            if isinstance(imr.get("nodes"), list) and not imr["nodes"]:
+                # an answer without a search (a question back): the frontend shows the reply and
+                # waits; the next message searches, with the area picked then (firstAnswerStep)
+                chat_query, history = received, chat.output.get("history") or []
+                spot_query = imr
+                continue
             if not _validate(trace, hops, imr, turn).ok:
                 return None
             chat_query, history = received, chat.output.get("history") or []
