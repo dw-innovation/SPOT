@@ -1,7 +1,7 @@
 -- g054: 4 bakeries within 300 m of each other in Köln
 -- {area} = the recorded outline of the area, {utm} = its UTM zone
 WITH area AS MATERIALIZED (SELECT {area} AS g),
-n0 AS MATERIALIZED (SELECT p.primitive_type || '/' || p.node_id AS osm_id, p.geom FROM planet p, area WHERE ST_Intersects(p.geom, area.g) AND ((lower((tags->>'shop')) = lower('bakery') OR lower('bakery') = ANY(regexp_split_to_array(lower((tags->>'shop')), '\s*;\s*'))))),
+n0 AS MATERIALIZED (SELECT p.primitive_type || '/' || p.node_id AS osm_id, p.geom FROM planet p, area WHERE ST_Intersects(p.geom, area.g) AND ((lower((tags->>'shop')) = lower('bakery') OR lower('bakery') = ANY(regexp_split_to_array(lower((tags->>'shop')), '\s*;\s*'))) OR (lower((tags->>'shop')) = lower('pastry') OR lower('pastry') = ANY(regexp_split_to_array(lower((tags->>'shop')), '\s*;\s*'))))),
 c0 AS MATERIALIZED (SELECT osm_id, geom, ST_ClusterDBSCAN(ST_Transform(geom, {utm}), eps := 300.0, minpoints := 4) OVER () AS cid FROM n0),
 u0 AS MATERIALIZED (SELECT 'cluster/0/' || cid AS uid, ST_Centroid(ST_Collect(geom)) AS geom, array_agg(osm_id) AS members FROM c0 WHERE cid IS NOT NULL GROUP BY cid),
 result AS (SELECT 0 AS node, uid, members FROM u0)
