@@ -215,7 +215,7 @@ def run(settings: Settings, folder: Path, headed: bool = False) -> Report:
     report = Report(folder)
     cache = GeocodeCache(settings.geocode_dir)
     # The test user answers the storing question afresh in every run (decision I).
-    mongo_eval("db.consents.deleteMany({})")
+    mongo_eval("db.consents.deleteMany({}); db.flag_reports.deleteMany({})")
     started = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
     with sync_playwright() as p:
         browser = launch_chromium(p, headless=not headed)

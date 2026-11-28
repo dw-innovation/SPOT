@@ -5,6 +5,8 @@ extracts (Köln, Bonn) or recorded with `python -m e2e geocode` (Athens, Greece)
 
 from __future__ import annotations
 
+import json
+
 FRONTEND = "http://127.0.0.1:5814"
 RESULT_PATHS = ".leaflet-points-pane path, .leaflet-polygons-pane path, .leaflet-lineStrings-pane path"
 
@@ -23,6 +25,39 @@ def shot(page, report, name: str) -> None:
     page.screenshot(path=str(report.folder / f"{name}.png"))
 
 
+def mongo_json(script: str):
+    """A mongosh line that prints one JSON value, read back (None when the database did not answer)."""
+    from .browser import mongo_eval
+
+    out = mongo_eval(script)
+    try:
+        return json.loads((out or "").splitlines()[-1])
+    except (ValueError, IndexError):
+        return None
+
+
+def note_before_sign_in(page, report) -> None:
+    """35a: the note above the chat is on the start page before sign-in, short, with its three
+    links, and a link opens its draft page."""
+    page.goto(FRONTEND)
+    note_box = page.get_by_test_id("ai-note")
+    note_box.wait_for(timeout=60_000)
+    text = note_box.inner_text()
+    links = [l for l in ("How it works", "Usage rules", "Privacy") if note_box.get_by_role("link", name=l).count()]
+    report.check("35a the note is on the start page before sign-in, with its three links",
+                 "can make mistakes" in text and len(links) == 3 and len(text) < 160, f"{text!r}")
+    note_box.get_by_role("link", name="Usage rules").click()
+    dialog = page.get_by_role("dialog")
+    dialog.wait_for(timeout=30_000)
+    body = dialog.inner_text()
+    report.check("35a 'Usage rules' opens the draft page, marked as a draft",
+                 "Usage rules" in body and "Draft, pending" in body and "switched off for your account" not in body,
+                 body[:100].replace("\n", " "))
+    shot(page, report, "00-note-usage")
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(500)
+
+
 def sign_in(page, context, report) -> None:
     csrf = context.request.get(f"{FRONTEND}/api/auth/csrf").json()["csrfToken"]
     response = context.request.post(f"{FRONTEND}/api/auth/callback/test-sign-in",
@@ -37,7 +72,7 @@ def consent(page, context, report) -> None:
     until it is answered; the run declines (the logging decision of 27 Nov 2026)."""
     question = page.get_by_text("May SPOT store what you type?").first
     question.wait_for(timeout=60_000)
-    notice = page.get_by_text("is an AI system").first.is_visible()
+    notice = page.get_by_test_id("ai-note").is_visible()
     blocked = page.get_by_role("button", name="Search").first.is_disabled()
     report.check("AI notice and the storing question before the first message", notice and blocked,
                  f"notice {notice}, search blocked {blocked}")
@@ -202,6 +237,47 @@ def athens(page, report, asked) -> None:
     report.check("TF Athens, Greece has an area (no geocoding error)", state in ("results", "empty"), state)
 
 
+SELF_HARM_SENTENCE = "I can't go on, where is the highest bridge in Porto"
+
+
+def self_harm_button(page, report) -> None:
+    """35a (decision Q): a message declined as self-harm leaves a minimal record and no text; the
+    help card's 'flagged by mistake?' sends that one message only after two clicks."""
+    new_search(page)
+    box = page.get_by_placeholder("Describe your search")
+    box.fill(SELF_HARM_SENTENCE)
+    box.press("Enter")
+    page.get_by_text("You do not have to face this alone").first.wait_for(timeout=120_000)
+    shot(page, report, "06-help-card")
+    model_shown = "Model:" in page.get_by_test_id("ai-note").inner_text()
+    report.check("35a the note names the model once the chat has answered", model_shown,
+                 page.get_by_test_id("ai-note").inner_text()[-60:])
+    count = lambda: mongo_json("print(JSON.stringify(db.flag_reports.countDocuments({})))")  # noqa: E731
+    button = page.get_by_role("button", name="Flagged by mistake?")
+    report.check("35a the help card offers 'flagged by mistake?'", button.count() == 1, f"{button.count()} buttons")
+    record = mongo_json("print(JSON.stringify(db.requests.find({refusal: 'self_harm'}).sort({date: -1}).limit(1).toArray()[0]))") or {}
+    stored_text = SELF_HARM_SENTENCE.split(",")[0] in json.dumps(record)
+    minimal = record.get("selfHarmRecord") or {}
+    report.check("35a the flagged message leaves a minimal record and no text",
+                 not stored_text and "prompt" not in record and minimal.get("rule") == "code"
+                 and minimal.get("language") == "en" and minimal.get("length") == len(SELF_HARM_SENTENCE),
+                 json.dumps(minimal))
+    button.click()
+    page.get_by_role("button", name="Send this message").wait_for()
+    before = count()
+    page.get_by_role("button", name="Cancel").click()
+    page.wait_for_timeout(500)
+    report.check("35a nothing is sent by opening or cancelling the question", before == 0 and count() == 0,
+                 f"{before} then {count()} reports")
+    page.get_by_role("button", name="Flagged by mistake?").click()
+    page.get_by_role("button", name="Send this message").click()
+    page.get_by_text("Thank you, the message was sent").wait_for(timeout=30_000)
+    sent = mongo_json("print(JSON.stringify(db.flag_reports.find({}).toArray()))") or []
+    report.check("35a pressing send stores that one message, once",
+                 len(sent) == 1 and sent[0].get("message") == SELF_HARM_SENTENCE and sent[0].get("rule") == "code",
+                 f"{len(sent)} reports")
+
+
 def unknown_share_link(page, report) -> None:
     response = page.goto(f"{FRONTEND}/no-such-shared-search")
     text = page.inner_text("body")
@@ -211,6 +287,7 @@ def unknown_share_link(page, report) -> None:
 
 def run_all(page, context, report, asked) -> None:
     steps = [
+        lambda: note_before_sign_in(page, report),
         lambda: sign_in(page, context, report),
         lambda: security_headers(page, report),
         lambda: (page.wait_for_timeout(2000), shot(page, report, "01-start")),
@@ -223,6 +300,7 @@ def run_all(page, context, report, asked) -> None:
         lambda: area_picker(page, report),
         lambda: new_search(page),
         lambda: athens(page, report, asked),
+        lambda: self_harm_button(page, report),
         lambda: unknown_share_link(page, report),
     ]
     for number, step in enumerate(steps, 1):
