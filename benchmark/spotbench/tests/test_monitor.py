@@ -440,3 +440,14 @@ def test_a_known_weak_case_is_shown_but_does_not_turn_the_canary_red(settings, t
     monkeypatch.setattr(canary, "run_case", lambda case, path, hops: row(path, "ok", []))
     summary, _, _ = canary.run_canary(settings, paths=("oneshot",), cases_file=file, hops=object(), log=lambda x: None)
     assert not summary["ok"] and summary["detail"].startswith("oneshot/a:") and "/w:" not in summary["detail"]
+
+
+def test_the_token_and_the_secret_are_not_on_the_docker_command_line(monkeypatch, tmp_path):
+    from e2e.config import Settings
+    from e2e.frontend import FrontendBridge
+    monkeypatch.setenv("BRIDGE_AUTHORIZATION", "Bearer tok-secret-123")
+    monkeypatch.setattr(net, "service_secret", lambda: "the-services-secret")
+    bridge = FrontendBridge(Settings(node="docker", frontend=tmp_path))
+    args = bridge.command()
+    assert not any("tok-secret-123" in a or "the-services-secret" in a for a in args)
+    assert "BRIDGE_AUTHORIZATION" in args and bridge._env["BRIDGE_AUTHORIZATION"] == "Bearer tok-secret-123"

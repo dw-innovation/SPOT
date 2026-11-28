@@ -47,10 +47,11 @@ class FrontendBridge:
         if self.settings.node == "docker":
             args = ["docker", "run", "--rm", "-i", "--network", "host", "--name",
                     f"spot-lodestar-frontend-code-{os.getpid()}", "--user", f"{os.getuid()}:{os.getgid()}"]
-            for key, value in env.items():
-                args += ["-e", f"{key}={value}"]
+            for key in env:   # the values go through the process environment, not the command line (ps, inspect)
+                args += ["-e", key]
             args += ["-v", f"{self.settings.frontend}:/frontend:ro", "-v", f"{NODE_DIR}:/bridge:ro",
                      self.settings.node_image, "node", "--import", "/bridge/register.mjs", "/bridge/bridge.mjs"]
+            self._env = env
             return args
         self._env = env
         return [self.settings.node, "--import", str(NODE_DIR / "register.mjs"), str(NODE_DIR / "bridge.mjs")]
