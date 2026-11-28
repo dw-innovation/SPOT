@@ -2,7 +2,9 @@
 #   docker compose -f monitor/compose.yml up -d --build). Settings come from ../monitor.env (git-ignored;
 # start from monitor.env.example). The dashboard listens on 127.0.0.1:8088 only: put the TLS proxy in front of it.
 # Host networking, as the Lodestar stack: the monitor reaches the services at the addresses of monitor.env as the
-# host does (127.0.0.1 ports or public URLs); on a bridge network 127.0.0.1 would be the container itself.
+# host does (127.0.0.1 ports or public URLs); on a bridge network 127.0.0.1 would be the container itself. The
+# dashboard binds MONITOR_DASHBOARD_BIND of monitor.env (127.0.0.1 by default; a proxy in a bridge network needs the
+# host's address on that network, for example the docker0 gateway, with a firewall that keeps it off the internet).
 # The one place of the monitor's results is the volume `monitor-data` (the SQLite store, the dashboard file).
 name: spot-monitor
 services:
@@ -15,7 +17,6 @@ services:
     env_file: ../monitor.env
     environment:
       MONITOR_FOLDER: /data/monitor
-      MONITOR_DASHBOARD_BIND: 127.0.0.1
       MONITOR_DASHBOARD_PORT: ${MONITOR_DASHBOARD_PORT:-8088}
       MONITOR_NODE: node
       MONITOR_FRONTEND_CHECKOUT: /frontend
