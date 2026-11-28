@@ -294,7 +294,9 @@ The tag search index is filled from the tag search repository's committed index 
 (`LODESTAR_TAG_INDEX`, default `kid2-spot-osm-tag-search-api/datasets/imr-tag-search-indices.jsonl`,
 which `app.search_engine.bundle_sheet` makes from its bundle sheet `datasets/SPOT_OSM-tag-bundles.csv`,
 a copy of the five used columns of the canonical key table) with its own `app.search_engine.index`;
-the colour index from its `datasets/colour_bundles.csv`.
+the colour index from its `datasets/colour_bundles.csv`. The tag search scores with its own defaults
+(S1 with the "no match" threshold, session 26); `LODESTAR_SEARCH_FUSION=sum` and `LODESTAR_SEARCH_NO_MATCH=<score>`
+set its `SEARCH_FUSION` and `SEARCH_NO_MATCH` (`stack.sh up` again to apply them).
 
 ## The service token and Elasticsearch's login (session 19)
 
