@@ -197,6 +197,9 @@ wheelchair flag, a surface value, lit; g151 was a limit case until CAP-c4, g247 
 the stack's pinned Monday 10:30 (`OPENING_HOURS_NOW`, `LODESTAR_OPENING_NOW`), so the gold ids do not change with
 the day; the gold reads the tag with the query API's `spot_open_at` (applied to the database before the reference SQL
 runs) and checks sampled ids with its own plain reading (`gold.open_at`).
+`shapes` and `alternatives` (CAP-c6, CAP-c7, CAP-c12: g248-g256, streets that cross a river, bridges over a railway, the
+corner of two named streets, a cafe between a bank and a pharmacy (two distances), a band along a river, and "A or B"
+as one node with an `or` of the names' filters; the gold reads an `intersects` edge as a shared point, `ST_Intersects`).
 `several_areas` (g138-g140) were limit cases until CAP-c3; they are searches of several places now. The harness
 looks a circle, a band and several places up as the frontend does (`GeocodeCache.resolve`, mirroring
 `resolveFlexibleArea` in src/lib/areaResolve.ts: a circle's centre from the coordinates in its name, else Nominatim's

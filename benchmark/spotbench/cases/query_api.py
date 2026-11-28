@@ -422,6 +422,23 @@ def _(ctx):
             f"{len(ids(rare))} castles in 41,000 km²; benches refused with counts")
 
 
+@case("query-api-intersects", layer=4, target="query API", bugs=("CAP-c6",), needs=NEEDS)
+def _(ctx):
+    """An 'intersects' edge finds the roads and the rivers that share a point; every road found does cross a river
+    found (checked with the database's own ST_Intersects), and the other direction is the same answer."""
+    road, river = nwr(0, "road", leaf("highway", "***any***")), nwr(1, "river", leaf("waterway", "river"))
+    small = [7.05, 50.70, 7.13, 50.75]      # fewer than the 500 rows a set is cut at, so both runs see the same rows
+    cross = ctx.run(imr([road, river], [{"source": 0, "target": 1, "type": "intersects"}], bbox=small))
+    back = ctx.run(imr([road, river], [{"source": 1, "target": 0, "type": "intersects"}], bbox=small))
+    roads = ids(cross, "road")
+    check(roads and roads == ids(back, "road"), f"roads {len(roads)} vs {len(ids(back, 'road'))} in the other direction")
+    listed = "ARRAY[" + ", ".join("'" + r + "'" for r in sorted(roads)) + "]"
+    bad = ctx.sql("SELECT count(*) AS n FROM planet s WHERE (s.primitive_type || '/' || s.node_id) = ANY(" + listed + ") "
+                  "AND NOT EXISTS (SELECT 1 FROM planet r WHERE r.tags->>'waterway' = 'river' AND ST_Intersects(s.geom, r.geom))")[0]["n"]
+    check(bad == 0, f"{bad} roads found do not meet a river")
+    return f"{len(roads)} roads cross {len(ids(cross, 'river'))} rivers in a part of Bonn"
+
+
 @case("query-api-opening-hours", layer=4, target="query API", bugs=("CAP-c4",), needs=NEEDS)
 def _(ctx):
     """opening_hours = "open now" (the stack's pinned Monday 10:30), "open sunday 10:00" and "open sunday" find the

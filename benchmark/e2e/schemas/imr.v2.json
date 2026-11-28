@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "urn:spot:imr:v2",
   "title": "SPOT IMR v2",
-  "description": "The search a SPOT query runs: an area, the objects to find (nodes) and how they relate (edges). This file is owned by the query API, which enforces it; the NLP API, the frontend, the chat API and the end-to-end benchmark keep byte-identical copies with a drift check. The root schema is the form /run-spot-query and /get-pg-query accept (the area resolved to a polygon or a box, at least one node). definitions.Draft is the form before the area is resolved: what the NLP API and the chat conversion produce and /validate-spot-query accepts (an area by name, a bbox area without its box, no nodes for an answer with nothing to search). Fields not named here are allowed and ignored. Change the version in $id and in the file name for a change that rejects what the previous version accepted, or that a reader of the previous version cannot read. v2 adds three kinds of area to v1: a circle around a point, a band along a line and several areas at once. Every v1 document is a v2 document as it is, so the move from v1 to v2 rewrites no stored query.",
+  "description": "The search a SPOT query runs: an area, the objects to find (nodes) and how they relate (edges). This file is owned by the query API, which enforces it; the NLP API, the frontend, the chat API and the end-to-end benchmark keep byte-identical copies with a drift check. The root schema is the form /run-spot-query and /get-pg-query accept (the area resolved to a polygon or a box, at least one node). definitions.Draft is the form before the area is resolved: what the NLP API and the chat conversion produce and /validate-spot-query accepts (an area by name, a bbox area without its box, no nodes for an answer with nothing to search). Fields not named here are allowed and ignored. Change the version in $id and in the file name for a change that rejects what the previous version accepted, or that a reader of the previous version cannot read. v2 adds three kinds of area to v1: a circle around a point, a band along a line and several areas at once, and one kind of edge, 'intersects' (two objects that meet or cross). Every v1 document is a v2 document as it is, so the move from v1 to v2 rewrites no stored query.",
   "definitions": {
     "Condition": {
       "description": "One tag test, e.g. amenity = cafe. 'name' is an optional label.",
@@ -83,12 +83,29 @@
       },
       "required": ["source", "target", "type"]
     },
+    "IntersectsEdge": {
+      "description": "The source and the target meet: they share at least one point (a street that crosses a river, a bridge over a river, two streets that meet at a corner, a path through a park). Without direction; the user's word for it is the spatial_term.",
+      "type": "object",
+      "properties": {
+        "source": { "type": "number" },
+        "target": { "type": "number" },
+        "type": { "type": "string", "const": "intersects" },
+        "spatial_term": { "$ref": "#/definitions/SpatialTerm" }
+      },
+      "required": ["source", "target", "type"]
+    },
     "SpatialTerm": {
       "description": "The user's word for the relation ('next to', 'in'), for display only; the query ignores it. Usually a string, but no type is required: the NLP API's YAML reading turns 'on' or 'yes' into true."
     },
     "Edges": {
       "type": "array",
-      "items": { "oneOf": [{ "$ref": "#/definitions/DistanceEdge" }, { "$ref": "#/definitions/ContainsEdge" }] }
+      "items": {
+        "oneOf": [
+          { "$ref": "#/definitions/DistanceEdge" },
+          { "$ref": "#/definitions/ContainsEdge" },
+          { "$ref": "#/definitions/IntersectsEdge" }
+        ]
+      }
     },
     "Geometry": {
       "description": "A GeoJSON geometry: a Polygon or MultiPolygon from the geocoder or the map for type 'area', any geometry (in practice a line) for type 'along'.",

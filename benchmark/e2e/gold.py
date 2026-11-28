@@ -179,6 +179,11 @@ def gold_imr(query: dict, index, colours) -> dict:
     nodes = []
     for entity in query["entities"]:
         filters = bundle_filters(index, entity.get("bundle") or entity["name"])
+        if entity.get("alternatives"):
+            # CAP-c12: "a cafe or a bar" is one node whose filters are one "or" of each name's filters
+            def one(found):
+                return found[0] if len(found) == 1 else {"and": found}
+            filters = [{"or": [one(filters)] + [one(bundle_filters(index, name)) for name in entity["alternatives"]]}]
         if entity.get("properties"):
             filters = [{"and": [filters[0]] + [property_filter(index, colours, p) for p in entity["properties"]]}]
         elif not any("and" in f or "or" in f for f in filters):
@@ -419,6 +424,7 @@ def reference_sql(imr: dict) -> str:
       count keys and `<`/`>` compare as numbers; a value that is not a number never matches;
     - distance: the shortest distance on the sphere (geography), at most the value;
     - contains: the source covers the target (direction kept: source = the container);
+    - intersects: the two share a point (they cross, touch or overlap; no direction);
     - cluster: DBSCAN in the area's UTM zone (eps = maxDistance, minpoints = minPoints) over the
       node's objects; a cluster takes part in a relation through the centroid of its members,
       and stands for all its members in the result;
@@ -480,6 +486,8 @@ def reference_sql(imr: dict) -> str:
                                   f"ST_DWithin({s}.geom::geography, {t}.geom::geography, {d!r})")
             elif edge["type"] == "contains":
                 conditions.append(f"ST_Covers({s}.geom, {t}.geom)")
+            elif edge["type"] == "intersects":
+                conditions.append(f"ST_Intersects({s}.geom, {t}.geom)")
             else:
                 raise GoldError(f"unknown relation type {edge['type']}")
         for a in range(len(group)):
@@ -883,6 +891,9 @@ def sample_check(case: dict, imr: dict, gold: dict, db: str, geocoder: GeocodeCa
                     check["relations"].append({"type": "distance", "limit_m": to_metres(edge["value"]),
                                                "nearest_m": metres,
                                                "ok": metres is not None and metres <= to_metres(edge["value"]) + 0.01})
+                elif edge["type"] == "intersects":
+                    shared = psql(db, f"SELECT bool_or(ST_Intersects({me}, x.geom)) FROM {partners} x;").strip() == "t"
+                    check["relations"].append({"type": "intersects", "ok": shared})
                 else:
                     if str(edge["source"]) == node_id:
                         test = f"ST_Covers({me}, x.geom)"

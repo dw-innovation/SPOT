@@ -80,6 +80,21 @@ def test_same_bundle_twice_gets_its_own_node_name():
     assert imr["edges"] == [{"source": 0, "target": 1, "type": "distance", "value": "10 m"}]
 
 
+def test_alternatives_are_one_node_with_an_or_of_each_names_filters():
+    # CAP-c12
+    imr = gold.gold_imr(query([{"id": 0, "type": "nwr", "name": "cafe", "alternatives": ["bench"]}]), INDEX, COLOURS)
+    assert len(imr["nodes"]) == 1
+    assert imr["nodes"][0]["filters"] == [{"or": [INDEX["cafe"][0], INDEX["bench"][0]]}]
+
+
+def test_an_intersects_edge_is_kept_and_read_as_a_shared_point():
+    # CAP-c6
+    entities = [{"id": 0, "type": "nwr", "name": "cafe"}, {"id": 1, "type": "nwr", "name": "bench"}]
+    imr = gold.gold_imr(query(entities, [{"source": 0, "target": 1, "type": "intersects"}]), INDEX, COLOURS)
+    assert imr["edges"] == [{"source": 0, "target": 1, "type": "intersects"}]
+    assert "ST_Intersects(u0.geom, u1.geom)" in gold.reference_sql(imr)
+
+
 def test_unknown_bundle_fails_loudly():
     with pytest.raises(gold.GoldError):
         gold.gold_imr(query([{"id": 0, "type": "nwr", "name": "unicorn stable"}]), INDEX, COLOURS)
