@@ -5,10 +5,14 @@ bundle can be found by its own words."""
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import subprocess
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+from e2e import net, schema
 
 from . import CaseSkipped, case, check
 
@@ -72,6 +76,65 @@ def _(ctx):
                           capture_output=True, text=True, timeout=120)
     check(done.returncode == 0, "the index file drifts from the list: " + (done.stdout + done.stderr).strip()[-200:])
     return done.stdout.strip().rsplit(":", 1)[-1].strip()
+
+
+@case("taglist-a-broken-row-fails-and-names-its-row", layer=2, target="tag list", bugs=("TagList-checks",))
+def _(ctx):
+    """The tag search's check of the list fails on an invented broken row and names that row."""
+    good = (repo(ctx) / "datasets" / "SPOT_OSM-tag-bundles.csv").read_text(encoding="utf-8").splitlines(True)[:3]
+    broken = good + ["not-a-uuid,an invented thing,point,core,amenity invented\n"]
+    with tempfile.TemporaryDirectory(prefix="bench-taglist-") as folder:
+        sheet = Path(folder) / "list.csv"
+        sheet.write_text("".join(broken), encoding="utf-8")
+        done = subprocess.run(["python3", "-m", "app.search_engine.bundle_sheet", "--sheet", str(sheet), "--strict",
+                               "--check", "--out", str(Path(folder) / "index.jsonl")],
+                              cwd=repo(ctx), capture_output=True, text=True, timeout=120)
+    check(done.returncode == 1, f"the check passed a broken list (exit {done.returncode})")
+    for problem in ("row 4: bundle id 'not-a-uuid' is not a UUID", "row 4: tag 'amenity invented' has no operator"):
+        check(problem in done.stderr, f"the check does not say {problem!r}: {done.stderr.strip()[-160:]}")
+    return "a broken row fails and its row is named (id, tag)"
+
+
+@case("taglist-copies-are-the-list", layer=2, target="tag list",
+      bugs=("TagList-umbrella-copy", "TagList-chat-copy", "TagList-retire-copy"))
+def _(ctx):
+    """The umbrella's and the chat's tag lists are copies of the one list, byte for byte; the
+    datageneration copy is retired (a pointer in its place)."""
+    rows = schema.check(ctx.e2e, "tag_list")
+    bad = [f"{repository}: {state}" for repository, _, state in rows[1:] if state != "same"]
+    check(rows[0][2] == "source", f"no tag list at {rows[0][1]}")
+    check(not bad, "copies not equal to the list: " + "; ".join(bad) + " (python3 scripts/tag_list.py there)")
+    datagen = Path(ctx.e2e.root) / "kid2-spot-datageneration" / "datageneration" / "data"
+    if datagen.exists():
+        check(not (datagen / "SPOT_OSM-tag-bundles-UPDATED.csv").exists(), "the datageneration copy is back")
+        check((datagen / "SPOT_OSM-tag-bundles-UPDATED.txt").exists(), "the datageneration pointer is gone")
+    return f"{len(rows) - 1} copies equal the list" + ("; datageneration copy retired" if datagen.exists() else "")
+
+
+@case("taglist-endpoint-serves-the-list", layer=2, target="tag list", bugs=("TagList-endpoint",), needs=("stack",))
+def _(ctx):
+    """The tag search's GET /bundles serves the one list: its version (the file's sha256), every bundle
+    with the list's id and descriptors, the filters of the index file, a 304 for the same version,
+    and nothing without the service token."""
+    path = repo(ctx) / "datasets" / "SPOT_OSM-tag-bundles.csv"
+    answer = ctx.tag("/bundles")
+    check(answer.status == 200, f"GET /bundles: {answer.status} {str(answer.body)[:120]} (an image before 23a: "
+                                "e2e/stack.sh build)")
+    body = answer.body
+    want = hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+    check(body["version"] == want, f"version {body['version']} is not the list's {want} (stale image: e2e/stack.sh build)")
+    served = {b["id"]: b["descriptors"] for b in body["bundles"]}
+    check(served == sheet(ctx), f"{len(served)} bundles served, the list has {len(sheet(ctx))}; "
+                                f"{len(set(served) ^ set(sheet(ctx)))} ids differ")
+    filters = {row["cluster_id"]: row["imr"] for row in index_file(ctx)}
+    check(all(b["imr"] == filters[b["id"]] for b in body["bundles"]), "the served filters differ from the index file's")
+    one = ctx.tag(f"/bundles/{body['bundles'][0]['id']}")
+    check(one.status == 200 and one.body["id"] == body["bundles"][0]["id"], f"GET /bundles/<id>: {one.status}")
+    same = net.call("GET", f"{ctx.e2e.tagsearch}/bundles", headers={"If-None-Match": f'"{want}"'}, timeout=30)
+    check(same.status == 304, f"the same version gave {same.status}, not 304")
+    unsigned = net.call("GET", f"{ctx.e2e.tagsearch}/bundles", timeout=30, auth=False)
+    check(unsigned.status == 401, f"GET /bundles without the token: {unsigned.status}, not 401")
+    return f"{body['count']} bundles, version {want}, 304 and 401 as expected"
 
 
 def es_rows(ctx) -> list[dict]:

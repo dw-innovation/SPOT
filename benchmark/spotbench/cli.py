@@ -268,7 +268,7 @@ def _pytest(cmd: list[str], env: dict | None = None, report: Path | None = None)
 REPO_TARGETS = {"kid2-spot-osm-query-api": ["query API"], "kid2-spot-central-nlp-api": ["NLP"],
                 "kid2-spot-osm-tag-search-api": ["tag search", "tag list"], "kid2-spot-frontend": ["frontend"],
                 "Spot-Chatbot": ["chat"], "SPOT-osm2pgsql-docker": ["data"], "kid2-spot": [],
-                "kid2-spot-analytics": [], "kid2-spot-datageneration": []}
+                "kid2-spot-analytics": [], "kid2-spot-datageneration": [], "SPOT-osm-editor": []}
 
 
 def run_cases(settings: BenchSettings, layers=None, repos: bool = False, own_reports=None,

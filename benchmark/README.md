@@ -45,10 +45,11 @@ stack/loader/                         this repository's loader: osm_full, the da
 
 Data, downloads and outputs go to `LODESTAR_WORK` (default `../Spot-Chatbot/data/work`, never
 tracked): the extracts under `osm/download/`, the recorded geocoding under `e2e/geocode/`, the e2e
-runs under `e2e/runs/<run>/`, the bench runs under `bench/<run>/`. The official gold sheet and the
-bundle sheet are not in any repository: `BENCH_GOLD` (default
-`../Spot-Chatbot/data/goldstandard_testing_dataset.xlsx`, sheet `BENCH_GOLD_SHEET`,
-`descriptor_updates_13052026`) and `BENCH_KEY_TABLE` (default `../Spot-Chatbot/data/SPOT_OSM-tag-bundles.xlsx`).
+runs under `e2e/runs/<run>/`, the bench runs under `bench/<run>/`. The official gold sheet is in no
+repository: `BENCH_GOLD` (default `../Spot-Chatbot/data/goldstandard_testing_dataset.xlsx`, sheet
+`BENCH_GOLD_SHEET`, `descriptor_updates_13052026`). The key table the scorer reads is the one tag list,
+`BENCH_KEY_TABLE` (default `$LODESTAR_ROOT/kid2-spot-osm-tag-search-api/datasets/SPOT_OSM-tag-bundles.csv`;
+an older .xlsx key table still reads).
 The other settings are in `spotbench/config.py`.
 
 Needs: Docker, Python 3.11+ on the host (the harness uses the standard library only), `uv` (it
@@ -80,7 +81,7 @@ The layers, each pointing at the part that broke:
 | layer | what | where |
 |---|---|---|
 | 1 data | row counts against the pinned figures, a fixed sample of rows read again in the .osm.pbf extracts, lines and relations present, the planet view and its indexes | `spotbench/cases/data.py` |
-| 2 tag list | ids of the index file equal to the one list (the tag search's bundle sheet), the index file and Elasticsearch not stale, every bundle found by one of its own descriptors | `spotbench/cases/taglist.py` |
+| 2 tag list | ids of the index file equal to the one list (the tag search's `datasets/SPOT_OSM-tag-bundles.csv`), the list's checks (an invented broken row fails and is named by its row), the index file and Elasticsearch not stale, the umbrella's and the chat's copies equal to the list and the datageneration copy retired, `GET /bundles` serving the list (version, ids, filters, 304, 401 without the token), every bundle found by one of its own descriptors | `spotbench/cases/taglist.py` |
 | 3 query model | the official benchmark, sentence → query, both paths | `benchmarking/`, `spotbench/official.py` |
 | 4 services | each service alone with invented input: the query API (schema, error codes, units, names, areas, clusters), the tag search, the NLP with a stand-in hub, the chat without the model, the frontend's own code; the copies of the IMR schema and the length vectors | `spotbench/cases/`, `python -m e2e schema` |
 | 5 end to end | both paths, sentence → map features on the small extracts | `e2e/` |

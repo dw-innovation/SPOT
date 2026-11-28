@@ -80,8 +80,12 @@ def _tree(tmp_path: Path, contents: dict[str, bytes | None], vectors: dict[str, 
         if repository != "kid2-spot-benchmark":
             (root / repository / relative).parent.mkdir(parents=True, exist_ok=True)
             (root / repository / relative).write_bytes(speed)
+    for repository, relative in (schema.TAG_LIST_SOURCE, *schema.TAG_LIST_COPIES):
+        base = tmp_path / "Spot-Chatbot" if repository == "Spot-Chatbot" else root / repository
+        (base / relative).parent.mkdir(parents=True, exist_ok=True)
+        (base / relative).write_bytes(b"index,descriptors,area/point,core/prop,tags\n")
     chat = tmp_path / "Spot-Chatbot" / "schemas" / "imr.v1.json"
-    chat.parent.mkdir(parents=True)
+    chat.parent.mkdir(parents=True, exist_ok=True)
     chat.write_bytes(contents.get("Spot-Chatbot", b"{}"))
     return Settings(root=root)
 
@@ -148,3 +152,14 @@ def test_the_draft_form_keeps_the_definitions():
     assert draft["required"] == ["area", "nodes"]
     assert draft["definitions"] is imr["definitions"]
     assert json.dumps(draft)  # plain JSON, usable by any validator
+
+
+def test_check_names_a_tag_list_copy_that_differs(tmp_path, monkeypatch):
+    """TagList-umbrella-copy, TagList-chat-copy: the umbrella's and the chat's tag lists are copies
+    of the tag search's list, byte for byte."""
+    monkeypatch.setenv("SPOT_CHATBOT_DIR", str(tmp_path / "Spot-Chatbot"))
+    settings = _tree(tmp_path, {})
+    (settings.root / "kid2-spot" / "SPOT_OSM-tag-bundles.csv").write_bytes(b"edited by hand\n")
+    states = {r: s for r, _, s in schema.check(settings, "tag_list")}
+    assert states == {"kid2-spot-osm-tag-search-api": "source", "kid2-spot": "differs", "Spot-Chatbot": "same"}
+    assert schema.main(settings, families=("tag_list",)) == 1

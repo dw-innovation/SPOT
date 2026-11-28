@@ -243,5 +243,14 @@
 {"bugs": ["Monitor-rerun"], "repo": "kid2-spot-benchmark", "file": "spotbench/tests/test_monitor.py", "tests": ["test_a_canary_whose_result_failed_to_store_is_not_run_again_at_once"], "commits": ["a9d487e"]},
 {"bugs": ["Canary-known-weak"], "repo": "kid2-spot-benchmark", "file": "spotbench/tests/test_monitor.py", "tests": ["test_a_known_weak_case_is_shown_but_does_not_turn_the_canary_red", "test_the_canary_cases_are_valid_and_their_areas_are_recorded"], "commits": ["c17d119"]},
 {"bugs": ["Monitor-token-cmdline"], "repo": "kid2-spot-benchmark", "file": "spotbench/tests/test_monitor.py", "tests": ["test_the_token_and_the_secret_are_not_on_the_docker_command_line"], "commits": ["3e711a2"]},
-{"bugs": ["CAP-speed3"], "repo": "kid2-spot-osm-query-api", "file": "app/tests/test_speed_cap_speed.py", "tests": ["test_db_timeout_zero_is_no_limit_with_the_temporary_tables"], "commits": ["be2783e"]}
+{"bugs": ["CAP-speed3"], "repo": "kid2-spot-osm-query-api", "file": "app/tests/test_speed_cap_speed.py", "tests": ["test_db_timeout_zero_is_no_limit_with_the_temporary_tables"], "commits": ["be2783e"]},
+{"bugs": ["TagList-checks", "TS3"], "repo": "kid2-spot-osm-tag-search-api", "file": "tests/test_tag_list_checks.py", "tests": [], "commits": ["e88e129"]},
+{"bugs": ["TagList-endpoint"], "repo": "kid2-spot-osm-tag-search-api", "file": "tests/test_bundles_endpoint.py", "tests": [], "commits": ["d17bcd9"]},
+{"bugs": ["TagList-umbrella-copy"], "repo": "kid2-spot", "file": "tests/test_tag_list.py", "tests": [], "commits": ["c479d70", "fd42f6f"]},
+{"bugs": ["TagList-chat-copy"], "repo": "Spot-Chatbot", "file": "tests/test_tag_list_copy.py", "tests": [], "commits": ["955029d"]},
+{"bugs": ["TagList-editor", "TS7"], "repo": "SPOT-osm-editor", "file": "src/lib/csv.test.ts", "tests": [], "commits": ["126c988"]},
+{"bugs": ["TagList-editor", "TS7"], "repo": "SPOT-osm-editor", "file": "src/lib/server/server.test.ts", "tests": [], "commits": ["126c988"]},
+{"bugs": ["TagList-editor"], "repo": "SPOT-osm-editor", "file": "src/lib/services.test.ts", "tests": [], "commits": ["126c988"]},
+{"bugs": ["INF27"], "repo": "SPOT-osm-editor", "file": "src/lib/server/basicAuth.test.ts", "tests": [], "commits": ["21d0168"]},
+{"bugs": ["TagList-key-table"], "repo": "kid2-spot-benchmark", "file": "benchmarking/tests/test_key_table_csv.py", "tests": [], "commits": ["9a911ef"]}
 ]

@@ -83,7 +83,7 @@ def pytest_run(ctx, repo: str, files: list[str]):
         if stack_up:
             env["TAG_SEARCH_TEST_URL"] = ctx.e2e.tagsearch
             env["TAG_SEARCH_TEST_SECRET"] = net.service_secret()
-        return root, uv("3.11", "pytest", "httpx<0.28", reqs=("requirements.txt",)), env, files
+        return root, uv("3.11", "pytest", "httpx<0.28", "openpyxl", reqs=("requirements.txt",)), env, files
     if repo == "Spot-Chatbot":
         return root, uv("3.13", "pytest", "httpx", reqs=("requirements.txt", "requirements-api.txt")), env, files
     if repo == "SPOT-osm2pgsql-docker":
@@ -105,9 +105,10 @@ def pytest_run(ctx, repo: str, files: list[str]):
 
 
 def node_run(ctx, repo: str, files: list[str], report: Path) -> tuple[Path, list[str]]:
-    """The frontend's or the dashboard's vitest, in the Node image they pin (or a local pnpm)."""
+    """The frontend's, the dashboard's or the tag editor's vitest, in the Node image they pin (or a local pnpm)."""
     root = checkout(ctx, repo)
-    prepare = "corepack prepare pnpm@10.34.5 --activate && " if repo == "kid2-spot-analytics" else ""
+    # no packageManager field in these two: pnpm is pinned here
+    prepare = "corepack prepare pnpm@10.34.5 --activate && " if repo in ("kid2-spot-analytics", "SPOT-osm-editor") else ""
     tests = " ".join(files)
     script = (f"{prepare}pnpm install --frozen-lockfile --reporter=silent && "
               f"pnpm exec vitest run {tests} --reporter=junit --outputFile={{out}}")
@@ -190,7 +191,7 @@ def run_repo(ctx, repo: str, group: list[dict], folder: Path, reports: list[Path
         report = folder / f"{repo}.xml"
         report.unlink(missing_ok=True)
         try:
-            if repo in ("kid2-spot-frontend", "kid2-spot-analytics"):
+            if repo in ("kid2-spot-frontend", "kid2-spot-analytics", "SPOT-osm-editor"):
                 cwd, cmd = node_run(ctx, repo, present, report)
                 env = {}
             else:

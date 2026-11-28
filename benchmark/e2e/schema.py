@@ -59,12 +59,21 @@ SPEED_COPIES = (
     ("kid2-spot-benchmark", "stack/loader/sql/speed.sql"),
 )
 
+# The tag list (session 23a, the user's decision B): the tag search's list is the one master; the
+# umbrella and the chat ship copies made by their scripts/tag_list.py.
+TAG_LIST_SOURCE = ("kid2-spot-osm-tag-search-api", "datasets/SPOT_OSM-tag-bundles.csv")
+TAG_LIST_COPIES = (
+    ("kid2-spot", "SPOT_OSM-tag-bundles.csv"),
+    ("Spot-Chatbot", "data/SPOT_OSM-tag-bundles.csv"),
+)
+
 # what is compared: (label, source, copies)
 FAMILIES = {
     "service_auth": ("the query API's service_auth.py", AUTH_SOURCE, AUTH_COPIES),
     "imr": ("the query API's schema", SOURCE, COPIES),
     "lengths": ("the query API's length vectors", VECTORS_SOURCE, VECTORS_COPIES),
     "speed_sql": ("the query API's speed.sql", SPEED_SOURCE, SPEED_COPIES),
+    "tag_list": ("the tag search's tag list", TAG_LIST_SOURCE, TAG_LIST_COPIES),
 }
 
 
