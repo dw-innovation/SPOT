@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- An invented extract for the loader's tests: every kind of object the loader handles, in an empty
+     square near lon 7.0, lat 50.0. Nothing here is real data. -->
+<osm version="0.6" generator="spot-loader-tests">
+  <!-- tagged nodes: a cafe with metadata keys too, nodes with metadata keys only, a bench, a bus stop -->
+  <node id="1" version="1" lat="50.0050" lon="7.0050">
+    <tag k="amenity" v="cafe"/>
+    <tag k="name" v="Café Kölsch"/>
+    <tag k="name:mk" v="Кафе Келн"/>
+    <tag k="cuisine" v="coffee_shop;cake"/>
+    <tag k="created_by" v="JOSM"/>
+    <tag k="source" v="survey"/>
+    <tag k="note" v="an invented note"/>
+    <tag k="fixme" v="check the opening hours"/>
+    <tag k="tiger:county" v="Invented"/>
+    <tag k="opening_hours" v="Mo-Fr 08:00-18:00"/>
+  </node>
+  <node id="2" version="1" lat="50.0052" lon="7.0060"><tag k="source" v="survey"/></node>
+  <node id="3" version="1" lat="50.0054" lon="7.0070"><tag k="created_by" v="JOSM"/></node>
+  <node id="4" version="1" lat="50.0031" lon="7.0031"><tag k="amenity" v="bench"/></node>
+  <node id="5" version="1" lat="50.0081" lon="7.0101"><tag k="public_transport" v="stop_position"/><tag k="bus" v="yes"/></node>
+
+  <!-- untagged nodes: the vertices of the ways -->
+  <node id="1001" version="1" lat="50.0010" lon="7.0010"/>
+  <node id="1002" version="1" lat="50.0010" lon="7.0030"/>
+  <node id="1003" version="1" lat="50.0010" lon="7.0050"/>
+  <!-- a building -->
+  <node id="1011" version="1" lat="50.0030" lon="7.0030"/>
+  <node id="1012" version="1" lat="50.0030" lon="7.0035"/>
+  <node id="1013" version="1" lat="50.0035" lon="7.0035"/>
+  <node id="1014" version="1" lat="50.0035" lon="7.0030"/>
+  <!-- a fence around a garden: closed, but not an area -->
+  <node id="1021" version="1" lat="50.0040" lon="7.0100"/>
+  <node id="1022" version="1" lat="50.0040" lon="7.0110"/>
+  <node id="1023" version="1" lat="50.0045" lon="7.0110"/>
+  <!-- a square (highway=pedestrian, area=yes) -->
+  <node id="1031" version="1" lat="50.0060" lon="7.0120"/>
+  <node id="1032" version="1" lat="50.0060" lon="7.0130"/>
+  <node id="1033" version="1" lat="50.0065" lon="7.0130"/>
+  <!-- the park's outer and inner ring -->
+  <node id="1041" version="1" lat="50.0020" lon="7.0140"/>
+  <node id="1042" version="1" lat="50.0020" lon="7.0180"/>
+  <node id="1043" version="1" lat="50.0050" lon="7.0180"/>
+  <node id="1044" version="1" lat="50.0050" lon="7.0140"/>
+  <node id="1051" version="1" lat="50.0030" lon="7.0150"/>
+  <node id="1052" version="1" lat="50.0030" lon="7.0160"/>
+  <node id="1053" version="1" lat="50.0040" lon="7.0160"/>
+  <node id="1054" version="1" lat="50.0040" lon="7.0150"/>
+  <!-- a river -->
+  <node id="1061" version="1" lat="50.0090" lon="7.0000"/>
+  <node id="1062" version="1" lat="50.0092" lon="7.0100"/>
+  <node id="1063" version="1" lat="50.0091" lon="7.0200"/>
+  <!-- the bus route's two ways, end to end -->
+  <node id="1071" version="1" lat="50.0080" lon="7.0080"/>
+  <node id="1072" version="1" lat="50.0081" lon="7.0101"/>
+  <node id="1073" version="1" lat="50.0082" lon="7.0120"/>
+  <!-- an outline that does not close (a multipolygon cut at the extract's edge) -->
+  <node id="1081" version="1" lat="50.0070" lon="7.0010"/>
+  <node id="1082" version="1" lat="50.0070" lon="7.0030"/>
+  <node id="1083" version="1" lat="50.0075" lon="7.0030"/>
+  <!-- the village's boundary -->
+  <node id="1091" version="1" lat="50.0000" lon="7.0000"/>
+  <node id="1092" version="1" lat="50.0000" lon="7.0200"/>
+  <node id="1093" version="1" lat="50.0100" lon="7.0200"/>
+  <node id="1094" version="1" lat="50.0100" lon="7.0000"/>
+
+  <way id="10" version="1">
+    <nd ref="1001"/><nd ref="1002"/><nd ref="1003"/>
+    <tag k="highway" v="residential"/><tag k="name" v="Teststraße"/>
+  </way>
+  <way id="11" version="1">
+    <nd ref="1011"/><nd ref="1012"/><nd ref="1013"/><nd ref="1014"/><nd ref="1011"/>
+    <tag k="building" v="yes"/><tag k="height" v="12"/>
+  </way>
+  <way id="12" version="1">
+    <nd ref="1021"/><nd ref="1022"/><nd ref="1023"/><nd ref="1021"/>
+    <tag k="barrier" v="fence"/>
+  </way>
+  <way id="13" version="1">
+    <nd ref="1031"/><nd ref="1032"/><nd ref="1033"/><nd ref="1031"/>
+    <tag k="highway" v="pedestrian"/><tag k="area" v="yes"/><tag k="name" v="Testplatz"/>
+  </way>
+  <way id="14" version="1"><nd ref="1041"/><nd ref="1042"/><nd ref="1043"/><nd ref="1044"/><nd ref="1041"/></way>
+  <way id="15" version="1"><nd ref="1051"/><nd ref="1052"/><nd ref="1053"/><nd ref="1054"/><nd ref="1051"/></way>
+  <way id="16" version="1">
+    <nd ref="1061"/><nd ref="1062"/><nd ref="1063"/>
+    <tag k="waterway" v="river"/><tag k="name" v="Testfluss"/>
+  </way>
+  <way id="17" version="1"><nd ref="1071"/><nd ref="1072"/></way>
+  <way id="18" version="1"><nd ref="1072"/><nd ref="1073"/></way>
+  <!-- a tagged way whose nodes are not in the extract: no geometry -->
+  <way id="19" version="1"><nd ref="9998"/><nd ref="9999"/><tag k="highway" v="track"/></way>
+  <way id="20" version="1"><nd ref="1081"/><nd ref="1082"/><nd ref="1083"/></way>
+  <way id="21" version="1"><nd ref="1091"/><nd ref="1092"/><nd ref="1093"/><nd ref="1094"/><nd ref="1091"/></way>
+
+  <!-- a park with a hole -->
+  <relation id="100" version="1">
+    <member type="way" ref="14" role="outer"/><member type="way" ref="15" role="inner"/>
+    <tag k="type" v="multipolygon"/><tag k="leisure" v="park"/><tag k="name" v="Testpark"/>
+  </relation>
+  <!-- a bus route: two ways and a stop -->
+  <relation id="101" version="1">
+    <member type="node" ref="5" role="stop"/>
+    <member type="way" ref="17" role=""/><member type="way" ref="18" role=""/>
+    <tag k="type" v="route"/><tag k="route" v="bus"/><tag k="ref" v="603"/>
+    <tag k="name" v="Bus 603: Testdorf =&gt; Testpark"/><tag k="network" v="VRS"/>
+  </relation>
+  <!-- the river as a waterway relation (its way is a row of its own too) -->
+  <relation id="102" version="1">
+    <member type="way" ref="16" role="main_stream"/>
+    <tag k="type" v="waterway"/><tag k="waterway" v="river"/><tag k="name" v="Testfluss"/>
+  </relation>
+  <!-- a site: a bench and a building -->
+  <relation id="103" version="1">
+    <member type="node" ref="4" role=""/><member type="way" ref="11" role=""/>
+    <tag k="type" v="site"/><tag k="name" v="Testgelände"/>
+  </relation>
+  <!-- a multipolygon whose outline does not close -->
+  <relation id="104" version="1">
+    <member type="way" ref="20" role="outer"/>
+    <tag k="type" v="multipolygon"/><tag k="landuse" v="grass"/><tag k="name" v="Halbe Wiese"/>
+  </relation>
+  <!-- a route master: relations only, so no geometry of its own -->
+  <relation id="105" version="1">
+    <member type="relation" ref="101" role=""/>
+    <tag k="type" v="route_master"/><tag k="route_master" v="bus"/><tag k="ref" v="603"/>
+  </relation>
+  <!-- a village's boundary -->
+  <relation id="106" version="1">
+    <member type="way" ref="21" role="outer"/>
+    <tag k="type" v="boundary"/><tag k="boundary" v="administrative"/><tag k="admin_level" v="8"/>
+    <tag k="name" v="Testdorf"/>
+  </relation>
+  <!-- a turn restriction -->
+  <relation id="107" version="1">
+    <member type="way" ref="10" role="from"/><member type="node" ref="1003" role="via"/>
+    <member type="way" ref="12" role="to"/>
+    <tag k="type" v="restriction"/><tag k="restriction" v="no_left_turn"/>
+  </relation>
+</osm>

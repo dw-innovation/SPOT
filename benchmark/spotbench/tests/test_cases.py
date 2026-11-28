@@ -110,11 +110,12 @@ def test_the_stand_in_hub_answers_by_the_sentence_and_keeps_what_it_was_sent():
 
 # -- layer 1: the data rules ------------------------------------------------------------------
 
-def test_osm_full_may_leave_out_metadata_keys_only():
+def test_osm_full_leaves_out_no_key():
     original = {"amenity": "cafe", "name": "Café", "source": "survey", "note:de": "x", "opening_hours": "Mo-Fr"}
-    assert data.tag_problems("osm_full", {"amenity": "cafe", "name": "Café", "opening_hours": "Mo-Fr"}, original, None) == []
+    assert data.tag_problems("osm_full", dict(original), original, None) == []
     problems = data.tag_problems("osm_full", {"amenity": "cafe", "name": "Cafe"}, original, None)
     assert "name='Cafe' (extract: 'Café')" in problems and "opening_hours left out" in problems
+    assert "source left out" in problems and "note:de left out" in problems
 
 
 def test_osm_prod_keeps_its_allowed_keys():
@@ -136,9 +137,24 @@ def test_rows_against_the_extract():
         ["type=route stored as MULTIPOLYGON"]
 
 
-def test_the_full_import_drop_list_is_read_from_its_lua():
-    patterns = data.full_drop_patterns()
-    assert "created_by" in patterns and "source:*" in patterns
+def test_osm_full_keeps_every_key_and_other_relations_keep_their_members():
+    original = {"amenity": "cafe", "created_by": "JOSM", "source": "survey"}
+    assert data.tag_problems("osm_full", dict(original), original, None) == []
+    assert data.tag_problems("osm_full", {"amenity": "cafe"}, original, None) == ["created_by left out", "source left out"]
+    site = {"id": 4, "tags": {"type": "site"}, "g": "GEOMETRYCOLLECTION"}
+    assert data.row_problems("osm_full", "relation", site, {"tags": {"type": "site"}}, None) == []
+    assert data.row_problems("osm_prod", "relation", site, {"tags": {"type": "site"}}, None) == \
+        ["type=site stored as GEOMETRYCOLLECTION"]
+    broken = {"id": 5, "tags": {"type": "multipolygon"}, "g": "GEOMETRYCOLLECTION"}
+    assert data.row_problems("osm_full", "relation", broken, {"tags": {"type": "multipolygon"}}, None) == []
+
+
+def test_the_loader_version_is_the_hash_load_sh_stamps():
+    import hashlib
+    files = b"".join((data.LOADER / f).read_bytes() for f in ("load.sh", "spot_loader.lua", "sql/speed.sql"))
+    assert data.loader_version() == hashlib.sha256(files).hexdigest()[:16]
+    assert "cat load.sh spot_loader.lua sql/speed.sql" in (data.LOADER.parents[1] / "e2e" / "stack.sh").read_text()
+    assert 'FILES="load.sh spot_loader.lua sql/speed.sql"' in (data.LOADER / "load.sh").read_text()
 
 
 # -- the unit-test registry ------------------------------------------------------------------

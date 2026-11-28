@@ -155,7 +155,7 @@ seconds only.
 ## The query API's speed (session 22)
 
 ```
-e2e/stack.sh migrate [osm_full]                    # the speed indexes (sql/speed.sql of the import repository); an import runs it
+e2e/stack.sh migrate [osm_full]                    # the speed indexes (stack/loader/sql/speed.sql, the query API's copy); an import runs it
 python -m e2e speed run --name before --area city --runs 2   # the gold's 165 query IMRs through /run-spot-query
 python -m e2e speed run --name before --area mid  --runs 1   # the same in one 3,750 km2 box: 5-10x more rows to look at
 python -m e2e speed compare before after --area city          # median, p95, timeouts, speed-up, and whether the ids are equal
@@ -282,7 +282,13 @@ and `https://download.geofabrik.de/europe/macedonia/macedonia-261125.osm.pbf`).
   then its `sql/planet.sql`: the `planet` view over `nodes`, `ways` and `relations`, a GIN index
   on `tags` per table besides osm2pgsql's GiST on `geom`, and `ANALYZE`. Production's own view
   and indexes are not in any repository.
-- `osm_full` keeps all tags in one `planet` table (`import/spot_full.lua`, osm2pgsql 2.3).
+- `osm_full`, the database every measurement runs on, is loaded by the benchmark's own loader
+  (`stack/loader`, osm2pgsql 2.1.1; its README has the data contract): every tagged node, way and
+  relation with all of its tags in one `planet` table (relations of other types than multipolygon,
+  boundary, route and waterway as collections of their members), the relation members in
+  `planet_members`, then the speed indexes. `stack.sh import` loads it again by itself when the
+  loader's files changed (the stamp in its `spot_loader` table); `stack.sh check osm_full` checks the
+  contract, `stack.sh dbdiff <a> <b>` compares two databases.
 
 The tag search index is filled from the tag search repository's committed index file
 (`LODESTAR_TAG_INDEX`, default `kid2-spot-osm-tag-search-api/datasets/imr-tag-search-indices.jsonl`,

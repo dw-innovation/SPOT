@@ -242,6 +242,13 @@ def cmd_full(args, settings: BenchSettings) -> int:
     return 1 if any(s == "fail" for s, _ in report.layer_status().values()) else 0
 
 
+def _has_docker() -> bool:
+    try:
+        return subprocess.run(["docker", "info"], capture_output=True, timeout=20).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
 def _pytest(cmd: list[str], env: dict | None = None, report: Path | None = None) -> tuple[bool, str]:
     if report is not None:
         report.parent.mkdir(parents=True, exist_ok=True)
@@ -318,10 +325,15 @@ def offline_checks(settings: BenchSettings | None = None, repos: bool = True) ->
     ok3, text3 = _pytest(["uv", "run", "--no-project", "--python", "3.11", "--with", "pytest==8.0.0", "--with-requirements",
                           "benchmarking/requirements.txt", "python", "-m", "pytest", "-q", "-p", "no:cacheprovider",
                           "benchmarking/tests"], hf_env, units / "bench-scorer.xml")
-    say("the harness's, the e2e scorer's and the bench's own tests (layers 5 and 6) ...")
+    say("the harness's, the e2e scorer's, the loader's and the bench's own tests (layers 5 and 6) ...")
+    # the loader's tests load an invented extract into throw-away databases of the stack's PostGIS
+    db_up = subprocess.run(["docker", "exec", "spot-lodestar-db", "pg_isready", "-h", "127.0.0.1", "-p", "55433"],
+                           capture_output=True).returncode == 0 if _has_docker() else False
+    loader_env = {"LOADER_TEST_DB": "postgresql://postgres:lodestar@127.0.0.1:55433/postgres"} if db_up else None
     ok5, text5 = _pytest(["uv", "run", "--no-project", "--python", "3.13", "--with", "pytest", "--with", "jsonschema",
-                          "python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "e2e/tests", "spotbench/tests"],
-                         None, units / "bench-harness.xml")
+                          "--with", "psycopg2-binary==2.9.10", "python", "-m", "pytest", "-q", "-p", "no:cacheprovider",
+                          "e2e/tests", "spotbench/tests", "stack/loader/tests"],
+                         loader_env, units / "bench-harness.xml")
     say("the copies of the IMR schema and the length vectors (layer 4) ...")
     done = subprocess.run([sys.executable, "-m", "e2e", "schema"], cwd=REPO, capture_output=True, text=True,
                           env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})

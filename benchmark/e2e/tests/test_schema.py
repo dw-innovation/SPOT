@@ -75,6 +75,11 @@ def _tree(tmp_path: Path, contents: dict[str, bytes | None], vectors: dict[str, 
         base = tmp_path / "Spot-Chatbot" if repository == "Spot-Chatbot" else root / repository
         (base / relative).parent.mkdir(parents=True, exist_ok=True)
         (base / relative).write_bytes(auth)
+    speed = (REPO_DIR / "stack" / "loader" / "sql" / "speed.sql").read_bytes()
+    for repository, relative in (schema.SPEED_SOURCE, *schema.SPEED_COPIES):
+        if repository != "kid2-spot-benchmark":
+            (root / repository / relative).parent.mkdir(parents=True, exist_ok=True)
+            (root / repository / relative).write_bytes(speed)
     chat = tmp_path / "Spot-Chatbot" / "schemas" / "imr.v1.json"
     chat.parent.mkdir(parents=True)
     chat.write_bytes(contents.get("Spot-Chatbot", b"{}"))
@@ -98,6 +103,15 @@ def test_check_passes_when_all_copies_agree(tmp_path, monkeypatch):
     own = schema.COPY.read_bytes()
     settings = _tree(tmp_path, {name: own for name, _ in (schema.SOURCE, *schema.COPIES)})
     assert schema.main(settings) == 0
+
+
+def test_check_names_a_speed_sql_copy_that_differs(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("SPOT_CHATBOT_DIR", str(tmp_path / "Spot-Chatbot"))
+    settings = _tree(tmp_path, {})
+    (settings.root / "SPOT-osm2pgsql-docker" / "sql" / "speed.sql").write_bytes(b"-- edited")
+    states = {r: s for r, _, s in schema.check(settings, "speed_sql")}
+    assert states == {"kid2-spot-osm-query-api": "source", "SPOT-osm2pgsql-docker": "differs", "kid2-spot-benchmark": "same"}
+    assert schema.main(settings, families=("speed_sql",)) == 1
 
 
 def test_a_missing_source_fails(tmp_path, monkeypatch):

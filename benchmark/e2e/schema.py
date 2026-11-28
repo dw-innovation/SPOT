@@ -51,11 +51,20 @@ AUTH_COPIES = (
     ("kid2-spot-benchmark", "e2e/service_auth.py"),
 )
 
+# The speed indexes (session 22): the query API's copy is the source (the expressions must be the ones
+# its SQL writes); the GitHub importer and this benchmark's loader run their copies after an import.
+SPEED_SOURCE = ("kid2-spot-osm-query-api", "app/tests/data/speed.sql")
+SPEED_COPIES = (
+    ("SPOT-osm2pgsql-docker", "sql/speed.sql"),
+    ("kid2-spot-benchmark", "stack/loader/sql/speed.sql"),
+)
+
 # what is compared: (label, source, copies)
 FAMILIES = {
     "service_auth": ("the query API's service_auth.py", AUTH_SOURCE, AUTH_COPIES),
     "imr": ("the query API's schema", SOURCE, COPIES),
     "lengths": ("the query API's length vectors", VECTORS_SOURCE, VECTORS_COPIES),
+    "speed_sql": ("the query API's speed.sql", SPEED_SOURCE, SPEED_COPIES),
 }
 
 

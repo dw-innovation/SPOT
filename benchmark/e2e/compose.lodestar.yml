@@ -212,10 +212,30 @@ services:
       timeout: 6s
       retries: 30
 
-  # One-off imports (profile "import"), run by `stack.sh import`. osm_prod is imported by the
-  # import repository's own image (SPOT-osm2pgsql-docker: osm2pgsql 2.x, its filter.lua and
-  # 47-key allowed_tags.txt, then its sql/planet.sql); osm_full keeps all tags with
-  # import/spot_full.lua.
+  # One-off imports (profile "import"), run by `stack.sh import`. osm_full, the database every
+  # measurement runs on, is loaded by the benchmark's own loader (stack/loader: the whole OSM data,
+  # all tags, every kind of object, into the table the query API reads; its README has the
+  # contract). osm_prod, kept only for the old figures, is the GitHub importer's image
+  # (SPOT-osm2pgsql-docker: its filter.lua and 47-key allowed_tags.txt, then its sql/planet.sql).
+  loader:
+    profiles: ["import"]
+    build:
+      context: ../stack/loader
+      network: host
+    image: spot-lodestar-loader
+    container_name: spot-lodestar-loader
+    network_mode: host
+    environment:
+      PGHOST: 127.0.0.1
+      PGPORT: "55433"
+      PGUSER: postgres
+      PGPASSWORD: ${LODESTAR_PG_PASSWORD:-lodestar}
+      PGDATABASE: osm_full
+      PBF_PATH: /osm/koeln-regbez-261125.osm.pbf /osm/macedonia-261125.osm.pbf
+      LOADER_PROCESSES: ${LODESTAR_LOADER_PROCESSES:-4}
+    volumes:
+      - ${LODESTAR_OSM:?set by stack.sh}:/osm:ro
+
   import-prod:
     profiles: ["import"]
     build:
@@ -233,23 +253,6 @@ services:
       PBF_PATH: /osm/koeln-regbez-261125.osm.pbf /osm/macedonia-261125.osm.pbf
     volumes:
       - ${LODESTAR_OSM:?set by stack.sh}:/osm:ro
-
-  import-full:
-    profiles: ["import"]
-    image: iboates/osm2pgsql:latest@sha256:817f06fb14f5a2cf1ddc111be68ee91b79275d5dec85e3523d98e8cb21b23aa8
-    container_name: spot-lodestar-import-full
-    network_mode: host
-    entrypoint: ["osm2pgsql"]
-    environment:
-      PGPASSWORD: ${LODESTAR_PG_PASSWORD:-lodestar}
-      SPOT_TAG_POLICY: all
-    volumes:
-      - ./import:/e2e-import:ro
-      - ${LODESTAR_OSM:?set by stack.sh}:/osm:ro
-    command: >-
-      -H 127.0.0.1 -P 55433 -U postgres -d osm_full
-      -O flex -S /e2e-import/spot_full.lua
-      /osm/koeln-regbez-261125.osm.pbf /osm/macedonia-261125.osm.pbf
 
 volumes:
   spot-lodestar-pgdata:

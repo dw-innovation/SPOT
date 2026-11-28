@@ -1,0 +1,70 @@
+-- Indexes for the query API's speed (CAP-speed1 and CAP-speed2). Run after every import, after
+-- planet.sql (the image's default command does), or by hand on an existing database:
+--
+--     psql -v ON_ERROR_STOP=1 -f sql/speed.sql
+--
+-- Idempotent and safe to run again (a second run only checks that everything is there), so it can be
+-- run again after a reimport or after the key list below changes. It works on whichever of the tables
+-- nodes, ways, relations (this image's import) or planet (the one-table import of
+-- the benchmark's spot_full.lua) is a table in the connected database; a view is skipped.
+--
+-- 1. `spot_tag_tokens(tags)`: every tag as `key || chr(1) || value` in lower case, and every item
+--    of a ";" list as well (`cuisine=italian;pizza` gives `cuisine\x01italian;pizza`,
+--    `cuisine\x01italian` and `cuisine\x01pizza`). The query API's "=" on an ordinary key reads
+--    the tag in any case and as one value of a ";" list (session 12); a plain jsonb containment
+--    (`tags @> '{"k": "v"}'`) would find only the exact text. The token array answers "=" exactly,
+--    from a GIN index: `spot_tag_tokens(tags) @> ARRAY['k' || chr(1) || lower('v')]`. The ";"
+--    split is the one `equal_value_sql` in the query API uses; keep the two the same.
+-- 2. A GIN index on the tokens per table. The function costs about 80 us a row, so the query API
+--    writes each "=" twice: the plain test, and this one as a separate condition after it (the two
+--    say the same, so the rows are the same). PostgreSQL runs the cheaper conditions first, so a plan
+--    that reads the rows of the area first runs the function only on rows that match, and a plan from
+--    this index never runs it on the rows it fetches. Do not lower the function's COST (the default,
+--    100, puts it after the plain tests; a low one runs it first on every row).
+-- 3. pg_trgm indexes on the name keys' cleaned text, the expression the query API's "~" (contains)
+--    reads: lower(regexp_replace(tags->>'name', '[^[:alnum:]]', '', 'g')) LIKE '%text%'. Keys
+--    not listed here still work (a scan, as before). The expression must stay byte for byte what
+--    `contains_text_sql` writes.
+-- 4. The existing GIN indexes on tags (jsonb_ops) stay: they serve `tags ? key` ("has the key").
+--
+-- The query API checks that every table its view reads has the token index before it uses it
+-- (`TAG_TOKENS=auto`), so it is safe to deploy the API before this runs and to reimport.
+-- Build time on the all-tags extract of Regierungsbezirk Köln (4.95 M rows): see the plan's Facts.
+
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+CREATE OR REPLACE FUNCTION spot_tag_tokens(tags jsonb) RETURNS text[]
+LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+    SELECT COALESCE(array_agg(DISTINCT t.key || chr(1) || item), ARRAY[]::text[])
+    FROM jsonb_each_text(tags) AS t(key, value),
+         LATERAL unnest(
+             CASE WHEN strpos(t.value, ';') > 0
+                  THEN ARRAY[lower(t.value)] || regexp_split_to_array(lower(t.value), '[[:space:]]*;[[:space:]]*')
+                  ELSE ARRAY[lower(t.value)] END
+         ) AS item
+$$;
+
+DO $migration$
+DECLARE
+    tbl text;
+    name_key text;
+    -- the keys the NLP's name searches use ("~"), and the street
+    name_keys text[] := ARRAY['name', 'brand', 'short_name', 'name:en', 'int_name', 'official_name', 'addr:street'];
+BEGIN
+    FOREACH tbl IN ARRAY ARRAY['nodes', 'ways', 'relations', 'planet'] LOOP
+        IF to_regclass(format('public.%I', tbl)) IS NULL
+           OR (SELECT relkind FROM pg_class WHERE oid = to_regclass(format('public.%I', tbl))) NOT IN ('r', 'p') THEN
+            CONTINUE;
+        END IF;
+        EXECUTE format('CREATE INDEX IF NOT EXISTS %I ON public.%I USING gin (spot_tag_tokens(tags))',
+                       tbl || '_tag_tokens_gin', tbl);
+        FOREACH name_key IN ARRAY name_keys LOOP
+            EXECUTE format(
+                'CREATE INDEX IF NOT EXISTS %I ON public.%I USING gin '
+                '((lower(regexp_replace(tags->>%L, %L, '''', ''g''))) gin_trgm_ops)',
+                tbl || '_trgm_' || replace(replace(name_key, ':', '_'), '-', '_'), tbl, name_key, '[^[:alnum:]]');
+        END LOOP;
+        EXECUTE format('ANALYZE public.%I', tbl);
+    END LOOP;
+END
+$migration$;

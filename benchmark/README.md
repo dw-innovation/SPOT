@@ -22,7 +22,7 @@ OpenStreetMap data) and the official benchmark (the language model's structured 
 ```
 
 `./bench quick` and `./bench full` take `--name <run>` (default: the time), `--db` (default
-`osm_full`, all tags, like production) and `--runs`; a step whose output exists is skipped, so the
+`osm_full`, the whole OSM data, loaded by `stack/loader`) and `--runs`; a step whose output exists is skipped, so the
 same command carries on after an interruption. The stack stays up afterwards (`./bench stack down`).
 
 ## Layout
@@ -35,7 +35,9 @@ The repositories sit side by side (`LODESTAR_ROOT`, default: this repository's p
 <root>/kid2-spot-central-nlp-api      built into the stack; its prompt and parser for the one-shot official runs
 <root>/kid2-spot-osm-tag-search-api   built into the stack; its committed index file fills Elasticsearch
 <root>/kid2-spot-frontend             its own conversion code runs in the chat path (Node 22 in Docker)
-<root>/SPOT-osm2pgsql-docker          imports osm_prod
+<root>/SPOT-osm2pgsql-docker          the GitHub importer: imports osm_prod (the old 47-key figures only)
+stack/loader/                         this repository's loader: osm_full, the database every measurement
+                                      runs on (stack/loader/README.md: the data contract, spotdb.py)
 <root>/../Spot-Chatbot                the chat API (built into the stack, runs the chat's official
                                       predictions); its .env gives LLM_API_KEY, LLM_BASE_URL, LLM_MODEL
 ```
@@ -124,9 +126,17 @@ The baseline is `baseline.json` (a bench run's name and its e2e runs and officia
 cases (the quick set is a part of dev). Runs on another database than the baseline's are shown
 without a baseline.
 
+## The data and its loader
+
+`stack/loader/README.md`: our own loader for the whole OSM data (all tags, every kind of object, no
+filter) into the table the query API reads, the data contract any importer must meet (the
+`TABLE_VIEW` columns, geometry kinds, indexes), `spotdb.py check` for one database and `spotdb.py
+diff` for two (e.g. ours and another importer's on the same extracts). `e2e/stack.sh import` loads
+`osm_full` with it, and loads it again by itself when the loader's files changed.
+
 ## The end-to-end benchmark
 
-`e2e/README.md`: the local stack (`e2e/stack.sh up|down|status|counts|import|index|migrate`), the query speed set (`python -m e2e speed run --name <n> [--area city|mid] [--runs N]`, then `speed compare <a> <b>`), the harness
+`e2e/README.md`: the local stack (`e2e/stack.sh up|down|status|counts|import|index|migrate|check|dbdiff`), the query speed set (`python -m e2e speed run --name <n> [--area city|mid] [--runs N]`, then `speed compare <a> <b>`), the harness
 (`python -m e2e run | report | diff | geocode | gold | schema | real | browser`), the gold set and the
 scoring rules. The stack builds every service from its sibling checkout, so the benchmark measures
 the code on those branches.
