@@ -83,9 +83,11 @@ Up to `LOADER_SLIM_ABOVE_MB` (2,048 MB of input) osm2pgsql keeps the node locati
 indexes). Above it the loader switches to slim mode (`--slim --drop --cache $LOADER_CACHE_MB`): the
 node locations go into temporary tables of the database and are dropped at the end; with
 `LOADER_FLAT_NODES=/somewhere/nodes.bin` (on a mounted volume) they go into a file instead, which pays
-off from about a third of the planet. Germany (about 4.4 GB of `.osm.pbf`, 20 times the Köln
-extract) has not been loaded here; scaled from the pinned extracts, expect roughly 30–60 minutes,
-a `planet` of about 30–40 GB with its indexes, and 8–16 GB of RAM with the default cache. The rows
+off from about a third of the planet. Slim mode was measured on the pinned extracts (`LOADER_SLIM=on`:
+osm2pgsql 145 s, 288 s in all, the same rows). Germany (about 4.4 GB of `.osm.pbf`, some 17 times the
+pinned input) has not been loaded here; scaled from those runs, expect about 1 to 1.5 hours with the
+speed indexes, a database of about 40 GB, and the cache (4 GB by default) plus about 2 GB of RAM for
+osm2pgsql, with PostgreSQL's `maintenance_work_mem` of 1 GB or more for the index builds. The rows
 mean the same at every size; only the time and the space grow.
 
 ## Tests
