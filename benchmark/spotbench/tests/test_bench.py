@@ -203,3 +203,28 @@ def test_a_run_counts_as_done_only_when_every_path_has_every_row(tmp_path):
     meta["totals"]["chat"]["rows"] = 4
     (folder / "meta.json").write_text(json.dumps(meta))
     assert not cli.complete(folder)
+
+
+def test_the_official_chat_signs_its_tag_search_calls_and_a_run_without_it_fails(tmp_path, monkeypatch):
+    """M8 review: the chat's evaluate.py got the tag search's address but not the secret, so since
+    session 19 every official chat run fell back to the local table and still counted."""
+    from types import SimpleNamespace
+
+    from e2e import net
+    from spotbench import official
+
+    env = official.chat_env()
+    assert env["SERVICE_TOKEN_SECRET"] == net.service_secret() and len(env["SERVICE_TOKEN_SECRET"]) >= 16
+    assert env["SPOT_TAG_SEARCH_URL"] == official.TAG_SEARCH
+
+    settings = SimpleNamespace(gold=tmp_path / "gold.xlsx", gold_sheet="s", workers=1, chatbot=tmp_path)
+
+    def fake_run(cmd, cwd, env, log):  # the chat answered, but on its local table
+        log.write_text("Tag search unavailable (ValueError('x')); using the local descriptor check.\n")
+        (tmp_path / "chat0.partial.jsonl").write_text("{}\n")
+        return 0
+
+    monkeypatch.setattr(official, "_run", fake_run)
+    with pytest.raises(RuntimeError, match="without the stack's tag search"):
+        official.predict_chat(settings, tmp_path, 0)
+    assert not (tmp_path / "chat0.jsonl").exists()

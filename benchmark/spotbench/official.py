@@ -54,12 +54,29 @@ def predict_chat(settings: BenchSettings, folder: Path, index: int) -> Path:
            "--out", str(folder / f"usage_chat{index}.json"), "evaluate.py", str(settings.gold),
            "--sheet", settings.gold_sheet, "--no-cache", "--workers", str(settings.workers),
            "--jsonl", str(tmp), "--out", str(folder / f"chat{index}_chat.xlsx")]
-    code = _run(cmd, settings.chatbot, {"SPOT_TAG_SEARCH_URL": TAG_SEARCH, "PYTHONDONTWRITEBYTECODE": "1"},
-                folder / f"chat{index}.log")
+    log = folder / f"chat{index}.log"
+    code = _run(cmd, settings.chatbot, chat_env(), log)
     if code != 0 or not tmp.exists():
-        raise RuntimeError(f"the chat's evaluate.py failed (exit {code}), see {folder / f'chat{index}.log'}")
+        raise RuntimeError(f"the chat's evaluate.py failed (exit {code}), see {log}")
+    if TAG_SEARCH_DOWN in log.read_text(encoding="utf-8", errors="replace"):
+        # M8 review: since the tag search needs the service token (session 19) the chat ran on its
+        # local descriptor check only, and the run still counted (s24 to s27): such a run is no measure.
+        raise RuntimeError(f"the chat ran without the stack's tag search ({TAG_SEARCH_DOWN!r} in {log}); "
+                           "is the stack up with the service secret?")
     tmp.rename(out)
     return out
+
+
+# What the chat writes when it cannot ask the tag search and falls back to its local table.
+TAG_SEARCH_DOWN = "Tag search unavailable"
+
+
+def chat_env() -> dict:
+    """The chat's evaluate.py: the stack's tag search and the secret its token is signed with (the
+    tag search refuses an unsigned call since session 19; without it the chat fell back silently)."""
+    from e2e import net
+    return {"SPOT_TAG_SEARCH_URL": TAG_SEARCH, "SERVICE_TOKEN_SECRET": net.service_secret(),
+            "PYTHONDONTWRITEBYTECODE": "1"}
 
 
 def predict_oneshot(settings: BenchSettings, folder: Path, index: int) -> Path:
