@@ -236,3 +236,31 @@ def test_case_line_carries_the_gold_and_the_area():
     limit = gold.case_line({"id": "g2", "category": "limit", "sentence": "weather", "expect": "limit",
                             "limit": "external_data"}, None, "heldout")
     assert limit["gold"] == {"expect": "limit", "limit": "external_data"} and "areas" not in limit
+
+
+def test_a_build_for_one_database_keeps_the_others_counts_in_the_sets(tmp_path, monkeypatch):
+    """`gold build --db osm_full` rewrote the sets with osm_full's counts only (found in session 25)."""
+    from e2e import gold
+    monkeypatch.setattr(gold, "GOLD_DIR", tmp_path)
+    monkeypatch.setattr(gold, "SQL_DIR", tmp_path / "sql")
+    monkeypatch.setattr(gold, "CASES_DIR", tmp_path)
+    case = {"id": "g001", "sentence": "cafes in Bonn", "category": "basic",
+            "query": {"area": {"type": "area", "value": "Bonn"}, "entities": [{"id": 0, "type": "nwr", "name": "cafe"}]}}
+    monkeypatch.setattr(gold, "load_source", lambda: [case])
+    monkeypatch.setattr(gold, "load_index", lambda path: None)
+    monkeypatch.setattr(gold, "load_colours", lambda path: None)
+    monkeypatch.setattr(gold, "GeocodeCache", lambda folder: None)
+    monkeypatch.setattr(gold, "gold_imr", lambda query, index, colours: {"area": query["area"], "nodes": []})
+    monkeypatch.setattr(gold, "reference_sql", lambda imr: "SELECT 1")
+    monkeypatch.setattr(gold, "area_sql", lambda c, geocoder: ("area", 32632))
+    monkeypatch.setattr(gold, "run_reference", lambda db, text, area, utm: {"ids": {"0": ["node/1", "node/2"]}, "units": {}})
+    monkeypatch.setattr(gold, "read_frozen", lambda: {})
+    monkeypatch.setattr(gold, "write_frozen", lambda *a, **k: None)
+    monkeypatch.setattr(gold, "split", lambda cases, frozen=None: {"g001": "dev"})
+    monkeypatch.setattr(gold, "quick", lambda cases, assignment, frozen=None: [])
+    (tmp_path / "ids.osm_prod.jsonl").write_text(
+        '{"id": "g001", "db": "osm_prod", "stable": true, "counts": {"0": 1}, "units": {}, "sha": "x", "ids": {"0": ["node/1"]}}\n')
+    settings = type("S", (), {"geocode_dir": tmp_path})()
+    assert gold.build(settings, tmp_path, tmp_path, databases=("osm_full",), log=lambda *a: None) == 0
+    line = json.loads((tmp_path / "dev.jsonl").read_text().splitlines()[0])
+    assert line["gold"]["counts"] == {"osm_prod": {"0": 1}, "osm_full": {"0": 2}}

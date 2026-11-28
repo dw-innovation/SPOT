@@ -582,7 +582,8 @@ def build(settings: Settings, index_path: Path, colours_path: Path, only: list[s
         write_jsonl(GOLD_DIR / f"ids.{db}.jsonl", ordered)
 
     counts = defaultdict(dict)
-    for db in databases:
+    # every database's ids file, not only the ones rebuilt now: `--db osm_full` keeps osm_prod's counts
+    for db in DATABASES:
         for row in read_ids(db):
             counts[row["id"]][db] = row["counts"]
     frozen = read_frozen()
