@@ -405,3 +405,22 @@ def test_a_restart_does_not_repeat_a_canary_and_the_nightly_run_is_once_a_day(se
     assert "quick" not in m.due()
     t[0] += 86400
     assert "offline" in m.due()
+
+
+def test_a_canary_whose_result_failed_to_store_is_not_run_again_at_once(settings, monkeypatch):
+    t = [1_700_000_000.0]
+    settings.canary_interval = 3600
+    m = Monitor(settings, log=lambda x: None, clock=lambda: t[0])
+    runs = []
+    def broken():
+        runs.append(t[0])
+        raise OSError("disk full")
+    monkeypatch.setattr(m, "canary", broken)
+    m.store.add_check(t[0], "nlp", True, 200, 1.0)
+    assert "canary" in m.tick()
+    m._busy["canary"].join(5)
+    t[0] += 10
+    assert "canary" not in m.due() and len(runs) == 1                           # not back to back
+    t[0] += 3600
+    assert "canary" in m.due()
+

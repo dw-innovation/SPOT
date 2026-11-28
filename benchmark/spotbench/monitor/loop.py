@@ -27,6 +27,7 @@ class Monitor:
         self.alerter = alerts.Alerter(s, self.store, clock)
         self.pacer = checks.Pacer(s.min_gap)
         self._busy: dict[str, threading.Thread] = {}
+        self._started: dict[str, float] = {}   # in memory too: a round whose result failed to store still counts
         self._render_lock = threading.Lock()
 
     # -- one round of each ------------------------------------------------------------------
@@ -46,7 +47,7 @@ class Monitor:
         summary, verdicts, rows = canary_mod.run_canary(self.s, log=self.log)
         self.store.add_canary(summary, verdicts)
         self.alerter.observe("canary", "the canary", not summary["ok"], summary["detail"] or "too few cases passed")
-        last = self.bench.work / "monitor" / "canary-last.jsonl"
+        last = self.s.folder / "canary-last.jsonl"
         last.parent.mkdir(parents=True, exist_ok=True)
         import json
         last.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
@@ -83,14 +84,14 @@ class Monitor:
         if last is None or now - last >= self.s.check_interval:
             out.append("check")
         if self.s.canary:
-            last = self.store.last_ts("canary_runs")
+            last = self._latest("canary", self.store.last_ts("canary_runs"))
             if last is None or now - last >= self.s.canary_interval:
                 out.append("canary")
         for kind, on in (("offline", self.s.nightly_offline), ("quick", self.s.nightly_quick)):
             if not on:
                 continue
             utc = datetime.fromtimestamp(now, timezone.utc)
-            last = self.store.last_ts("bench_runs", "kind=?", (kind,))
+            last = self._latest(kind, self.store.last_ts("bench_runs", "kind=?", (kind,)))
             ran_today = last is not None and datetime.fromtimestamp(last, timezone.utc).date() == utc.date()
             if utc.hour >= self.s.nightly_hour and not ran_today:
                 out.append(kind)
@@ -106,12 +107,17 @@ class Monitor:
                 thread = self._busy.get(what)
                 if thread and thread.is_alive():
                     continue
+                self._started[what] = self.clock()
                 target = self.canary if what == "canary" else (lambda w=what: self.nightly(w))
                 thread = threading.Thread(target=self._guard, args=(what, target), daemon=True, name=what)
                 self._busy[what] = thread
                 thread.start()
             started.append(what)
         return started
+
+    def _latest(self, what: str, stored: float | None) -> float | None:
+        mem = self._started.get(what)
+        return stored if mem is None else max(mem, stored or mem)
 
     def _guard(self, what: str, fn) -> None:
         try:
