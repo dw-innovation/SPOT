@@ -265,12 +265,12 @@ The frontend checkout itself, in headless Chromium, against the stack (chat path
 then a few searches checked the way a user sees them: the area picker and its outline (several
 places of one name, "Athens, Greece"), the dots and their colours, the result count and the
 500-row warning, the layer kept while zooming within a step, the Google link of a result, a
-follow-up turn, an unknown share link and the security headers. Nominatim is answered from the
+follow-up turn, an unknown share link and the security headers. Session 36 added the note's model name before sign-in, the line on what SPOT cannot do, the position button, the density layer, the raw-tags export, the reasons of a thumbs-down, Undo counted as a signal and "show me Paris" (the chat's `focus`; the map move itself needs the geocoder and is not run here). Nominatim is answered from the
 geocode cache, every other outside request is blocked, and the frontend signs its calls with the
 stack's service secret itself (FE1; there is no proxy any more). Needs Python Playwright
 with a Chromium (`LODESTAR_CHROMIUM` for a given binary); screenshots and `browser.json` go to
 `$LODESTAR_WORK/e2e/browser/<run id>/`. About 3 minutes (the first start of `next dev` compiles),
-about 6 chat turns.
+about 8 chat turns.
 
 ## The IMR schema
 
