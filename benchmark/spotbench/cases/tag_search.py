@@ -37,11 +37,13 @@ def _(ctx):
     check(many.status == 200 and len(many.body) == 20, f"limit 20 gave {len(many.body or [])} results (Elasticsearch's 10?)")
 
 
-@case("tag-search-colours-in-any-spelling", layer=4, target="tag search", bugs=("TS13", "NLP3"), needs=NEEDS)
+@case("tag-search-colours-in-any-spelling", layer=4, target="tag search", bugs=("TS13", "NLP3", "TagList-colours"),
+      needs=NEEDS)
 def _(ctx):
     """Colours are found in any case and spelling ('Grey' and 'grey' are gray, 'dark blue' is blue); an unknown colour is null."""
+    # 'turquoise' had no row until session 24 (TagList-colours); an invented colour stays unknown
     for word, name in (("Red", "red"), ("Grey", "gray"), ("grey", "gray"), ("light grey", "light gray"),
-                       ("dark blue", "blue"), ("turquoise", None)):
+                       ("dark blue", "blue"), ("Turquoise", "turquoise"), ("glimmerwick", None)):
         answer = ctx.tag("/color_mapping", color=word)
         check(answer.status == 200, f"{word!r}: {answer.status} {str(answer.body)[:80]}")
         got = answer.body.get("name") if isinstance(answer.body, dict) else None
