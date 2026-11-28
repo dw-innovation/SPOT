@@ -12,6 +12,9 @@
     ./bench summary <run>          print a bench run's summary again (and rewrite its files)
     ./bench baseline <run>         make a bench run the baseline the others are compared with
     ./bench stack up|down|status|counts
+    ./bench monitor [--env FILE]   the monitor and dashboard (README "The monitor"): availability, the hourly
+                                   canary, the nightly offline run, alerts (off) and a password-protected page
+    ./bench monitor --once check|canary|offline|quick|render   one round, then exit
 
 A bench run is a folder `$LODESTAR_WORK/bench/<name>/` with `bench.json` (what ran), `summary.md`
 (one page: ✅/⚠️/❌ per layer, headline figures against the baseline with the noise band, the failing
@@ -442,6 +445,37 @@ def cmd_stack(args, settings: BenchSettings) -> int:
     return subprocess.run([str(STACK), args.action], env=env).returncode
 
 
+def cmd_monitor(args, settings: BenchSettings) -> int:
+    from .monitor import config as mconfig
+    from .monitor import server
+    from .monitor.loop import Monitor
+    cfg = mconfig.load(Path(args.env) if args.env else None, bench=settings)
+    monitor = Monitor(cfg, settings, log=say)
+    if args.once:
+        what = args.once
+        if what in ("check", "all"):
+            for p in monitor.check():
+                print(f"{'up  ' if p.ok else 'DOWN'} {p.service:10s} {p.status:>3} {p.ms:7.0f} ms {p.detail}")
+        if what in ("canary", "all"):
+            print(monitor.canary())
+        if what in ("offline", "quick"):
+            print(monitor.nightly(what))
+        if what == "render":
+            monitor.render()
+        print(f"dashboard: {cfg.dashboard_dir / 'index.html'}")
+        return 0
+    if cfg.dashboard_password:
+        httpd = server.serve(cfg)
+        say(f"dashboard on http://{cfg.dashboard_bind}:{cfg.dashboard_port}/ (user {cfg.dashboard_user})")
+    else:
+        say("the dashboard is closed: set MONITOR_DASHBOARD_PASSWORD (the file is still written)")
+    try:
+        monitor.run_forever()
+    except KeyboardInterrupt:
+        return 0
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="./bench", description=__doc__.splitlines()[0],
                                      formatter_class=argparse.RawDescriptionHelpFormatter, epilog="\n".join(__doc__.splitlines()[1:]))
@@ -481,8 +515,12 @@ def main(argv: list[str] | None = None) -> int:
     stack = sub.add_parser("stack", help="the local stack (e2e/stack.sh)")
     stack.add_argument("action", choices=["up", "down", "status", "counts", "build"])
     stack.add_argument("--db", choices=DATABASES)
+    monitor = sub.add_parser("monitor", help="the monitor and dashboard (availability, canary, nightly offline run, alerts)")
+    monitor.add_argument("--env", help="the settings file (default: monitor.env in this repository)")
+    monitor.add_argument("--once", choices=["check", "canary", "offline", "quick", "render", "all"],
+                         help="run one round and exit (all = check and canary)")
     args = parser.parse_args(argv)
     settings = BenchSettings()
     return {"quick": cmd_quick, "full": cmd_full, "offline": cmd_offline, "compare": cmd_compare,
             "summary": cmd_summary, "baseline": cmd_baseline, "stack": cmd_stack,
-            "cases": cmd_cases}[args.command](args, settings)
+            "cases": cmd_cases, "monitor": cmd_monitor}[args.command](args, settings)

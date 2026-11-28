@@ -19,6 +19,7 @@ OpenStreetMap data) and the official benchmark (the language model's structured 
 ./bench summary <run>          # write and print a run's summary again
 ./bench baseline <run>         # make a run the baseline the others are compared with (baseline.json)
 ./bench stack up|down|status|counts [--db osm_full|osm_prod]
+./bench monitor [--env FILE]   # the monitor and dashboard (see "The monitor"); --once check|canary|offline|quick|render
 ```
 
 `./bench quick` and `./bench full` take `--name <run>` (default: the time), `--db` (default
@@ -112,6 +113,75 @@ back (**Came back: QA1.**). Two kinds:
 A failing end-to-end case also names the bugs its kind of question guards (a cluster case: NLP1,
 CAP-bug3). A new fix gets its case in the same change: a `@case` in `spotbench/cases/` when a service
 alone shows it, else a line in `unit_tests.json` for its unit test.
+
+## The monitor
+
+`./bench monitor` is a long-running loop that watches a SPOT installation and serves a status page. Standard
+library only; read-only requests only. In the Lodestar run it was built and tested against the local stack; it is
+pointed at the demo (or production) by another settings file, nothing else changes.
+
+What it does, with its defaults (all settings; `monitor.env.example` lists them):
+
+| What | When | Setting |
+|---|---|---|
+| Availability: the `/health` of the NLP, chat, tag search and query API (and the frontend's `/api/health` when `MONITOR_FRONTEND_URL` is set), plus the database (the query API's `SELECT 1`) and the LLM hub (read from the NLP's health) | every 5 min | `MONITOR_CHECK_INTERVAL=300` |
+| Disk use of every store that keeps records (size, limit, share used, records), read from the NLP's and the frontend's health `stores`, and the monitor's own | with each check | warning at 70 % of a store's limit: `MONITOR_WARN_AT=0.7` |
+| Canary: 5 fixed, invented sentences (`spotbench/monitor/canary.jsonl`) through both paths, each against the OSM ids it must find (pass at F1 0.8 or more) | every hour | `MONITOR_CANARY=on`, `MONITOR_CANARY_INTERVAL=3600`, `MONITOR_CANARY_MIN_F1`, `MONITOR_CANARY_MIN_PASS=0.6` |
+| `./bench offline` (no hub) | nightly at 03:00 UTC | `MONITOR_NIGHTLY_OFFLINE=on`, `MONITOR_NIGHTLY_HOUR` |
+| `./bench quick` (costs hub calls) | nightly | `MONITOR_NIGHTLY_QUICK=off` |
+| Alerts when something turns red (a service, the canary, a store at its warning level) and when it turns green again | on change | off until `MONITOR_ALERT_WEBHOOK` (JSON `{"text","key","state"}`, works with Slack and Mattermost incoming webhooks) or `MONITOR_SMTP_*` is set |
+| The dashboard | after each check | closed until `MONITOR_DASHBOARD_PASSWORD` is set; HTTP Basic Auth, user `MONITOR_DASHBOARD_USER` (`spot`) |
+
+A service turns red after 2 bad checks in a row (`MONITOR_ALERT_AFTER`; one dropped request, such as this
+host's DNS failing now and then, is no alert) and green after one good one. A store is a warning at once.
+
+**Safe by design.** Only `GET /health` and the canary's read-only calls (sentence to the NLP or chat, validate,
+run). No write, no share link, no sign-in. Every request carries the read-only token (`MONITOR_TOKEN`, scope
+`monitor`) and `X-Spot-User: monitor`; the NLP records the canary's calls under the username `monitor`
+whatever the body says, and the analytics exports and counts leave that username out (tests in both
+repositories). At most 1 request per second to one service (`MONITOR_MIN_GAP`, also for the frontend code's tag
+search calls), 10 s timeout per request (`MONITOR_TIMEOUT`), no retries. No personal data: the canary's sentences
+are invented, the store holds no text from users. Settings and the token are in `monitor.env` (git-ignored; only
+`monitor.env.example`, with placeholders, is committed).
+
+**Results.** One SQLite file, `monitor.sqlite`, and the dashboard `dashboard/index.html`, in `MONITOR_FOLDER`
+(default `$LODESTAR_WORK/monitor/`, git-ignored). No expiry; like the services' stores it has a disk limit
+(`MONITOR_DISK_LIMIT`, default 5 % of the disk, or `500MB`) and the oldest results go first. The last canary run's
+full rows are in `canary-last.jsonl` next to it. The dashboard shows per service up/down, the last response
+time, uptime over 24 h and 7 days; per store size, limit, share used, the 7-day trend and the days left at that
+rate; the canary per case and path with trends of success, F1 and latency; the latest nightly benchmark summary
+and its detail tables; the last alerts.
+
+**Setup on a VM** (session 36a deploys it for the demo as the Compose project `spot-monitor`):
+
+1. Make the token on a machine that knows the services' secret, valid 90 days (renew it before):
+   `SERVICE_TOKEN_SECRET=<secret> python3 app/service_auth.py mint --sub monitor --scope monitor --days 90`
+   (the query API's `app/service_auth.py`). The monitor never holds the secret.
+2. `cp monitor.env.example monitor.env` and set the four service addresses (what the VM can reach: the NLP, chat,
+   tag search and query API `/health`, and the frontend's `/api/health` if watched), `MONITOR_TOKEN` and
+   `MONITOR_DASHBOARD_PASSWORD`. The canary's chat path runs the frontend's own conversion code with Node 22:
+   check the frontend out next to this repository, with `node_modules` installed (`MONITOR_FRONTEND_SRC` for the
+   Compose file, `MONITOR_FRONTEND_CHECKOUT` otherwise); and the canary's areas are served from the recorded
+   geocoding in `spotbench/monitor/geocode/`, so the VM calls no geocoder. The canary expects the OSM ids of
+   `osm_full` on the Cologne, Leverkusen, Bergisch Gladbach, Ohrid and Skopje extracts: on other data, change
+   `canary.jsonl` (give `"expect": {"min_count": n, "tags": [["amenity", "cinema"]]}` where the ids are not known).
+3. Start: `docker compose -f monitor/compose.yml up -d --build` (Compose project `spot-monitor`, the dashboard on
+   `127.0.0.1:8088`, so a reverse proxy does the TLS; the password is the monitor's own Basic Auth, so the proxy
+   needs none). Stop: `docker compose -f monitor/compose.yml down` (the volume `monitor-data` keeps the results).
+   Without Docker: `./bench monitor --env monitor.env`.
+4. One round by hand, to see it work: `./bench monitor --once check` (or `canary`, `offline`, `render`).
+5. Alerts: put the webhook URL (or the SMTP settings) in `monitor.env` and restart; until then the events are
+   written down in the dashboard with "off".
+6. The nightly `./bench offline` needs the other repositories and `uv` next to this one; in the container it
+   records "not run" with the reason unless they are mounted. Set `MONITOR_NIGHTLY_OFFLINE=off` where they are not.
+
+**Hub cost of the canary** (measured in session 23b from the responses' `usage`, GPT-oss-120b at list prices
+0.15 / 0.60 USD per million tokens): a one-shot case is 1 call with about 5,400 tokens in and 270 out, about
+0.00097 USD; a chat case is 2 calls with about 20,000 tokens in and 215 out together, about 0.0031 USD. The
+default is 5 cases on both paths every hour: about 0.0205 USD per run, 0.49 USD per day, **about 14.8 USD per
+month**. `MONITOR_CANARY_INTERVAL` scales it (every 2 hours: about 7.4 USD); the nightly `./bench quick` would add
+40 cases on both paths per night (about 0.16 USD each night). The dashboard shows the estimate for the settings in
+force (`MONITOR_COST_ONESHOT_USD`, `MONITOR_COST_CHAT_USD`).
 
 ## CI
 

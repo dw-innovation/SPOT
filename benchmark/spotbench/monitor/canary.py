@@ -1,0 +1,157 @@
+"""The canary: a few fixed, invented, non-personal sentences through both paths (one-shot: NLP, validate,
+geocode, run; chat: chat, the frontend's own conversion, validate, geocode, run), each checked against the
+OSM ids it must find. It runs the harness's own hops (`e2e.runner`), with three differences: every request
+carries the read-only monitor token and `X-Spot-User: monitor` (the NLP records the call as `monitor`, which
+the analytics leave out), requests to one service are paced, and the geocoding comes from a recorded cache
+shipped with the monitor (no call to Nominatim).
+
+A case file line: {"id", "sentence", "areas": [...], "expect": {"ids": [...]}} or
+{"expect": {"min_count": n, "tags": [["amenity", "cinema"]]}} where the ids are not known."""
+
+from __future__ import annotations
+
+import json
+import time
+from datetime import datetime, timezone
+
+from e2e import net
+from e2e.cases import load_cases
+from e2e.config import Settings
+from e2e.frontend import BridgeError, FrontendBridge
+from e2e.geocode import GeocodeCache
+from e2e.hops import LiveHops, HopResult, _error_text, features_summary
+from e2e.runner import PATHS, run_case
+
+from .checks import Pacer
+from .config import CANARY_FILE, CANARY_GEOCODE, MonitorSettings
+
+
+def harness_settings(s: MonitorSettings) -> Settings:
+    out = Settings(nlp=s.nlp, chat=s.chat, tagsearch=s.tagsearch, query=s.query, hop_timeout=s.canary_hop_timeout,
+                   node=s.node)
+    if s.frontend_checkout:
+        from pathlib import Path
+        out.frontend = Path(s.frontend_checkout)
+    return out
+
+
+class MonitorHops(LiveHops):
+    """The harness's hops with the monitor's identity and pacing."""
+
+    def __init__(self, settings: Settings, bridge, geocoder, token: str, chat_key: str = "", pacer: Pacer | None = None):
+        super().__init__(settings, bridge, geocoder)
+        self.monitor_token, self.chat_key, self.pacer = token, chat_key, pacer or Pacer(1.0)
+
+    def _auth(self, request_id: str) -> dict:
+        return {"X-Request-ID": request_id, "Authorization": f"Bearer {self.monitor_token}", "X-Spot-User": "monitor"}
+
+    def _call(self, method: str, url: str, body, headers: dict) -> net.Response:
+        self.pacer.wait(url)
+        return net.call(method, url, body, headers, timeout=self.settings.hop_timeout, auth=False)
+
+    def nlp_body(self, sentence: str, request_id: str) -> dict:
+        return {"sentence": sentence, "model": self.settings.nlp_model, "environment": self.settings.nlp_environment,
+                "username": "monitor"}
+
+    def nlp(self, sentence: str, request_id: str) -> HopResult:
+        response = self._call("POST", f"{self.settings.nlp}/transform-sentence-to-imr",
+                              self.nlp_body(sentence, request_id), self._auth(request_id))
+        imr = response.body.get("imr") if isinstance(response.body, dict) else None
+        ok = response.ok and isinstance(imr, dict) and bool(imr)
+        return HopResult(ok, response.status, response.body, response.seconds,
+                         _error_text(response) or (None if ok else "no IMR in the answer"))
+
+    def chat(self, message: str, query, history: list, request_id: str) -> HopResult:
+        headers = {**self._auth(request_id), **({"X-API-Key": self.chat_key} if self.chat_key else {})}
+        response = self._call("POST", f"{self.settings.chat}/chat",
+                              {"message": message, "query": query, "history": history}, headers)
+        ok = response.ok and isinstance(response.body, dict) and isinstance(response.body.get("query"), dict)
+        return HopResult(ok, response.status, response.body, response.seconds,
+                         _error_text(response) or (None if ok else "no query in the answer"))
+
+    def validate(self, spot_query: dict, request_id: str) -> HopResult:
+        response = self._call("POST", f"{self.settings.query}/validate-spot-query", spot_query, self._auth(request_id))
+        return HopResult(response.ok, response.status, response.body, response.seconds, _error_text(response))
+
+    def run(self, spot_query: dict, request_id: str) -> HopResult:
+        response = self._call("POST", f"{self.settings.query}/run-spot-query", spot_query, self._auth(request_id))
+        summary = features_summary(response.body) if response.ok else response.body
+        return HopResult(response.ok, response.status, summary, response.seconds, _error_text(response))
+
+
+def evaluate(case, row: dict, min_f1: float) -> dict:
+    """One case run's verdict: ok, status, F1 / precision / recall against the expected ids."""
+    expect = case.info.get("expect") or {}
+    result = ((row.get("final") or {}).get("result")) or {}
+    features = result.get("features") or []
+    returned = {i for f in features for i in f.get("osm_ids") or []}
+    out = {"case_id": case.id, "path": row["path"], "status": row["status"], "seconds": row["seconds"],
+           "failed_hop": row.get("failed_hop"), "error": row.get("error"), "returned": len(returned),
+           "f1": None, "precision": None, "recall": None, "ok": False}
+    if row["status"] != "ok":
+        return out
+    ids = set(expect.get("ids") or [])
+    if ids:
+        hits = len(returned & ids)
+        precision = hits / len(returned) if returned else 0.0
+        recall = hits / len(ids)
+        f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+        out.update(f1=round(f1, 3), precision=round(precision, 3), recall=round(recall, 3), ok=f1 >= min_f1)
+        if not out["ok"]:
+            out["error"] = f"F1 {f1:.2f} against {len(ids)} expected ids ({len(returned)} returned)"
+        return out
+    count_ok = len(returned) >= int(expect.get("min_count", 1))
+    query_text = json.dumps((row.get("final") or {}).get("query") or {}, ensure_ascii=False)
+    tags_ok = all(k in query_text and v in query_text for k, v in expect.get("tags") or [])
+    out["ok"] = count_ok and tags_ok
+    if not out["ok"]:
+        out["error"] = f"{len(returned)} features returned, at least {expect.get('min_count', 1)} expected" if not count_ok \
+            else "the expected tags are not in the query"
+    return out
+
+
+def run_canary(s: MonitorSettings, paths=PATHS, cases_file=CANARY_FILE, hops=None, log=print) -> tuple[dict, list[dict], list[dict]]:
+    """(run summary, per case and path verdicts, harness rows). `hops` is given by tests."""
+    cases = load_cases(cases_file)
+    run_id = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    started = time.monotonic()
+    bridge = None
+    if hops is None:
+        settings = harness_settings(s)
+        if "chat" in paths:
+            import os
+            if s.token:
+                os.environ["BRIDGE_AUTHORIZATION"] = f"Bearer {s.token}"
+                os.environ.setdefault("SERVICE_TOKEN_SECRET", "monitor-placeholder-secret")
+            bridge = FrontendBridge(settings)
+            try:
+                bridge.start()
+            except BridgeError as error:
+                log(f"canary: the frontend code could not start: {error}")
+                bridge = None
+        hops = MonitorHops(settings, bridge, GeocodeCache(CANARY_GEOCODE), s.token, s.chat_key, Pacer(s.min_gap))
+    verdicts, rows = [], []
+    try:
+        for path in paths:
+            for case in cases:
+                if path == "chat" and hops.bridge is None:
+                    verdicts.append({"case_id": case.id, "path": path, "status": "failed", "ok": False, "seconds": 0,
+                                     "failed_hop": "convert", "error": "the frontend code did not start", "f1": None,
+                                     "precision": None, "recall": None, "returned": 0})
+                    continue
+                row = run_case(case, path, hops)
+                rows.append(row)
+                verdict = evaluate(case, row, s.canary_min_f1)
+                verdicts.append(verdict)
+                log(f"canary {path} {case.id}: {'pass' if verdict['ok'] else 'FAIL'} f1={verdict['f1']} {verdict['seconds']:.1f}s"
+                    + (f" ({verdict['error']})" if verdict["error"] else ""))
+    finally:
+        if bridge:
+            bridge.close()
+    passed = sum(v["ok"] for v in verdicts)
+    f1s = [v["f1"] for v in verdicts if v["f1"] is not None]
+    summary = {"run_id": run_id, "ts": time.time(), "passed": passed, "total": len(verdicts),
+               "f1": round(sum(f1s) / len(f1s), 3) if f1s else None, "seconds": round(time.monotonic() - started, 1),
+               "ok": bool(verdicts) and passed / len(verdicts) >= s.canary_min_pass,
+               "detail": "; ".join(f"{v['path']}/{v['case_id']}: {v['error']}" for v in verdicts if not v["ok"])[:500]}
+    return summary, verdicts, rows

@@ -41,6 +41,9 @@ class FrontendBridge:
     def command(self) -> list[str]:
         env = {"SERVICE_TOKEN_SECRET": net.service_secret(), "FRONTEND_ROOT": "/frontend" if self.settings.node == "docker" else str(self.settings.frontend),
                "SPOT_TAG_SEARCH_URL": f"{self.settings.tagsearch}/search_osm_tag_v2"}
+        if os.getenv("BRIDGE_AUTHORIZATION"):   # the monitor: a read-only token instead of the secret
+            env["BRIDGE_AUTHORIZATION"] = os.environ["BRIDGE_AUTHORIZATION"]
+            env["BRIDGE_MIN_GAP_MS"] = os.getenv("BRIDGE_MIN_GAP_MS", "1000")
         if self.settings.node == "docker":
             args = ["docker", "run", "--rm", "-i", "--network", "host", "--name",
                     f"spot-lodestar-frontend-code-{os.getpid()}", "--user", f"{os.getuid()}:{os.getgid()}"]

@@ -25,10 +25,26 @@ let fetches = [];
 let requestId = null;
 const realFetch = globalThis.fetch;
 
+// BRIDGE_MIN_GAP_MS (the monitor): at most one request per gap to one host.
+const gapMs = Number(process.env.BRIDGE_MIN_GAP_MS || 0);
+const lastCall = new Map();
+
 globalThis.fetch = async (input, init = {}) => {
   const url = typeof input === "string" ? input : input.url ?? String(input);
+  if (gapMs > 0) {
+    const host = new URL(url).host;
+    const wait = (lastCall.get(host) || 0) + gapMs - Date.now();
+    lastCall.set(host, Date.now() + Math.max(wait, 0));
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+  }
   const headers = new Headers(init.headers || {});
   if (requestId) headers.set("X-Request-ID", requestId);
+  // The monitor (spotbench/monitor) holds a read-only token, not the secret: the frontend's own code
+  // signs with a placeholder secret and this call is sent with the monitor's token instead.
+  if (process.env.BRIDGE_AUTHORIZATION) {
+    headers.set("Authorization", process.env.BRIDGE_AUTHORIZATION);
+    headers.set("X-Spot-User", "monitor");
+  }
   const record = { url, method: init.method || "GET", startedAt: new Date().toISOString() };
   fetches.push(record);
   const start = performance.now();
