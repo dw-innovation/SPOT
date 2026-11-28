@@ -218,14 +218,46 @@ def _(ctx):
 
 @case("query-api-names-in-any-script", layer=4, target="query API", bugs=("CAP-bug1",), needs=NEEDS)
 def _(ctx):
-    """name ~ 'Кафе' finds only names with Кафе (it matched every name), and 'Café' is not 'Cafe'."""
+    """name ~ 'Кафе' finds only objects with a name with Кафе (it matched every name), and 'Café' is not 'Cafe'.
+    Since CAP-c5 a name test reads every name of the object (alt_name, name:<language>), so each name counts."""
+    def all_names(tags):
+        return [v for k, v in tags.items() if k in ("name", "alt_name", "official_name", "short_name", "old_name",
+                                                   "int_name", "loc_name") or k.startswith("name:")]
+
     cyr = ctx.run(imr([nwr(0, "x", leaf("name", "Кафе", "~"))], bbox=SKOPJE))
-    names = [p["tags"].get("name", "") for p in features(cyr)]
-    check(names and all("кафе" in clean(n) for n in names), f"names found: {[n for n in names if 'кафе' not in clean(n)][:3]}")
+    names = [p["tags"] for p in features(cyr)]
+    check(names and all(any("кафе" in clean(n) for n in all_names(t)) for t in names),
+          f"names found: {[t.get('name') for t in names if not any('кафе' in clean(n) for n in all_names(t))][:3]}")
     cafe = ctx.run(imr([nwr(0, "x", leaf("name", "Café", "~"))], bbox=KOELN))
-    names2 = [p["tags"].get("name", "") for p in features(cafe)]
-    check(names2 and all("café" in clean(n) for n in names2), f"Café also finds {[n for n in names2 if 'café' not in clean(n)][:3]}")
+    names2 = [p["tags"] for p in features(cafe)]
+    check(names2 and all(any("café" in clean(n) for n in all_names(t)) for t in names2),
+          f"Café also finds {[t.get('name') for t in names2 if not any('café' in clean(n) for n in all_names(t))][:3]}")
     return f"{len(names)} Кафе, {len(names2)} Café"
+
+
+@case("query-api-names-by-other-name-start-end-and-spelling", layer=4, target="query API", bugs=("CAP-c5",), needs=NEEDS)
+def _(ctx):
+    """A name test also reads name:<language>, and 'Ma*' starts with, '*ma' ends with, ae/ä oe/ö ue/ü ss/ß are one."""
+    def names_of(value, bbox):
+        return [p["tags"] for p in features(ctx.run(imr([nwr(0, "x", leaf("name", value, "~"))], bbox=bbox)))]
+
+    names = ("name", "alt_name", "official_name", "short_name", "old_name", "int_name", "loc_name")
+
+    english = names_of("Museum of Macedonia", SKOPJE)             # the object's name is Cyrillic, its name:en is English
+    check(any(t.get("name:en") == "Museum of Macedonia" and "Музеј" in t.get("name", "") for t in english),
+          "a Cyrillic name is not found by its name:en")
+    def any_name(tags, test):
+        return any(test(clean(v)) for k, v in tags.items() if k in names or k.startswith("name:"))
+
+    starts = names_of("Grundschule*", KOELN)
+    check(starts and all(any_name(t, lambda n: n.startswith("grundschule")) for t in starts),
+          f"'Grundschule*' found {[t.get('name') for t in starts if not any_name(t, lambda n: n.startswith('grundschule'))][:3]}")
+    ends = names_of("*банка", SKOPJE)
+    check(ends and all(any_name(t, lambda n: n.endswith("банка")) for t in ends),
+          f"'*банка' found {[t.get('name') for t in ends if not any_name(t, lambda n: n.endswith('банка'))][:3]}")
+    check(any("Kennedybrücke" in t.get("name", "") for t in names_of("Kennedybruecke", BONN)),
+          "'Kennedybruecke' does not find Kennedybrücke")
+    return f"{len(english)} by name:en, {len(starts)} start, {len(ends)} end"
 
 
 @case("query-api-name-of-punctuation-only", layer=4, target="query API", bugs=("CAP-bug1",), needs=NEEDS)
