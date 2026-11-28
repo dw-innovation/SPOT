@@ -140,8 +140,8 @@ host's DNS failing now and then, is no alert) and green after one good one. A st
 run). No write, no share link, no sign-in. Every request carries the read-only token (`MONITOR_TOKEN`, scope
 `monitor`) and `X-Spot-User: monitor`; the NLP records the canary's calls under the username `monitor`
 whatever the body says, and the analytics exports and counts leave that username out (tests in both
-repositories). At most 1 request per second to one service (`MONITOR_MIN_GAP`, also for the frontend code's tag
-search calls), 10 s timeout per request (`MONITOR_TIMEOUT`), no retries. No personal data: the canary's sentences
+repositories). At most 1 request per second to one service (`MONITOR_MIN_GAP`), one pace shared by the checks, the canary and the frontend code's tag
+search calls, whatever thread they run in; the canary's token goes only into the frontend bridge's own environment, 10 s timeout per request (`MONITOR_TIMEOUT`), no retries. No personal data: the canary's sentences
 are invented, the store holds no text from users. Settings and the token are in `monitor.env` (git-ignored; only
 `monitor.env.example`, with placeholders, is committed).
 
