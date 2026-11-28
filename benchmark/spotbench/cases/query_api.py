@@ -391,6 +391,35 @@ def _(ctx):
     check("geometry" not in area and area.get("bbox"), f"the answer's area: {json.dumps(area)[:120]}")
 
 
+@case("query-api-flexible-areas", layer=4, target="query API", bugs=("CAP-c3",), needs=NEEDS)
+def _(ctx):
+    """imr.v2: a circle around a point, a band along a line and several areas find what lies in them; an
+    area by name only is a 400 areaNotResolved; a box larger than MAX_AREA with few objects runs (counted
+    first), one with many is a 422 areaExceedsLimit with the counts."""
+    cafe = nwr(0, "cafe", leaf("amenity", "cafe"))
+    centre = [7.1, 50.735]
+    circle = {"type": "circle", "value": "Bonn centre", "center": centre, "radius": "300 m"}
+    in_circle = ctx.run(imr([cafe], area=circle))
+    near = ctx.sql(
+        "SELECT count(*) AS n FROM planet WHERE tags->>'amenity' = 'cafe' AND ST_DWithin(geom::geography, "
+        f"ST_SetSRID(ST_MakePoint({centre[0]}, {centre[1]}), 4326)::geography, 299)")[0]["n"]
+    check(len(ids(in_circle)) >= near > 0, f"the circle found {len(ids(in_circle))} cafes, {near} lie within 299 m")
+    line = {"type": "LineString", "coordinates": [[7.09, 50.735], [7.11, 50.735]]}
+    band = ctx.run(imr([cafe], area={"type": "along", "value": "a line", "geometry": line, "radius": "100 m"}))
+    two = ctx.run(imr([cafe], area={"type": "areas", "areas": [circle, {**circle, "center": [6.958, 50.941]}]}))
+    check(ids(in_circle) < ids(two), "the second circle (Köln) added no cafes")
+    refused(ctx, "/run-spot-query", imr([cafe], area={"type": "circle", "value": "Bonn Hauptbahnhof", "radius": "1 km"}),
+            "areaNotResolved")
+    big = [5.8, 50.0, 8.6, 51.9]   # about 41,000 km², above MAX_AREA (5,000)
+    rare = ctx.run(imr([nwr(0, "castle", leaf("historic", "castle"))], bbox=big), timeout=30)
+    answer = ctx.query("/run-spot-query", imr([nwr(0, "bench", leaf("amenity", "bench"))], bbox=big))
+    body = answer.body if isinstance(answer.body, dict) else {}
+    check(answer.status == 422 and body.get("message") == "areaExceedsLimit" and body.get("counts", {}).get("bench", 0) > 1,
+          f"benches in 41,000 km²: {answer.status} {str(answer.body)[:160]}")
+    return (f"circle {len(ids(in_circle))}, band {len(ids(band))}, two circles {len(ids(two))} cafes; "
+            f"{len(ids(rare))} castles in 41,000 km²; benches refused with counts")
+
+
 @case("query-api-answers-in-time", layer=4, target="query API", needs=NEEDS)
 def _(ctx):
     """Health answers within 2 s and a small search within 5 s (the frontend's routes stop at 60 s)."""
