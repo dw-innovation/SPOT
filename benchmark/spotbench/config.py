@@ -6,7 +6,8 @@ variable; the defaults match the e2e harness (`e2e/config.py`) and the local sta
     LODESTAR_WORK        data and outputs                           (default: $SPOT_CHATBOT_DIR/data/work)
     BENCH_GOLD           the official gold sheet (.xlsx)            (default: $SPOT_CHATBOT_DIR/data/goldstandard_testing_dataset.xlsx)
     BENCH_GOLD_SHEET     its sheet                                  (default: descriptor_updates_13052026)
-    BENCH_KEY_TABLE      the bundle sheet the official scorer reads (default: $SPOT_CHATBOT_DIR/data/SPOT_OSM-tag-bundles.xlsx)
+    BENCH_KEY_TABLE      the tag list the official scorer reads (default: the one list,
+                         $LODESTAR_ROOT/kid2-spot-osm-tag-search-api/datasets/SPOT_OSM-tag-bundles.csv)
     BENCH_SCORER_PYTHON  a Python with benchmarking/requirements.txt (default: uv builds one, Python 3.11)
     BENCH_ONESHOT_MODEL  the one-shot model on the LLM hub          (default: GPT-oss-120b, the NLP's production model)
     BENCH_WORKERS        parallel requests of the official runners  (default: 4)
@@ -45,7 +46,8 @@ class BenchSettings:
         self.work = self.work or Path(_env("LODESTAR_WORK", self.chatbot / "data" / "work"))
         self.gold = self.gold or Path(_env("BENCH_GOLD", self.chatbot / "data" / "goldstandard_testing_dataset.xlsx"))
         self.gold_sheet = self.gold_sheet or _env("BENCH_GOLD_SHEET", "descriptor_updates_13052026")
-        self.key_table = self.key_table or Path(_env("BENCH_KEY_TABLE", self.chatbot / "data" / "SPOT_OSM-tag-bundles.xlsx"))
+        self.key_table = self.key_table or Path(_env(
+            "BENCH_KEY_TABLE", self.root / "kid2-spot-osm-tag-search-api" / "datasets" / "SPOT_OSM-tag-bundles.csv"))
         if self.scorer is None:
             given = os.getenv("BENCH_SCORER_PYTHON")
             self.scorer = shlex.split(given) if given else [

@@ -150,16 +150,20 @@ def find_pairs_semantic(reference_list, prediction_list, threshold=0.7):
 
 def load_key_table(path):
     """
-    Load an Excel key table where each row contains a comma-separated bundle of descriptors.
+    Load the key table (the tag list) where each row holds a "|"-separated bundle of descriptors.
     Maps each descriptor to its full bundle.
 
     Args:
-        path (str): Path to the Excel file.
+        path (str): Path to the tag list: the one list is the tag search repository's
+            `datasets/SPOT_OSM-tag-bundles.csv` (UTF-8, ","); an older Excel key table (.xlsx) reads too.
 
     Returns:
         dict: Mapping from descriptor to full list of related descriptors (bundle).
     """
-    primary_key_table = pd.read_excel(path, engine='openpyxl')
+    if str(path).lower().endswith('.csv'):
+        primary_key_table = pd.read_csv(path, dtype=str, keep_default_na=False, encoding='utf-8')
+    else:
+        primary_key_table = pd.read_excel(path, engine='openpyxl')
 
     descriptors = {}
     for row in primary_key_table.to_dict(orient='records'):
