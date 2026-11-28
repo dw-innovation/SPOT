@@ -26,20 +26,23 @@ jobs:
         run: |
           git submodule update --init --recursive --remote
 
+      - name: The tag list copy follows the tag search submodule (decision B)
+        run: python3 scripts/tag_list.py
+
       - name: Propose the update as a pull request
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           paths=$(git config -f .gitmodules --get-regexp '\.path$' | awk '{print $2}')
-          if git diff --quiet -- $paths; then
+          if git diff --quiet -- $paths SPOT_OSM-tag-bundles.csv; then
             echo "No submodule changes"
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -C chore/sync-submodules
-          # Only the submodule pointers, nothing else the job may have left in the tree.
-          git add -- $paths
+          # Only the submodule pointers and the tag list copy, nothing else the job may have left in the tree.
+          git add -- $paths SPOT_OSM-tag-bundles.csv
           git commit -m "chore: sync submodules"
           git push --force origin chore/sync-submodules
           if [ -z "$(gh pr list --head chore/sync-submodules --state open --json number --jq '.[].number')" ]; then

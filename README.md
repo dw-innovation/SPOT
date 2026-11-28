@@ -25,7 +25,9 @@ SPOT is an open-source tool that lets you search the world using natural languag
 
 SPOT relies on a curated list of OSM tag bundles to interpret user queries correctly. If you notice a query doesn’t work as expected, it might be due to a missing or mismatched tag.
 
-[📄 View the tag bundles list (CSV)](./SPOT_OSM-tag-bundles.csv)  
+[📄 View the tag bundles list (CSV)](https://github.com/dw-innovation/kid2-spot-osm-tag-search-api/blob/main/datasets/SPOT_OSM-tag-bundles.csv)
+(kept in the tag search repository, `kid2-spot-osm-tag-search-api`, and edited there through pull requests: its README
+says how; [`SPOT_OSM-tag-bundles.csv`](./SPOT_OSM-tag-bundles.csv) here is a generated copy, `python3 scripts/tag_list.py`)  
 [💬 Submit a suggestion or correction → Pinned Issue](https://github.com/dw-innovation/kid2-spot/issues/12#issue-3606799099)
 
 ┈┈┈┈┈┈┈┈┈┈┈

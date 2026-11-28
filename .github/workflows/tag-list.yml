@@ -1,0 +1,29 @@
+name: Tag list
+
+# SPOT_OSM-tag-bundles.csv here is a generated copy of the one tag list, kept in the tag search
+# repository (submodule apis/osmtagsearch, datasets/SPOT_OSM-tag-bundles.csv; decision B). This job
+# fails when the copy drifts from the list the submodule points at: edit the list there, then run
+# python3 scripts/tag_list.py here.
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  drift:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4, pinned by commit
+
+      - name: The tag search submodule (the list)
+        run: git submodule update --init apis/osmtagsearch
+
+      - name: The copy here is the list
+        run: python3 scripts/tag_list.py --check
+
+      - name: The tests
+        run: python3 -m unittest discover -s tests
