@@ -196,6 +196,10 @@ def test_a_fix_fails_when_its_own_test_fails_or_is_gone(tmp_path):
     mongo = {"bugs": ["NLP31"], "file": "tests/test_mongo.py", "tests": []}
     assert unit.verdict(mongo, cases, True, "")[0] == "skip"
     assert unit.verdict(entry, [], False, "no checkout of x")[0] == "skip"
+    # a file skipped as a whole at collection (a module-level importorskip) skips its named tests
+    write_junit(report, [("", "tests.test_import", "skip")])
+    whole = {"bugs": ["CAP-speed1"], "file": "tests/test_import.py", "tests": ["test_cap_speed_tokens"]}
+    assert unit.verdict(whole, unit.junit(report), True, "")[0] == "skip"
     assert unit.verdict(entry, [], True, "exit 2")[0] == "fail"
 
 

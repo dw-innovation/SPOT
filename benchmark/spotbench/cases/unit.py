@@ -86,7 +86,15 @@ def pytest_run(ctx, repo: str, files: list[str]):
         return root, uv("3.11", "pytest", "httpx<0.28", reqs=("requirements.txt",)), env, files
     if repo == "Spot-Chatbot":
         return root, uv("3.13", "pytest", "httpx", reqs=("requirements.txt", "requirements-api.txt")), env, files
-    if repo in ("kid2-spot", "SPOT-osm2pgsql-docker"):
+    if repo == "SPOT-osm2pgsql-docker":
+        # its import tests run the image built from the worktree (the stack's import-prod) on a
+        # throw-away database of the stack's PostGIS; without either they skip
+        image = os.getenv("IMPORT_TEST_IMAGE", "spot-lodestar-import-prod")
+        if not ctx.missing("db") and subprocess.run(["docker", "image", "inspect", image],
+                                                    capture_output=True).returncode == 0:
+            env["IMPORT_TEST_DB"], env["IMPORT_TEST_IMAGE"] = PG_TEST, image
+        return root, uv("3.13", "pytest", "psycopg2-binary==2.9.10"), env, files
+    if repo == "kid2-spot":
         return root, uv("3.13", "pytest"), env, files
     if repo == "kid2-spot-datageneration":   # run from a scratch folder: its code writes caches into the cwd
         scratch = Path(tempfile.mkdtemp(prefix="bench-datagen-"))
@@ -137,14 +145,17 @@ def junit(path: Path) -> list[dict]:
 
 def belongs(case: dict, file: str) -> bool:
     stem = file.rsplit("/", 1)[-1].rsplit(".", 1)[0]
-    text = case["file"].replace(".", "/")
-    return file in case["file"] or stem in text.split("/")
+    where = case["file"] or case["name"]   # a file skipped at collection: no class, the module as the name
+    text = where.replace(".", "/")
+    return file in where or stem in text.split("/")
 
 
 def verdict(entry: dict, cases: list[dict], ran: bool, why: str) -> tuple[str, str]:
     if not ran:
         return "skip", why
     mine = [c for c in cases if belongs(c, entry["file"])]
+    if mine and all(c["outcome"] == "skip" for c in mine):   # also a whole file skipped at collection
+        return "skip", f"{entry['file']}: its tests skip here (they need a service or a file)"
     if entry["tests"]:
         mine = [c for c in mine if any(c["name"] == t or c["name"].startswith(t + "[") or c["name"].endswith(t)
                                        or t in c["name"] for t in entry["tests"])]
