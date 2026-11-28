@@ -1,4 +1,4 @@
--- g261: pharmacies in Bonn with at least 3 cafes within 150 m
+-- g261: pharmacies in Bonn that have three or more cafes within 150 m
 -- {area} = the recorded outline of the area, {utm} = its UTM zone
 WITH area AS MATERIALIZED (SELECT {area} AS g),
 n0 AS MATERIALIZED (SELECT p.primitive_type || '/' || p.node_id AS osm_id, p.geom FROM planet p, area WHERE ST_Intersects(p.geom, area.g) AND ((lower((tags->>'amenity')) = lower('pharmacy') OR lower('pharmacy') = ANY(regexp_split_to_array(lower((tags->>'amenity')), '\s*;\s*'))) OR (lower((tags->>'shop')) = lower('chemist') OR lower('chemist') = ANY(regexp_split_to_array(lower((tags->>'shop')), '\s*;\s*'))) OR (lower((tags->>'shop')) = lower('drugstore') OR lower('drugstore') = ANY(regexp_split_to_array(lower((tags->>'shop')), '\s*;\s*'))))),
