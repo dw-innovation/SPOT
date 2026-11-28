@@ -27,7 +27,16 @@
 --    `contains_text_sql` writes.
 -- 4. The existing GIN indexes on tags (jsonb_ops) stay: they serve `tags ? key` ("has the key").
 --
--- The query API checks that every table its view reads has the token index before it uses it
+-- 5. A stale index is rebuilt, never left. An index on an IMMUTABLE function keeps what the function
+--    returned when each row was indexed; `CREATE OR REPLACE FUNCTION` with another body changes
+--    nothing in it, and "=" would silently lose rows (M7 review). So every run stamps each token index
+--    with a fingerprint of the function's source (`COMMENT ON INDEX`, "spot_tag_tokens <md5>"); an
+--    index whose stamp is not the current source's (a changed body, or an index made before the stamp
+--    existed) is rebuilt with REINDEX, with a notice. The query API's `TAG_TOKENS=auto` reads the same
+--    stamp and does not use an index that lacks the current one (it logs a warning and reads "=" the
+--    plain way), so rows are never dropped silently.
+--
+-- The query API checks that every table its view reads has a current token index before it uses it
 -- (`TAG_TOKENS=auto`), so it is safe to deploy the API before this runs and to reimport.
 -- Build time on the all-tags extract of Regierungsbezirk Köln (4.95 M rows): see the plan's Facts.
 
@@ -48,6 +57,11 @@ DO $migration$
 DECLARE
     tbl text;
     name_key text;
+    token_index text;
+    -- the fingerprint of the function's source as it is now (the query API computes the same)
+    stamp text := 'spot_tag_tokens ' || (SELECT md5(prosrc) FROM pg_proc
+                                           WHERE proname = 'spot_tag_tokens' AND pronargs = 1
+                                             AND pronamespace = 'public'::regnamespace LIMIT 1);
     -- the keys the NLP's name searches use ("~"), and the street
     name_keys text[] := ARRAY['name', 'brand', 'short_name', 'name:en', 'int_name', 'official_name', 'addr:street'];
 BEGIN
@@ -56,8 +70,14 @@ BEGIN
            OR (SELECT relkind FROM pg_class WHERE oid = to_regclass(format('public.%I', tbl))) NOT IN ('r', 'p') THEN
             CONTINUE;
         END IF;
-        EXECUTE format('CREATE INDEX IF NOT EXISTS %I ON public.%I USING gin (spot_tag_tokens(tags))',
-                       tbl || '_tag_tokens_gin', tbl);
+        token_index := tbl || '_tag_tokens_gin';
+        IF to_regclass(format('public.%I', token_index)) IS NULL THEN
+            EXECUTE format('CREATE INDEX %I ON public.%I USING gin (spot_tag_tokens(tags))', token_index, tbl);
+        ELSIF obj_description(to_regclass(format('public.%I', token_index)), 'pg_class') IS DISTINCT FROM stamp THEN
+            RAISE NOTICE '% was built by another version of spot_tag_tokens(): rebuilding it', token_index;
+            EXECUTE format('REINDEX INDEX public.%I', token_index);
+        END IF;
+        EXECUTE format('COMMENT ON INDEX public.%I IS %L', token_index, stamp);
         FOREACH name_key IN ARRAY name_keys LOOP
             EXECUTE format(
                 'CREATE INDEX IF NOT EXISTS %I ON public.%I USING gin '

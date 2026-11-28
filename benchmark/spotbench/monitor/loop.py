@@ -44,7 +44,7 @@ class Monitor:
         return probes
 
     def canary(self) -> dict:
-        summary, verdicts, rows = canary_mod.run_canary(self.s, log=self.log)
+        summary, verdicts, rows = canary_mod.run_canary(self.s, log=self.log, pacer=self.pacer)
         self.store.add_canary(summary, verdicts)
         self.alerter.observe("canary", "the canary", not summary["ok"], summary["detail"] or "too few cases passed")
         last = self.s.folder / "canary-last.jsonl"

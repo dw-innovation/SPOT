@@ -4,6 +4,7 @@ per second to one service. Read-only; every request is labelled as monitor traff
 from __future__ import annotations
 
 import json
+import contextlib
 import threading
 import time
 import urllib.error
@@ -18,21 +19,47 @@ USER_AGENT = "spot-monitor/0.1"
 
 
 class Pacer:
-    """At most one request per `gap` seconds to one host:port (the services' limit for the monitor)."""
+    """At most one request per `gap` seconds to one host:port (the services' limit for the monitor).
+
+    One Pacer is shared by everything the monitor sends (the checks, the canary and the frontend
+    bridge), whatever thread it runs in: the gap is kept per host, not per caller. A caller that
+    sends several requests in one go (the bridge's tag lookups) holds the host with `hold`, so no
+    other request goes to it meanwhile and the next one waits the gap after the last of them."""
 
     def __init__(self, gap: float, clock=time.monotonic, sleep=time.sleep):
         self.gap, self.clock, self.sleep = gap, clock, sleep
         self._last: dict[str, float] = {}
+        self._locks: dict[str, threading.RLock] = {}
         self._lock = threading.Lock()
+
+    def _host_lock(self, host: str) -> threading.RLock:
+        with self._lock:
+            return self._locks.setdefault(host, threading.RLock())
+
+    def _pace(self, host: str) -> None:
+        ready = self._last.get(host, float("-inf")) + self.gap
+        now = self.clock()
+        if ready > now:
+            self.sleep(ready - now)
+        self._last[host] = max(now, ready)
 
     def wait(self, url: str) -> None:
         host = urlsplit(url).netloc
-        with self._lock:
-            ready = self._last.get(host, float("-inf")) + self.gap
-            now = self.clock()
-            if ready > now:
-                self.sleep(ready - now)
-            self._last[host] = max(now, ready)
+        with self._host_lock(host):
+            self._pace(host)
+
+    @contextlib.contextmanager
+    def hold(self, url: str):
+        """The host for a series of requests made by someone else (the bridge keeps its own 1 s gap
+        inside the series): waits the gap first, blocks other requests to the host meanwhile, and
+        counts the end of the series as the last request."""
+        host = urlsplit(url).netloc
+        with self._host_lock(host):
+            self._pace(host)
+            try:
+                yield
+            finally:
+                self._last[host] = self.clock()
 
 
 @dataclass

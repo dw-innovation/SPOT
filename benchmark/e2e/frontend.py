@@ -29,8 +29,12 @@ class BridgeError(Exception):
 
 
 class FrontendBridge:
-    def __init__(self, settings: Settings, log_file: Path | None = None, timeout: float | None = None):
+    def __init__(self, settings: Settings, log_file: Path | None = None, timeout: float | None = None,
+                 extra_env: dict | None = None):
         self.settings = settings
+        # settings of this bridge only (the monitor's token): never put into this process's environment,
+        # where a later child process (the nightly run) would inherit them
+        self.extra_env = dict(extra_env or {})
         self.timeout = timeout or settings.hop_timeout
         self.log_file = log_file
         self.process: subprocess.Popen | None = None
@@ -44,6 +48,7 @@ class FrontendBridge:
         if os.getenv("BRIDGE_AUTHORIZATION"):   # the monitor: a read-only token instead of the secret
             env["BRIDGE_AUTHORIZATION"] = os.environ["BRIDGE_AUTHORIZATION"]
             env["BRIDGE_MIN_GAP_MS"] = os.getenv("BRIDGE_MIN_GAP_MS", "1000")
+        env.update(self.extra_env)
         if self.settings.node == "docker":
             args = ["docker", "run", "--rm", "-i", "--network", "host", "--name",
                     f"spot-lodestar-frontend-code-{os.getpid()}", "--user", f"{os.getuid()}:{os.getgid()}"]

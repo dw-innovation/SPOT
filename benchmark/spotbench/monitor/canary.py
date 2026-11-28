@@ -45,7 +45,16 @@ class MonitorHops(LiveHops):
         self.monitor_token, self.chat_key, self.pacer = token, chat_key, pacer or Pacer(1.0)
 
     def _auth(self, request_id: str) -> dict:
-        return {"X-Request-ID": request_id, "Authorization": f"Bearer {self.monitor_token}", "X-Spot-User": "monitor"}
+        # without a token no Authorization header at all (not "Bearer "): a service that needs one says 401
+        # and the canary shows that, instead of an unlabelled call going through a service with auth off
+        token = {"Authorization": f"Bearer {self.monitor_token}"} if self.monitor_token else {}
+        return {"X-Request-ID": request_id, **token, "X-Spot-User": "monitor"}
+
+    def _bridge(self, op: str, request_id: str, **payload) -> HopResult:
+        # the frontend code's tag lookups come from the bridge process: the host is held for the op, so
+        # the checks and this canary share the one request per second to the tag search
+        with self.pacer.hold(self.settings.tagsearch):
+            return super()._bridge(op, request_id, **payload)
 
     def _call(self, method: str, url: str, body, headers: dict) -> net.Response:
         self.pacer.wait(url)
@@ -120,8 +129,10 @@ def weak_cases(cases_file=CANARY_FILE) -> set[str]:
         return set()
 
 
-def run_canary(s: MonitorSettings, paths=PATHS, cases_file=CANARY_FILE, hops=None, log=print) -> tuple[dict, list[dict], list[dict]]:
-    """(run summary, per case and path verdicts, harness rows). `hops` is given by tests."""
+def run_canary(s: MonitorSettings, paths=PATHS, cases_file=CANARY_FILE, hops=None, log=print,
+               pacer: Pacer | None = None) -> tuple[dict, list[dict], list[dict]]:
+    """(run summary, per case and path verdicts, harness rows). `hops` is given by tests; `pacer` is the
+    monitor's one pace for everything it sends (the checks use the same), else a new one."""
     cases = load_cases(cases_file)
     run_id = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
     started = time.monotonic()
@@ -129,17 +140,18 @@ def run_canary(s: MonitorSettings, paths=PATHS, cases_file=CANARY_FILE, hops=Non
     if hops is None:
         settings = harness_settings(s)
         if "chat" in paths:
-            import os
-            if s.token:
-                os.environ["BRIDGE_AUTHORIZATION"] = f"Bearer {s.token}"
-                os.environ.setdefault("SERVICE_TOKEN_SECRET", "monitor-placeholder-secret")
-            bridge = FrontendBridge(settings)
+            # the bridge's environment only, never this process's: the nightly run is a child of it
+            extra = {"BRIDGE_AUTHORIZATION": f"Bearer {s.token}", "BRIDGE_MIN_GAP_MS": str(int(s.min_gap * 1000)),
+                     "SERVICE_TOKEN_SECRET": "monitor-placeholder-secret"} if s.token else {}
+            if not s.token:
+                log("canary: no monitor token (MONITOR_TOKEN): its calls are not labelled as the monitor's")
+            bridge = FrontendBridge(settings, extra_env=extra)
             try:
                 bridge.start()
             except BridgeError as error:
                 log(f"canary: the frontend code could not start: {error}")
                 bridge = None
-        hops = MonitorHops(settings, bridge, GeocodeCache(CANARY_GEOCODE), s.token, s.chat_key, Pacer(s.min_gap))
+        hops = MonitorHops(settings, bridge, GeocodeCache(CANARY_GEOCODE), s.token, s.chat_key, pacer or Pacer(s.min_gap))
     verdicts, rows = [], []
     try:
         for path in paths:
