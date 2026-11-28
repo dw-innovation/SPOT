@@ -126,6 +126,10 @@ rows). The rules are in `e2e/score.py`'s docstring; in short:
   checked on the paired nodes, also when the node counts differ. Distances and lengths are read by the query API's
   rules (`e2e/lengths.py`: "1,100 m" is 1100 m); the value of a length key (height, width, ...)
   is a length even without a unit, so "10" equals "10 m".
+- **all conditions kept** (CAP-c2): each condition of the gold IMR on its own (the area, each object
+  with its bundle, each property filter, each cluster's minPoints and maxDistance, each relation, and each
+  part in `gold.limits`, kept when an answer of the case states a limit); the share of query cases that
+  keep every one, and the share of all conditions kept; per category too;
 - **tag match**: cases where every node has the gold bundle, and the share of gold nodes that
   have it.
 - **result**: precision, recall and F1 of the returned OSM ids against the union of the gold ids;
@@ -177,7 +181,9 @@ the prompt's distance table), `multi_object`, `cluster`, `height_compare`, `colo
 (source = the container), `name_diacritics`, `name_nonlatin`, `same_name`, `any_bundle`,
 `property`, `area`, `several_areas`, `vague`, `limit`, `dialogue`, `route` (session 25a), `tag_candidates`
 (CAP-c1: a word that is not a SPOT descriptor whose right reading is not the tag search's first candidate, or
-is, as a check that the chat keeps it; d21 is the dialogue where the chat asks which crossing is meant).
+is, as a check that the chat keeps it; d21 is the dialogue where the chat asks which crossing is meant),
+`all_conditions` (CAP-c2: several conditions in one sentence, objects, properties, clusters and relations, and
+in g196 and g199 a part SPOT cannot express, `gold.limits`, which the answer must state as a limit).
 
 ```
 python -m e2e geocode --set dev          # (and heldout, dialogues) record the area names first

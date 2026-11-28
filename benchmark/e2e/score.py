@@ -33,6 +33,13 @@ tag filters wins, then the most shared filter leaves, then equal node ids. Field
   cluster     minPoints and maxDistance (in metres) of every cluster node (only where a cluster is)
   edges       the same relations between the paired nodes: type, distance in metres (1 % slack),
               and the direction for "contains"
+Conditions kept (CAP-c2): every condition the user gave is a part of the gold IMR, and each is
+counted as kept or lost on its own: the area, each object (its partner has the gold bundle, one of its
+filters, or a name with the gold name's words), each property filter of an object (or one of its
+filters among the partner's), each cluster's minPoints and maxDistance, each relation (type, ends,
+distance), and each part SPOT cannot express (`gold.limits`), which is kept when the answer states a
+limit. `all conditions kept` is the share of query cases that lose none; `conditions kept` the share
+of all conditions. A case with no IMR loses every condition but its limits.
 `perfect` = every field. Filter values are compared in any case and distances in metres. names,
 types, tags, properties and cluster are checked on the paired nodes, also when the node counts
 differ (a missing or extra node fails `nodes` and, through its relations, `edges`). A case with
@@ -376,6 +383,7 @@ def match_imr(pred: dict | None, gold: dict, gold_query: dict, ctx: Context, pre
             fields["cluster"] = None
         fields["perfect"] = False
         fields["node_tags"] = [False] * len(gold_nodes)
+        fields["conditions"] = _no_conditions(gold)
         return fields
     pred_nodes = pred.get("nodes") or []
     has_cluster = has_cluster or any(n.get("type") == "cluster" for n in pred_nodes)
@@ -436,7 +444,52 @@ def match_imr(pred: dict | None, gold: dict, gold_query: dict, ctx: Context, pre
     pred_edges = [edge_key(e, lambda x: back.get(x, ("extra", x))) for e in pred.get("edges") or []]
     fields["edges"] = len(gold_edges) == len(pred_edges) and _edges_equal(gold_edges, pred_edges)
     fields["perfect"] = all(v for k, v in fields.items() if k in FIELDS and v is not None)
+    fields["conditions"] = kept_conditions(gold_nodes, gold_edges, pred_edges, by_id, pairs, fields["area"])
     return fields
+
+
+def kept_conditions(gold_nodes: list, gold_edges: list, pred_edges: list, by_id: dict, pairs: dict,
+                    area_ok: bool) -> dict:
+    """CAP-c2: each condition of the gold IMR, kept or lost (see the module docstring)."""
+    lost, total = [], 1
+    if not area_ok:
+        lost.append("area")
+    for g in gold_nodes:
+        p = by_id.get(pairs.get(g.get("id")))
+        gtag, gprops = split_filters(g.get("filters"))
+        ptag, pprops = split_filters(p.get("filters")) if p is not None else (None, ())
+        label = g.get("name") or f"node {g.get('id')}"
+        total += 1 + len(gprops)
+        # kept, not necessarily in the gold's form: the gold bundle, a filter of it, or a name that holds
+        # the gold name's words ("italian restaurant" for restaurant + cuisine); a wrong tag is the tag
+        # match's miss, a lost condition is one the search does not hold at all
+        found = set().union(*(leaves(canon(f)) for f in p.get("filters") or [])) if p is not None else set()
+        if p is None or not (ptag == gtag or leaves(gtag) & found
+                             or name_words(label) <= name_words(p.get("name") or "")):
+            lost.append(f"object {label}")
+        lost += [f"property of {label}" for prop in gprops if prop not in pprops and not leaves(prop) & found]
+        if g.get("type") == "cluster":
+            total += 1
+            if p is None or p.get("type") != "cluster" or str(p.get("minPoints")) != str(g.get("minPoints")) \
+                    or not _same_distance(p.get("maxDistance"), g.get("maxDistance")):
+                lost.append(f"cluster of {label}")
+    left = list(pred_edges)
+    for edge in gold_edges:
+        total += 1
+        match = next((e for e in left if _edges_equal([edge], [e])), None)
+        if match is None:
+            lost.append(f"relation {edge[0]}")
+        else:
+            left.remove(match)
+    return {"total": total, "kept": total - len(lost), "lost": lost}
+
+
+def _no_conditions(gold: dict) -> dict:
+    """A case without an IMR loses every condition of the gold."""
+    nodes = gold.get("nodes") or []
+    total = 1 + sum(1 + len(split_filters(n.get("filters"))[1]) + (n.get("type") == "cluster") for n in nodes) \
+        + len(gold.get("edges") or [])
+    return {"total": total, "kept": 0, "lost": ["everything"]}
 
 
 def _same_distance(a, b) -> bool:
@@ -549,6 +602,14 @@ def score_row(row: dict, ctx: Context) -> dict:
     if imr is not None and answers and answers[0] == "no_query" and not ran:
         imr = None   # an empty first answer is no IMR, even though the frontend code converts it
     out["imr"] = match_imr(imr, gold.get("imr") or {}, gold.get("query") or {}, ctx, final_osm_area(row))
+    limits = list(gold.get("limits") or [])
+    if limits:   # parts SPOT cannot express: kept when an answer of the row states a limit
+        conditions = dict(out["imr"]["conditions"])
+        stated = any(noted(h) for h in llm)
+        conditions["total"] += len(limits)
+        conditions["kept"] += len(limits) if stated else 0
+        conditions["lost"] = list(conditions["lost"]) + ([] if stated else [f"limit {w}" for w in limits])
+        out["imr"]["conditions"] = conditions
     returned = result_ids(row)
     out["result"] = score_result(returned if ran else None, ctx.gold_ids(db, row["case_id"]),
                                  db in (gold.get("over_cut_on") or []))
@@ -589,6 +650,10 @@ def aggregate(scored: list[dict]) -> dict:
         "limit_success": share(limits, lambda s: s["success"]),
         "imr_perfect": share(queries, lambda s: s["imr"]["perfect"]),
     }
+    counted_conditions = [s["imr"]["conditions"] for s in queries if s["imr"].get("conditions")]
+    figures["all_conditions_kept"] = share(counted_conditions, lambda c: not c["lost"])
+    every = sum(c["total"] for c in counted_conditions)
+    figures["conditions_kept"] = sum(c["kept"] for c in counted_conditions) / every if every else None
     for field in FIELDS:
         applies = [s for s in queries if s["imr"].get(field) is not None]
         figures[f"imr_{field}"] = share(applies, lambda s: s["imr"][field])
@@ -667,6 +732,8 @@ def build_report(run: Path, ctx: Context) -> dict:
                 categories[category] = {
                     "rows": len(part), "success": share(part, lambda s: s["success"]),
                     "imr_perfect": share([s for s in part if "imr" in s], lambda s: s["imr"]["perfect"]),
+                    "all_conditions_kept": share([s for s in part if s.get("imr", {}).get("conditions")],
+                                                 lambda s: not s["imr"]["conditions"]["lost"]),
                     "result_f1": (mean(s["result"]["f1"] for s in part if s.get("result", {}).get("f1") is not None)
                                   if any(s.get("result", {}).get("f1") is not None for s in part) else None)}
         cases = {}
@@ -686,6 +753,7 @@ def build_report(run: Path, ctx: Context) -> dict:
 ROWS = [("pipeline success", "pipeline_success", "%"), ("  query cases", "query_success", "%"),
         ("  limit cases (refused)", "limit_success", "%"), ("IMR perfect", "imr_perfect", "%")] + \
        [(f"  IMR {f}", f"imr_{f}", "%") for f in FIELDS] + \
+       [("all conditions kept", "all_conditions_kept", "%"), ("  conditions kept", "conditions_kept", "%")] + \
        [("tag match (nodes)", "tag_match_nodes", "%"), ("result precision", "result_precision", "f"),
         ("result recall", "result_recall", "f"), ("result F1", "result_f1", "f"),
         ("  F1 where it ran", "result_f1_ran", "f"), ("result exact ids", "result_exact", "%"),
@@ -765,10 +833,11 @@ def render(report: dict, other: dict | None = None, categories: bool = False) ->
                          + (f"; better {', '.join(flips['better'][:12])}" if flips["better"] else "")
                          + (f"; worse {', '.join(flips['worse'][:12])}" if flips["worse"] else ""))
         if categories:
-            lines.append(f"  by category ({path}): success / IMR perfect / result F1")
+            lines.append(f"  by category ({path}): success / IMR perfect / all conditions kept / result F1")
             for category, c in data["categories"].items():
                 lines.append(f"    {category:<18}{c['rows']:>4}  {_fmt(c['success'], '%'):>7}  "
-                             f"{_fmt(c['imr_perfect'], '%'):>7}  {_fmt(c['result_f1'], 'f'):>6}")
+                             f"{_fmt(c['imr_perfect'], '%'):>7}  {_fmt(c.get('all_conditions_kept'), '%'):>7}  "
+                             f"{_fmt(c['result_f1'], 'f'):>6}")
     return "\n".join(lines)
 
 

@@ -9,6 +9,7 @@ LAYERS = [(1, "data"), (2, "tag list"), (3, "query model (official benchmark)"),
           (5, "end to end"), (6, "dialogues"), (7, "real prompts")]
 MARK = {"ok": "✅", "warn": "⚠️", "fail": "❌", "none": "➖"}
 HEADLINE = [("pipeline success", "pipeline_success", "%"), ("IMR perfect", "imr_perfect", "%"),
+            ("all conditions kept", "all_conditions_kept", "%"),
             ("result F1", "result_f1", "f"), ("timeouts", "timeouts", "n"),
             ("latency median s", "latency_median", "s"), ("latency p95 s", "latency_p95", "s"),
             ("route calls over 60 s", "route_over_budget", "%")]

@@ -522,7 +522,7 @@ def case_line(case: dict, imr: dict | None, split_name: str, counts: dict | None
             gold["counts"] = counts
             gold["empty_on"] = sorted(db for db, c in counts.items() if not any(c.values()))
             gold["over_cut_on"] = sorted(db for db, c in counts.items() if any(n > CUT for n in c.values()))
-    for field in ("note", "accept"):
+    for field in ("note", "accept", "limits"):
         if field in case:
             gold[field] = case[field]
     line["gold"] = gold

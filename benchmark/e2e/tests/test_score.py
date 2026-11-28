@@ -184,6 +184,53 @@ def test_no_imr_fails_every_field():
     assert not fields["perfect"] and fields["node_tags"] == [False, False] and fields["cluster"] is None
 
 
+def test_conditions_kept_counts_each_condition_on_its_own():
+    """CAP-c2: area, objects, properties, clusters and relations, each kept or lost."""
+    c = ctx()
+    gold = {"area": {"type": "area", "value": "Köln"},
+            "nodes": [node(0, "building", TALL), node(1, "cafe", CAFE, type="cluster", minPoints=3, maxDistance="100 m")],
+            "edges": [{"source": 0, "target": 1, "type": "distance", "value": "200 m"}]}
+    query = {"entities": [{"id": 0, "name": "building"}, {"id": 1, "name": "cafe"}]}
+    same = score.match_imr(gold, gold, query, c, None)["conditions"]
+    assert same == {"total": 6, "kept": 6, "lost": []}       # area, 2 objects, 1 property, 1 cluster, 1 relation
+    plain = {"area": {"type": "area", "value": "Köln"},
+             "nodes": [node(0, "building", [{"or": [{"key": "building", "operator": "=", "value": "***any***"}]}]),
+                       node(1, "cafe", CAFE)], "edges": []}
+    lost = score.match_imr(plain, gold, query, c, None)["conditions"]
+    assert lost["kept"] == 3 and sorted(lost["lost"]) == ["cluster of cafe", "property of building", "relation distance"]
+    # kept in another form: a bundle that holds the property ("italian restaurant") or a wider colour list
+    italian = [{"and": [{"key": "amenity", "operator": "=", "value": "***any***"},
+                        {"key": "cuisine", "operator": "=", "value": "italian"}]}]
+    restaurant = [{"and": [{"or": [{"key": "amenity", "operator": "=", "value": "restaurant"}]},
+                           {"key": "cuisine", "operator": "=", "value": "italian"}]}]
+    other = score.match_imr({"area": {"type": "bbox"}, "nodes": [node(0, "italian restaurant", italian)], "edges": []},
+                            {"area": {"type": "bbox"}, "nodes": [node(0, "restaurant", restaurant)], "edges": []},
+                            {"entities": [{"id": 0, "name": "restaurant"}]}, c, None)
+    assert other["conditions"]["lost"] == [] and other["tags"] is False
+    missing = score.match_imr(None, gold, query, c, None)["conditions"]
+    assert missing["kept"] == 0 and missing["total"] == 6
+
+
+def test_a_stated_limit_keeps_the_condition_spot_cannot_express():
+    case = gold_case("lim2", CASES["c1"]["gold"]["imr"], CASES["c1"]["gold"]["query"], category="all_conditions")
+    case["gold"]["limits"] = ["good reviews"]
+    c = score.Context({"lim2": case}, ids={}, geocoder=StubGeocoder())
+    imr = CASES["c1"]["gold"]["imr"]
+    chat = {"area": {"type": "area", "value": "Köln"}, "entities": [{"id": 0, "name": "cafe"}]}
+
+    def row(limitations):
+        return {"case_id": "lim2", "path": "chat", "run_index": 0, "status": "ok", "seconds": 1.0, "db": "osm_prod",
+                "hops": [hop("chat", {"query": chat, "limitations": limitations}), hop("convert", imr),
+                         hop("run", features([]))], "final": {"query": imr, "result": features([])}}
+
+    stated = score.score_row(row([{"category": "external_data", "detail": "good reviews"}]), c)["imr"]["conditions"]
+    assert stated["lost"] == [] and stated["total"] == 5        # area, 2 objects, 1 relation, 1 limit
+    silent = score.score_row(row([]), c)["imr"]["conditions"]
+    assert silent["lost"] == ["limit good reviews"] and silent["kept"] == 4
+    figures = score.aggregate([score.score_row(row([]), c), score.score_row(row([{"detail": "x"}]), c)])
+    assert figures["all_conditions_kept"] == 0.5 and figures["conditions_kept"] == pytest.approx(9 / 10)
+
+
 # ---------------------------------------------------------------------------------------------
 # result
 
