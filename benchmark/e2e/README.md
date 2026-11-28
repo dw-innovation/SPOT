@@ -183,7 +183,12 @@ the prompt's distance table), `multi_object`, `cluster`, `height_compare`, `colo
 (CAP-c1: a word that is not a SPOT descriptor whose right reading is not the tag search's first candidate, or
 is, as a check that the chat keeps it; d21 is the dialogue where the chat asks which crossing is meant),
 `all_conditions` (CAP-c2: several conditions in one sentence, objects, properties, clusters and relations, and
-in g196 and g199 a part SPOT cannot express, `gold.limits`, which the answer must state as a limit).
+in g196 and g199 a part SPOT cannot express, `gold.limits`, which the answer must state as a limit,
+`name_forms` (CAP-c5: g206-g216, a name by its start or end (`Grundschule*`, `*banka`), by a German spelling
+(`Kennedybruecke`, `Jaegerhof`, `Hauptstrasse`), by its other name (`alt_name`) or by its English name when the
+`name` is Cyrillic; the gold's own reading of `~` (`e2e/gold.py`, `text_test`) is independent of the query API's,
+and `gold build` after it changed four older cases' ids: g094, g096, g098, g105, each gaining the objects whose
+other name or spelling matches).
 
 ```
 python -m e2e geocode --set dev          # (and heldout, dialogues) record the area names first

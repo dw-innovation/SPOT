@@ -25,6 +25,13 @@
 --    reads: lower(regexp_replace(tags->>'name', '[^[:alnum:]]', '', 'g')) LIKE '%text%'. Keys
 --    not listed here still work (a scan, as before). The expression must stay byte for byte what
 --    `contains_text_sql` writes.
+-- 3a. CAP-c5: one more trigram index per table on `spot_name_text(tags)`, every name of an object in one
+--    text: "|<name>|<alt_name>|<name:de>|...|" with each value cleaned as above (lower case, letters and
+--    digits of any script only) and the keys name, alt_name, official_name, short_name, old_name, int_name,
+--    loc_name and every name:<language>. The query API's name test ("~" on `name`) reads it as LIKE
+--    '%text%' (contains), '%|text%' (starts with) and '%text|%' (ends with), so a name in Cyrillic is
+--    found by its German or English name without a scan. Without it the query API reads the key `name`
+--    alone (`NAME_MATCH=auto`). Stamped and rebuilt like the token index (5).
 -- 4. The existing GIN indexes on tags (jsonb_ops) stay: they serve `tags ? key` ("has the key").
 --
 -- 5. A stale index is rebuilt, never left. An index on an IMMUTABLE function keeps what the function
@@ -41,6 +48,15 @@
 -- Build time on the all-tags extract of Regierungsbezirk Köln (4.95 M rows): see the plan's Facts.
 
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+CREATE OR REPLACE FUNCTION spot_name_text(tags jsonb) RETURNS text
+LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+    SELECT '|' || COALESCE(string_agg(lower(regexp_replace(t.value, '[^[:alnum:]]', '', 'g')), '|'
+                                      ORDER BY t.key), '') || '|'
+    FROM jsonb_each_text(tags) AS t(key, value)
+    WHERE t.key IN ('name', 'alt_name', 'official_name', 'short_name', 'old_name', 'int_name', 'loc_name')
+       OR t.key ~ '^name:[a-z]{2,3}([-_][A-Za-z0-9]+)?$'
+$$;
 
 CREATE OR REPLACE FUNCTION spot_tag_tokens(tags jsonb) RETURNS text[]
 LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
@@ -63,6 +79,10 @@ DECLARE
                                            WHERE proname = 'spot_tag_tokens' AND pronargs = 1
                                              AND pronamespace = 'public'::regnamespace LIMIT 1);
     -- the keys the NLP's name searches use ("~"), and the street
+    names_stamp text := 'spot_name_text ' || (SELECT md5(prosrc) FROM pg_proc
+                                                WHERE proname = 'spot_name_text' AND pronargs = 1
+                                                  AND pronamespace = 'public'::regnamespace LIMIT 1);
+    names_index text;
     name_keys text[] := ARRAY['name', 'brand', 'short_name', 'name:en', 'int_name', 'official_name', 'addr:street'];
 BEGIN
     FOREACH tbl IN ARRAY ARRAY['nodes', 'ways', 'relations', 'planet'] LOOP
@@ -84,6 +104,15 @@ BEGIN
                 '((lower(regexp_replace(tags->>%L, %L, '''', ''g''))) gin_trgm_ops)',
                 tbl || '_trgm_' || replace(replace(name_key, ':', '_'), '-', '_'), tbl, name_key, '[^[:alnum:]]');
         END LOOP;
+        names_index := tbl || '_trgm_names';
+        IF to_regclass(format('public.%I', names_index)) IS NULL THEN
+            EXECUTE format('CREATE INDEX %I ON public.%I USING gin (spot_name_text(tags) gin_trgm_ops)',
+                           names_index, tbl);
+        ELSIF obj_description(to_regclass(format('public.%I', names_index)), 'pg_class') IS DISTINCT FROM names_stamp THEN
+            RAISE NOTICE '% was built by another version of spot_name_text(): rebuilding it', names_index;
+            EXECUTE format('REINDEX INDEX public.%I', names_index);
+        END IF;
+        EXECUTE format('COMMENT ON INDEX public.%I IS %L', names_index, names_stamp);
         EXECUTE format('ANALYZE public.%I', tbl);
     END LOOP;
 END

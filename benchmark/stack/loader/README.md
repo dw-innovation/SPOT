@@ -52,8 +52,10 @@ these columns; any importer that fills them works:
 - Indexes: a GiST index on `geom` (on every table behind a view) is required in practice: every
   query reads its area through it. Recommended: a GIN index on `tags` (`jsonb_ops`, for "has the
   key"), and `sql/speed.sql`, which adds the `spot_tag_tokens(tags)` GIN index for "=" and seven
-  pg_trgm indexes for "~" on the name keys; the query API checks for the token index itself
-  (`TAG_TOKENS=auto`) and runs without it, slower.
+  pg_trgm indexes for "~" on the name keys and an eighth on `spot_name_text(tags)` (every name key of an object,
+  CAP-c5: the query API's name test reads `alt_name` and `name:*` from it); the query API checks for the
+  token index and the names index itself (`TAG_TOKENS=auto`, `NAME_MATCH=auto`) and runs without them, slower
+  or reading the key `name` alone.
 - A view is fine: the GitHub importer (`SPOT-osm2pgsql-docker`) makes `planet` a `UNION ALL` view
   over `nodes`, `ways` and `relations`. `spotdb.py check --view <name>` reads another name.
 

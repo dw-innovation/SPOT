@@ -200,6 +200,49 @@ def _lit(value: str) -> str:
     return "'" + str(value).replace("'", "''") + "'"
 
 
+# CAP-c5, read here on its own (not copied from the query API): a "~" value with a "*" at its end is
+# "starts with", at its start "ends with"; the German spellings are one name; and a test on "name" reads the
+# other name keys and every name:<language> of the object as well. Compared on the lower-case value as it is
+# written (no marks removed), so the cases hold values where that agrees with the query API's cleaned test.
+NAME_KEYS = ("name", "alt_name", "official_name", "short_name", "old_name", "int_name", "loc_name")
+NAME_LANGUAGE_KEY = r"^name:[a-z]{2,3}([-_][A-Za-z0-9]+)?$"
+
+
+def text_test(value: str) -> tuple[str, list[str]]:
+    """(mode, the lower-case spellings) of a "~" value: contains, starts or ends."""
+    text = str(value).strip()
+    core = text.strip("*").strip()
+    mode = "contains"
+    if core and text != core:
+        mode = {(True, False): "starts", (False, True): "ends"}.get((text.endswith("*"), text.startswith("*")), "contains")
+    if not core:
+        core = text
+    core = core.lower()
+    umlauts = core
+    digraphs = core
+    for umlaut, pair in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")):
+        umlauts = umlauts.replace(pair, umlaut)
+        digraphs = digraphs.replace(umlaut, pair)
+    return mode, list(dict.fromkeys([core, umlauts, digraphs]))
+
+
+def text_matches(mode: str, spellings: list[str], tag: str) -> bool:
+    tag = tag.lower()
+    return any(
+        (mode == "contains" and spelling in tag) or (mode == "starts" and tag.startswith(spelling))
+        or (mode == "ends" and tag.endswith(spelling))
+        for spelling in spellings)
+
+
+def _text_sql(subject: str, mode: str, spellings: list[str]) -> str:
+    parts = []
+    for spelling in spellings:
+        lit = _lit(spelling)
+        parts.append({"contains": f"strpos({subject}, {lit}) > 0", "starts": f"starts_with({subject}, {lit})",
+                      "ends": f"right({subject}, char_length({lit})) = {lit}"}[mode])
+    return "(" + " OR ".join(parts) + ")"
+
+
 def _leaf_sql(leaf: dict) -> str:
     key, operator, value = leaf["key"], leaf["operator"], leaf["value"]
     tag = f"(tags->>{_lit(key)})"
@@ -215,7 +258,12 @@ def _leaf_sql(leaf: dict) -> str:
     if operator in ("<", ">"):
         return f"(pg_temp.num({tag}) {operator} {to_number(value)!r})"
     if operator == "~":                              # part of the value, any case, any script
-        return f"(strpos(lower({tag}), lower({_lit(value)})) > 0)"
+        mode, spellings = text_test(value)
+        if key == "name":
+            names = ", ".join(_lit(k) for k in NAME_KEYS)
+            return (f"EXISTS (SELECT 1 FROM jsonb_each_text(tags) AS e(k, v) WHERE (e.k IN ({names}) OR e.k ~ "
+                    f"{_lit(NAME_LANGUAGE_KEY)}) AND {_text_sql('lower(e.v)', mode, spellings)})")
+        return f"COALESCE({_text_sql(f'lower({tag})', mode, spellings)}, FALSE)"
     # "=": the value, or one of the values of a ";" list (QA20+NLP30), in any case
     return (f"(lower({tag}) = lower({_lit(value)}) OR lower({_lit(value)}) = ANY("
             f"regexp_split_to_array(lower({tag}), '\\s*;\\s*')))")
@@ -625,6 +673,10 @@ def evaluate(block, tags: dict) -> bool:
     key, operator, value = block["key"], block["operator"], str(block["value"])
     if value.lower() == "***any***":
         return key in tags
+    if operator == "~" and key == "name":
+        mode, spellings = text_test(value)
+        return any(text_matches(mode, spellings, str(v)) for k, v in tags.items()
+                   if k in NAME_KEYS or re.match(NAME_LANGUAGE_KEY, k))
     if key not in tags:
         return False
     tag = str(tags[key])
@@ -635,7 +687,7 @@ def evaluate(block, tags: dict) -> bool:
         target = to_metres(value) if key in LENGTH_KEYS else to_number(value)
         return {"<": number < target, ">": number > target, "=": number == target}[operator]
     if operator == "~":
-        return value.lower() in tag.lower()
+        return text_matches(*text_test(value), tag)
     return tag.lower() == value.lower() or value.lower() in [p.strip() for p in tag.lower().split(";")]
 
 

@@ -81,7 +81,7 @@ def test_loader_contract_columns_srid_and_indexes(loaded):
     defs = " | ".join(d for (d,) in query(loaded, "SELECT indexdef FROM pg_indexes WHERE tablename = 'planet'"))
     for needle in ("USING gist (geom)", "USING gin (tags)", "spot_tag_tokens(tags)", "(osm_type, node_id)"):
         assert needle in defs
-    assert defs.count("gin_trgm_ops") == 7
+    assert defs.count("gin_trgm_ops") == 8      # seven keys and spot_name_text(tags)
     import importlib.util
     spec = importlib.util.spec_from_file_location("spotdb", LOADER / "spotdb.py")
     spotdb = importlib.util.module_from_spec(spec)

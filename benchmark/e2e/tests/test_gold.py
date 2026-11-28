@@ -91,7 +91,7 @@ def test_leaf_sql_reads_each_operator():
     assert "30.48" in gold.filter_sql({"key": "height", "operator": ">", "value": "100 ft"})
     assert "pg_temp.num" in gold.filter_sql({"key": "lanes", "operator": ">", "value": "4"})
     name = gold.filter_sql({"key": "name", "operator": "~", "value": "O'Café"})
-    assert "strpos(lower" in name and "'O''Café'" in name
+    assert "strpos(lower(e.v)" in name and "'o''café'" in name
     eq = gold.filter_sql({"key": "cuisine", "operator": "=", "value": "pizza"})
     assert "regexp_split_to_array" in eq
     with pytest.raises(gold.GoldError):
@@ -146,6 +146,18 @@ def test_utm_zone_of_an_outline():
     ({"key": "cuisine", "operator": "=", "value": "pizza"}, {"cuisine": "Pizza"}, True),
     ({"key": "name", "operator": "~", "value": "зегин"}, {"name": "Аптека Зегин"}, True),
     ({"key": "playground", "operator": "=", "value": "***any***"}, {"playground": "swing"}, True),
+    # CAP-c5: starts with, ends with, the other names, the German spellings
+    ({"key": "name", "operator": "~", "value": "Grund*"}, {"name": "Grundschule Nord"}, True),
+    ({"key": "name", "operator": "~", "value": "Grund*"}, {"name": "Städtische Grundschule"}, False),
+    ({"key": "name", "operator": "~", "value": "*schule"}, {"name": "Grundschule Nord"}, False),
+    ({"key": "name", "operator": "~", "value": "*schule"}, {"name": "Nord Grundschule"}, True),
+    ({"key": "name", "operator": "~", "value": "*schule*"}, {"name": "Grundschule Nord"}, True),
+    ({"key": "name", "operator": "~", "value": "Ohrid Museum"}, {"name": "Музеј", "name:en": "Ohrid Museum"}, True),
+    ({"key": "name", "operator": "~", "value": "Bridge"}, {"name": "Brücke", "alt_name": "Kennedy Bridge"}, True),
+    ({"key": "name", "operator": "~", "value": "Bridge"}, {"name": "Brücke", "name:etymology": "Bridge"}, False),
+    ({"key": "brand", "operator": "~", "value": "Bridge"}, {"name": "Bridge"}, False),
+    ({"key": "name", "operator": "~", "value": "Kennedybruecke"}, {"name": "Kennedybrücke"}, True),
+    ({"key": "name", "operator": "~", "value": "Straße"}, {"name": "Hauptstrasse"}, True),
     ({"or": [{"key": "a", "operator": "=", "value": "x"}, {"and": [{"key": "b", "operator": "=", "value": "y"},
                                                                     {"key": "c", "operator": "=", "value": "z"}]}]},
      {"b": "y", "c": "z"}, True),
@@ -264,3 +276,9 @@ def test_a_build_for_one_database_keeps_the_others_counts_in_the_sets(tmp_path, 
     assert gold.build(settings, tmp_path, tmp_path, databases=("osm_full",), log=lambda *a: None) == 0
     line = json.loads((tmp_path / "dev.jsonl").read_text().splitlines()[0])
     assert line["gold"]["counts"] == {"osm_prod": {"0": 1}, "osm_full": {"0": 2}}
+
+
+def test_the_reference_sql_of_a_name_reads_every_name_key():
+    sql = gold.filter_sql({"key": "name", "operator": "~", "value": "Ma*"})
+    assert "jsonb_each_text(tags)" in sql and "'alt_name'" in sql and "name:" in sql and "starts_with(" in sql
+    assert gold.filter_sql({"key": "brand", "operator": "~", "value": "Ma*"}).count("jsonb_each_text") == 0

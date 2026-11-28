@@ -158,8 +158,10 @@ def check(db: str, view: str = "planet", full: bool = False) -> list[tuple[str, 
             out.append(("ok", f"{table}: token index for \"=\" (sql/speed.sql)") if has("spot_tag_tokens(tags)") else
                        ("warn", f"{table}: no token index (run sql/speed.sql; the query API then reads \"=\" without it)"))
             trgm = sum("gin_trgm_ops" in d for d in defs)
-            out.append(("ok", f"{table}: {trgm} trigram indexes for \"~\"") if trgm >= 7 else
-                       ("warn", f"{table}: {trgm} of 7 trigram indexes for \"~\" (run sql/speed.sql)"))
+            out.append(("ok", f"{table}: {trgm} trigram indexes for \"~\"") if trgm >= 8 else
+                       ("warn", f"{table}: {trgm} of 8 trigram indexes for \"~\" (run sql/speed.sql)"))
+            out.append(("ok", f"{table}: names index (spot_name_text, every name key)") if has("spot_name_text(tags)") else
+                       ("warn", f"{table}: no names index (run sql/speed.sql; the query API then reads the key name alone)"))
         stamp = rows(conn, "SELECT key, value FROM spot_loader") if rows(
             conn, "SELECT to_regclass('public.spot_loader') IS NOT NULL AS x")[0]["x"] else []
         if stamp:
