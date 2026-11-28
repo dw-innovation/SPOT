@@ -190,6 +190,9 @@ def gold_imr(query: dict, index, colours) -> dict:
             filters = [{"and": filters}]
         node = {"id": entity["id"], "type": entity.get("type", "nwr"), "name": entity.get("node_name") or entity["name"],
                 "filters": filters}
+        for key in ("size", "top"):             # CAP-c10, CAP-c13
+            if entity.get(key):
+                node[key] = entity[key]
         if node["type"] == "cluster":
             node["minPoints"] = entity["minPoints"]
             node["maxDistance"] = entity["maxDistance"]
@@ -199,6 +202,9 @@ def gold_imr(query: dict, index, colours) -> dict:
         edge = {"source": relation["source"], "target": relation["target"], "type": relation["type"]}
         if relation["type"] == "distance":
             edge["value"] = relation["value"]
+        for key in ("direction", "min_value", "negate", "min_count", "max_count"):    # CAP-c9, CAP-c11, CAP-c14
+            if relation.get(key) not in (None, False):
+                edge[key] = relation[key]
         edges.append(edge)
     return {"area": imr_area_of(query["area"]), "nodes": nodes, "edges": edges}
 
@@ -207,7 +213,7 @@ def imr_area_of(area: dict) -> dict:
     """The chat-format area as an imr.v2 area by name, as the frontend's chatAreaToSpotArea makes it:
     a place, a circle around a point, a band along a line, several places (CAP-c3), the map view."""
     if area["type"] == "area":
-        return {"type": "area", "value": area["value"]}
+        return {"type": "area", "value": area["value"], **({"part": area["part"]} if area.get("part") else {})}
     if area["type"] in ("circle", "along"):
         return {"type": area["type"], "value": area["value"], "radius": area["radius"]}
     if area["type"] == "areas":
@@ -413,6 +419,92 @@ def utm_epsg(geometry: dict) -> int:
     return (32600 if lat >= 0 else 32700) + int((lon + 180) / 6) + 1
 
 
+BEARING = {"north": 0, "northeast": 45, "east": 90, "southeast": 135, "south": 180, "southwest": 225,
+           "west": 270, "northwest": 315}
+AREA_UNIT = {"": 1.0, "m2": 1.0, "ha": 10_000.0, "km2": 1_000_000.0, "acre": 4046.8564}
+
+
+def to_m2(text) -> float:
+    """An area in m2 from '1 ha', '5000 m2', '2 km2' (the chat's own forms)."""
+    number, _, unit = str(text).strip().partition(" ")
+    return float(number) * AREA_UNIT[unit.strip().lower()]
+
+
+def count_range(edge: dict) -> tuple[int, int | None]:
+    """(at least, at most or None) objects of the target the source needs (CAP-c11, CAP-c14): none for 'negate'."""
+    if edge.get("negate"):
+        return 0, 0
+    return int(edge.get("min_count") or 0), (int(edge["max_count"]) if edge.get("max_count") is not None else None)
+
+
+def is_join(edge: dict) -> bool:
+    """The target's objects are part of the answer: at least one is needed ('negate' and 'at most' need none)."""
+    low, _ = count_range(edge)
+    return low >= 1 or (not edge.get("negate") and edge.get("max_count") is None)
+
+
+def edge_sql(edge: dict, s: str, t: str) -> str:
+    """The condition of one relation between the source's alias `s` and the target's `t`."""
+    if edge["type"] == "distance":
+        d = to_metres(edge["value"])
+        # bounding boxes first (degrees; 1/50000 per metre is more than enough below 60 deg N),
+        # then the exact distance on the sphere
+        text = (f"{s}.geom && ST_Expand({t}.geom, {d / 50000.0!r}) AND "
+                f"ST_DWithin({s}.geom::geography, {t}.geom::geography, {d!r})")
+        if edge.get("min_value"):
+            text += f" AND NOT ST_DWithin({s}.geom::geography, {t}.geom::geography, {to_metres(edge['min_value'])!r})"
+        if edge.get("direction"):
+            # the source lies within 45 degrees of that compass direction of the target (centroids on the sphere)
+            az = f"ST_Azimuth(ST_Centroid({t}.geom)::geography, ST_Centroid({s}.geom)::geography)"
+            text += f" AND {az} IS NOT NULL AND cos({az} - radians({BEARING[edge['direction']]})) >= 0.70710678"
+        return text
+    if edge["type"] == "contains":
+        return f"ST_Covers({s}.geom, {t}.geom)"
+    if edge["type"] == "intersects":
+        return f"ST_Intersects({s}.geom, {t}.geom)"
+    raise GoldError(f"unknown relation type {edge['type']}")
+
+
+def count_sql(edge: dict) -> str | None:
+    """The condition on the source of an edge that asks for none or for so many of the target, else None."""
+    low, high = count_range(edge)
+    if not edge.get("negate") and low <= 1 and high is None:
+        return None
+    inner = f"FROM u{edge['target']} AS ut WHERE {edge_sql(edge, 'u' + str(edge['source']), 'ut')}"
+    if (low, high) == (0, 0):
+        return f"NOT EXISTS (SELECT 1 {inner})"
+    parts = [f"(SELECT count(*) {inner}) >= {low}"]
+    if high is not None:
+        parts.append(f"(SELECT count(*) {inner}) <= {high}")
+    return " AND ".join(parts)
+
+
+def size_sql(node: dict) -> str:
+    """The conditions of a node's own size (CAP-c10) on the sphere: areas of polygons, lengths of lines."""
+    parts = []
+    for key, value in (node.get("size") or {}).items():
+        if "area" in key:
+            parts.append(f"GeometryType(p.geom) IN ('POLYGON', 'MULTIPOLYGON') AND "
+                         f"ST_Area(p.geom::geography) {'>=' if key.startswith('min') else '<='} {to_m2(value)!r}")
+        else:
+            parts.append(f"GeometryType(p.geom) IN ('LINESTRING', 'MULTILINESTRING') AND "
+                         f"ST_Length(p.geom::geography) {'>=' if key.startswith('min') else '<='} {to_metres(value)!r}")
+    return "".join(f" AND ({part})" for part in parts)
+
+
+def top_sql(node: dict) -> str:
+    """` ORDER BY ... LIMIT n` of a node's rows (CAP-c13): the biggest and longest first, the nearest first."""
+    top = node["top"]
+    i = node["id"]
+    if top["by"] == "distance":
+        key = f"(SELECT min(ST_Distance(u{i}.geom::geography, ut.geom::geography)) FROM u{top['to']} AS ut)"
+        order = top.get("order") or "asc"
+    else:
+        key = f"{'ST_Area' if top['by'] == 'area' else 'ST_Length'}(u{i}.geom::geography)"
+        order = top.get("order") or "desc"
+    return f" ORDER BY {key} {order.upper()} NULLS LAST, uid LIMIT {int(top['n'])}"
+
+
 def reference_sql(imr: dict) -> str:
     """The reference query for a gold IMR, with `{area}` and `{utm}` left to fill in.
 
@@ -440,7 +532,7 @@ def reference_sql(imr: dict) -> str:
         i = node["id"]
         where = " AND ".join(filter_sql(f) for f in node["filters"])
         parts.append(f"n{i} AS MATERIALIZED (SELECT p.primitive_type || '/' || p.node_id AS osm_id, p.geom "
-                     f"FROM planet p, area WHERE ST_Intersects(p.geom, area.g) AND {where})")
+                     f"FROM planet p, area WHERE ST_Intersects(p.geom, area.g) AND {where}{size_sql(node)})")
         if node["type"] == "cluster":
             eps = to_metres(node["maxDistance"])
             parts.append(f"c{i} AS MATERIALIZED (SELECT osm_id, geom, ST_ClusterDBSCAN(ST_Transform(geom, {{utm}}), "
@@ -454,8 +546,9 @@ def reference_sql(imr: dict) -> str:
     # connected groups of nodes
     neighbours = defaultdict(set)
     for edge in edges:
-        neighbours[edge["source"]].add(edge["target"])
-        neighbours[edge["target"]].add(edge["source"])
+        if is_join(edge):
+            neighbours[edge["source"]].add(edge["target"])
+            neighbours[edge["target"]].add(edge["source"])
     groups, placed = [], set()
     for node in nodes:
         start = node["id"]
@@ -471,25 +564,25 @@ def reference_sql(imr: dict) -> str:
             todo += sorted(neighbours[current] - placed)
         groups.append(sorted(group))
 
+    by_id = {node["id"]: node for node in nodes}
+
+    def pick(i: int, where: str) -> str:
+        """The rows of node i that pass `where`, cut to its top n when it has one (CAP-c13)."""
+        text = f"SELECT {i} AS node, uid, members FROM u{i}{where}"
+        return f"(SELECT * FROM ({text}{top_sql(by_id[i])}) t{i})" if by_id[i].get("top") else text
+
     selects = []
+    counted = defaultdict(list)       # source -> the conditions of its edges that ask for none or so many
+    for edge in edges:
+        if count_sql(edge):
+            counted[edge["source"]].append(count_sql(edge))
     for g, group in enumerate(groups):
         conditions = []
         for edge in edges:
-            if edge["source"] not in group:
+            if edge["source"] not in group or not is_join(edge):
                 continue
-            s, t = f"u{edge['source']}", f"u{edge['target']}"
-            if edge["type"] == "distance":
-                d = to_metres(edge["value"])
-                # bounding boxes first (degrees; 1/50000 per metre is more than enough below 60° N),
-                # then the exact distance on the sphere
-                conditions.append(f"{s}.geom && ST_Expand({t}.geom, {d / 50000.0!r}) AND "
-                                  f"ST_DWithin({s}.geom::geography, {t}.geom::geography, {d!r})")
-            elif edge["type"] == "contains":
-                conditions.append(f"ST_Covers({s}.geom, {t}.geom)")
-            elif edge["type"] == "intersects":
-                conditions.append(f"ST_Intersects({s}.geom, {t}.geom)")
-            else:
-                raise GoldError(f"unknown relation type {edge['type']}")
+            conditions.append(edge_sql(edge, f"u{edge['source']}", f"u{edge['target']}"))
+        conditions += [c for i in group for c in counted.get(i, [])]
         for a in range(len(group)):
             for b in range(a + 1, len(group)):
                 conditions.append(f"u{group[a]}.uid <> u{group[b]}.uid")
@@ -498,10 +591,13 @@ def reference_sql(imr: dict) -> str:
         parts.append(f"g{g} AS MATERIALIZED (SELECT DISTINCT {columns} FROM {tables} WHERE "
                      + " AND ".join(conditions) + ")")
         for i in group:
-            selects.append(f"SELECT {i} AS node, uid, members FROM u{i} WHERE uid IN (SELECT k{i} FROM g{g})")
+            selects.append(pick(i, f" WHERE uid IN (SELECT k{i} FROM g{g})"))
+    asked_about = {edge["target"] for edge in edges if not is_join(edge)} - placed
     for node in nodes:
-        if node["id"] not in placed:
-            selects.append(f"SELECT {node['id']} AS node, uid, members FROM u{node['id']}")
+        if node["id"] in placed or node["id"] in asked_about:
+            continue        # an object that must be absent is no result of its own
+        where = f" WHERE {' AND '.join(counted[node['id']])}" if counted.get(node["id"]) else ""
+        selects.append(pick(node["id"], where.replace(f"u{node['id']}.", f"u{node['id']}.")))
     parts.append("result AS (" + " UNION ALL ".join(selects) + ")")
     return ("WITH " + ",\n".join(parts) + "\n"
             "SELECT json_build_object('ids', coalesce((SELECT json_object_agg(node, ids) FROM ("
@@ -531,7 +627,24 @@ def area_sql(case: dict, geocoder: GeocodeCache) -> tuple[str, int]:
     if found is None:
         raise GoldError(f"no area for '{area['value']}' in the geocode cache")
     geojson = json.dumps(found.geometry, separators=(",", ":"))
-    return f"ST_SetSRID(ST_GeomFromGeoJSON({_lit(geojson)}), 4326)", utm_epsg(found.geometry)
+    outline = f"ST_SetSRID(ST_GeomFromGeoJSON({_lit(geojson)}), 4326)"
+    if area.get("part"):
+        # CAP-c8: the part of the outline inside a half, a quarter or the middle third of its bounding box
+        outline = f"ST_Intersection(ST_MakeValid({outline}), {part_window(outline, area['part'])})"
+    return outline, utm_epsg(found.geometry)
+
+
+def part_window(outline: str, part: str) -> str:
+    """The box of a part of an area's bounding box, as SQL on the outline's own bounds."""
+    x0, x1 = f"ST_XMin({outline})", f"ST_XMax({outline})"
+    y0, y1 = f"ST_YMin({outline})", f"ST_YMax({outline})"
+    mx, my = f"(({x0} + {x1}) / 2)", f"(({y0} + {y1}) / 2)"
+    if part == "center":
+        w, h = f"({x1} - {x0})", f"({y1} - {y0})"
+        return (f"ST_MakeEnvelope({x0} + {w} / 3, {y0} + {h} / 3, {x0} + 2 * {w} / 3, {y0} + 2 * {h} / 3, 4326)")
+    lo_x, hi_x = (mx, x1) if "east" in part else (x0, mx) if "west" in part else (x0, x1)
+    lo_y, hi_y = (my, y1) if "north" in part else (y0, my) if "south" in part else (y0, y1)
+    return f"ST_MakeEnvelope({lo_x}, {lo_y}, {hi_x}, {hi_y}, 4326)"
 
 
 def flexible_area_sql(area: dict) -> tuple[str, int]:
@@ -917,7 +1030,8 @@ def with_geometry(imr: dict, case: dict, geocoder: GeocodeCache) -> dict:
     body = copy.deepcopy(imr)
     if imr["area"]["type"] == "area":
         found = geocoder.lookup(imr["area"]["value"])
-        body["area"] = {"type": "area", "value": found.display_name, "geometry": found.geometry}
+        body["area"] = {"type": "area", "value": found.display_name, "geometry": found.geometry,
+                        **({"part": imr["area"]["part"]} if imr["area"].get("part") else {})}
     elif imr["area"]["type"] in ("circle", "along", "areas"):
         body["area"], _ = geocoder.resolve(imr["area"])
     else:

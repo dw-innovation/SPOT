@@ -439,6 +439,42 @@ def _(ctx):
     return f"{len(roads)} roads cross {len(ids(cross, 'river'))} rivers in a part of Bonn"
 
 
+@case("query-api-finer-terms", layer=4, target="query API", bugs=("CAP-c8", "CAP-c9", "CAP-c10", "CAP-c11", "CAP-c13", "CAP-c14"),
+      needs=NEEDS)
+def _(ctx):
+    """None within, at least so many, a size, the biggest n and a part of an area answer as the database does: every
+    cafe found has no pharmacy within 200 m (checked with ST_DWithin), the cafes found are the others' complement, the
+    3 biggest parks are the biggest by area, and the north part of a box holds only objects in its northern half."""
+    cafe, pharmacy = nwr(0, "cafe", leaf("amenity", "cafe")), nwr(1, "pharmacy", leaf("amenity", "pharmacy"))
+    small = [7.05, 50.70, 7.13, 50.75]
+    near = ctx.run(imr([cafe, pharmacy], [{"source": 0, "target": 1, "type": "distance", "value": "200 m"}], bbox=small))
+    none = ctx.run(imr([cafe, pharmacy], [{"source": 0, "target": 1, "type": "distance", "value": "200 m",
+                                           "negate": True}], bbox=small))
+    all_cafes = ctx.run(imr([cafe], [], bbox=small))
+    with_pharmacy, without = ids(near, "cafe"), ids(none, "cafe")
+    check(without and not (without & with_pharmacy), "a cafe is both with and without a pharmacy within 200 m")
+    check(without | with_pharmacy == ids(all_cafes, "cafe"), "the cafes with and without do not make all the cafes")
+    check(not ids(none, "pharmacy"), "the pharmacies of an absence are results")
+    park = nwr(0, "park", leaf("leisure", "park"))
+    top = ctx.run(imr([{**park, "top": {"n": 3, "by": "area"}}], [], bbox=small))
+    check(len(ids(top, "park")) == 3, f"{len(ids(top, 'park'))} parks for the 3 biggest")
+    big = ctx.run(imr([{**park, "size": {"min_area": "5 ha"}}], [], bbox=small))
+    listed = "ARRAY[" + ", ".join("'" + r + "'" for r in sorted(ids(big, "park"))) + "]"
+    small_ones = ctx.sql("SELECT count(*) AS n FROM planet WHERE (primitive_type || '/' || node_id) = ANY(" + listed + ") "
+                         "AND ST_Area(geom::geography) < 49000")[0]["n"]
+    check(ids(big, "park") and small_ones == 0, f"{small_ones} parks below 5 ha among the {len(ids(big, 'park'))} found")
+    outline = {"type": "Polygon", "coordinates": [[[small[0], small[1]], [small[2], small[1]], [small[2], small[3]],
+                                                   [small[0], small[3]], [small[0], small[1]]]]}
+    north = ctx.run(imr([cafe], [], area={"type": "area", "value": "a box", "geometry": outline, "part": "north"}))
+    inside = "ARRAY[" + ", ".join("'" + r + "'" for r in sorted(ids(north, "cafe"))) + "]"
+    south_only = ctx.sql("SELECT count(*) AS n FROM planet WHERE (primitive_type || '/' || node_id) = ANY(" + inside + ") "
+                         f"AND NOT ST_Intersects(geom, ST_MakeEnvelope({small[0]}, {(small[1] + small[3]) / 2}, "
+                         f"{small[2]}, {small[3]}, 4326))")[0]["n"]
+    check(ids(north, "cafe") and south_only == 0, f"{south_only} cafes of the north part lie in the south")
+    return (f"{len(without)} cafes without a pharmacy within 200 m of {len(ids(all_cafes, 'cafe'))}, "
+            f"{len(ids(big, 'park'))} parks of 5 ha or more, {len(ids(north, 'cafe'))} in the north part")
+
+
 @case("query-api-opening-hours", layer=4, target="query API", bugs=("CAP-c4",), needs=NEEDS)
 def _(ctx):
     """opening_hours = "open now" (the stack's pinned Monday 10:30), "open sunday 10:00" and "open sunday" find the

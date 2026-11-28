@@ -387,6 +387,31 @@ def pair_nodes(pred: list[dict], gold: list[dict]) -> dict[int, int]:
     return best
 
 
+def same_size_and_top(p: dict, g: dict, back: dict) -> bool:
+    """CAP-c10, CAP-c13: the paired nodes have the same size limits and the same top n (areas in m2, lengths in
+    metres, the entity a 'nearest' is measured to through the pairing)."""
+    def size(node):
+        return {key: (metres(value) if "length" in key else _area_m2(value))
+                for key, value in (node.get("size") or {}).items() if value not in (None, "")}
+
+    def top(node, mapping):
+        t = node.get("top")
+        if not t:
+            return None
+        by = t.get("by")
+        order = t.get("order") or ("asc" if by == "distance" else "desc")
+        return t.get("n"), by, order, mapping(t.get("to")) if by == "distance" else None
+
+    same = size(p).keys() == size(g).keys() and all(
+        math.isclose(size(p)[k], size(g)[k], rel_tol=0.01) for k in size(g))
+    return same and top(p, lambda x: back.get(x)) == top(g, lambda x: x)
+
+
+def _area_m2(value) -> float:
+    number, _, unit = str(value).strip().partition(" ")
+    return float(number) * {"": 1.0, "m2": 1.0, "ha": 10_000.0, "km2": 1_000_000.0, "acre": 4046.8564}[unit.strip().lower()]
+
+
 def match_imr(pred: dict | None, gold: dict, gold_query: dict, ctx: Context, pred_osm: str | None) -> dict:
     """Field -> True / False / None (None: the field does not apply to this case)."""
     fields: dict[str, bool | None] = dict.fromkeys(FIELDS, False)
@@ -410,6 +435,8 @@ def match_imr(pred: dict | None, gold: dict, gold_query: dict, ctx: Context, pre
         fields["area"] = same_flexible_area(p_area, g_area, ctx)
     elif g_area.get("type") != "area":
         fields["area"] = True
+    elif (p_area.get("part") or None) != (g_area.get("part") or None):
+        fields["area"] = False             # CAP-c8: the north of a place is not the place
     else:
         g_osm = ctx.osm(g_area.get("value"))
         p_osm = pred_osm or ctx.osm(p_area.get("value"))
@@ -420,6 +447,7 @@ def match_imr(pred: dict | None, gold: dict, gold_query: dict, ctx: Context, pre
 
     pairs = pair_nodes(pred_nodes, gold_nodes)
     by_id = {n.get("id"): n for n in pred_nodes}
+    back = {p: g for g, p in pairs.items()}
     names = {e.get("id"): e.get("name") for e in gold_query.get("entities") or []}
     fields["nodes"] = len(pred_nodes) == len(gold_nodes)
     # the per-node fields are checked on the paired nodes, also when the counts differ (a node
@@ -435,7 +463,7 @@ def match_imr(pred: dict | None, gold: dict, gold_query: dict, ctx: Context, pre
         ptag, pprops = split_filters(p.get("filters"))
         node_tags.append(ptag == gtag)
         tags_ok = tags_ok and ptag == gtag
-        props_ok = props_ok and pprops == gprops
+        props_ok = props_ok and pprops == gprops and same_size_and_top(p, g, back)
         names_ok = names_ok and ctx.same_bundle(p.get("name"), names.get(g.get("id"), g.get("name")))
         types_ok = types_ok and p.get("type", "nwr") == g.get("type", "nwr")
         if g.get("type") == "cluster" or p.get("type") == "cluster":
@@ -452,9 +480,13 @@ def match_imr(pred: dict | None, gold: dict, gold_query: dict, ctx: Context, pre
     def edge_key(edge, mapping):
         kind = edge_type(edge)
         a, b = mapping(edge.get("source")), mapping(edge.get("target"))
-        ends = (a, b) if kind == "contains" else tuple(sorted((a, b), key=repr))
+        # the finer terms (CAP-c9, CAP-c11, CAP-c14) make a relation point from the source to the target
+        options = "".join(f"|{key}={metres(edge[key]) if key == 'min_value' else edge[key]}"
+                          for key in ("direction", "min_value", "negate", "min_count", "max_count")
+                          if edge.get(key) not in (None, False))
+        ends = (a, b) if kind == "contains" or options else tuple(sorted((a, b), key=repr))
         value = metres(edge.get("value")) if kind == "distance" else None
-        return kind, ends, value
+        return kind + options, ends, value
 
     gold_edges = [edge_key(e, lambda x: x) for e in gold.get("edges") or []]
     pred_edges = [edge_key(e, lambda x: back.get(x, ("extra", x))) for e in pred.get("edges") or []]

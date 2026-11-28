@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "urn:spot:imr:v2",
   "title": "SPOT IMR v2",
-  "description": "The search a SPOT query runs: an area, the objects to find (nodes) and how they relate (edges). This file is owned by the query API, which enforces it; the NLP API, the frontend, the chat API and the end-to-end benchmark keep byte-identical copies with a drift check. The root schema is the form /run-spot-query and /get-pg-query accept (the area resolved to a polygon or a box, at least one node). definitions.Draft is the form before the area is resolved: what the NLP API and the chat conversion produce and /validate-spot-query accepts (an area by name, a bbox area without its box, no nodes for an answer with nothing to search). Fields not named here are allowed and ignored. Change the version in $id and in the file name for a change that rejects what the previous version accepted, or that a reader of the previous version cannot read. v2 adds three kinds of area to v1: a circle around a point, a band along a line and several areas at once, and one kind of edge, 'intersects' (two objects that meet or cross). Every v1 document is a v2 document as it is, so the move from v1 to v2 rewrites no stored query.",
+  "description": "The search a SPOT query runs: an area, the objects to find (nodes) and how they relate (edges). This file is owned by the query API, which enforces it; the NLP API, the frontend, the chat API and the end-to-end benchmark keep byte-identical copies with a drift check. The root schema is the form /run-spot-query and /get-pg-query accept (the area resolved to a polygon or a box, at least one node). definitions.Draft is the form before the area is resolved: what the NLP API and the chat conversion produce and /validate-spot-query accepts (an area by name, a bbox area without its box, no nodes for an answer with nothing to search). Fields not named here are allowed and ignored. Change the version in $id and in the file name for a change that rejects what the previous version accepted, or that a reader of the previous version cannot read. v2 adds three kinds of area to v1: a circle around a point, a band along a line and several areas at once, one kind of edge, 'intersects' (two objects that meet or cross), and optional finer terms: a part of an area, a compass direction and a minimum distance on a distance edge, 'negate' and counts on any edge, a size and a top on a node. Every v1 document is a v2 document as it is, so the move from v1 to v2 rewrites no stored query.",
   "definitions": {
     "Condition": {
       "description": "One tag test, e.g. amenity = cafe. 'name' is an optional label.",
@@ -39,7 +39,9 @@
         "type": { "type": "string", "const": "nwr" },
         "name": { "type": "string", "minLength": 1 },
         "display_name": { "type": "string" },
-        "filters": { "$ref": "#/definitions/Filters" }
+        "filters": { "$ref": "#/definitions/Filters" },
+        "size": {"type": "object", "description": "Limits on the object's own size: min_area / max_area ('1 ha', '5000 m2', '2 km2'; polygons only), min_length / max_length ('200 m'; lines only).", "properties": {"min_area": {"type": ["string", "number"]}, "max_area": {"type": ["string", "number"]}, "min_length": {"type": ["string", "number"]}, "max_length": {"type": ["string", "number"]}}},
+        "top": {"type": "object", "description": "Keep only the n biggest ('area'), longest ('length') or nearest ('distance' to the node 'to') objects of the set; 'order' is desc (default for area and length) or asc (default for distance).", "properties": {"n": {"type": "integer", "minimum": 1, "maximum": 100}, "by": {"type": "string", "enum": ["area", "length", "distance"]}, "order": {"type": "string", "enum": ["asc", "desc"]}, "to": {"type": "number"}}, "required": ["n", "by"]}
       },
       "required": ["id", "name", "filters", "type"]
     },
@@ -52,6 +54,8 @@
         "name": { "type": "string", "minLength": 1 },
         "display_name": { "type": "string" },
         "filters": { "$ref": "#/definitions/Filters" },
+        "size": {"type": "object", "description": "Limits on the object's own size: min_area / max_area ('1 ha', '5000 m2', '2 km2'; polygons only), min_length / max_length ('200 m'; lines only).", "properties": {"min_area": {"type": ["string", "number"]}, "max_area": {"type": ["string", "number"]}, "min_length": {"type": ["string", "number"]}, "max_length": {"type": ["string", "number"]}}},
+        "top": {"type": "object", "description": "Keep only the n biggest ('area'), longest ('length') or nearest ('distance' to the node 'to') objects of the set; 'order' is desc (default for area and length) or asc (default for distance).", "properties": {"n": {"type": "integer", "minimum": 1, "maximum": 100}, "by": {"type": "string", "enum": ["area", "length", "distance"]}, "order": {"type": "string", "enum": ["asc", "desc"]}, "to": {"type": "number"}}, "required": ["n", "by"]},
         "minPoints": { "type": "integer", "minimum": 1 },
         "maxDistance": { "type": "string", "minLength": 1 }
       },
@@ -68,7 +72,12 @@
         "target": { "type": "number" },
         "type": { "type": "string", "const": "distance" },
         "value": { "type": "string", "minLength": 1 },
-        "spatial_term": { "$ref": "#/definitions/SpatialTerm" }
+        "spatial_term": { "$ref": "#/definitions/SpatialTerm" },
+        "direction": {"type": "string", "enum": ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"], "description": "The source lies in this compass direction of the target, within 45 degrees of it (centroids, grid north of the UTM zone)."},
+        "min_value": {"type": "string", "minLength": 1, "description": "At least this far apart, e.g. '500 m' ('value' is the other bound)."},
+        "negate": {"type": "boolean", "description": "No object of the target is in this relation to the source (no supermarket within 300 m); the target is then no result of its own."},
+        "min_count": {"type": "integer", "minimum": 0, "description": "The source needs at least this many objects of the target in the relation."},
+        "max_count": {"type": "integer", "minimum": 0, "description": "The source may have at most this many."}
       },
       "required": ["source", "target", "type", "value"]
     },
@@ -79,7 +88,10 @@
         "source": { "type": "number" },
         "target": { "type": "number" },
         "type": { "type": "string", "const": "contains" },
-        "spatial_term": { "$ref": "#/definitions/SpatialTerm" }
+        "spatial_term": { "$ref": "#/definitions/SpatialTerm" },
+        "negate": {"type": "boolean", "description": "No object of the target is in this relation to the source (no supermarket within 300 m); the target is then no result of its own."},
+        "min_count": {"type": "integer", "minimum": 0, "description": "The source needs at least this many objects of the target in the relation."},
+        "max_count": {"type": "integer", "minimum": 0, "description": "The source may have at most this many."}
       },
       "required": ["source", "target", "type"]
     },
@@ -90,7 +102,10 @@
         "source": { "type": "number" },
         "target": { "type": "number" },
         "type": { "type": "string", "const": "intersects" },
-        "spatial_term": { "$ref": "#/definitions/SpatialTerm" }
+        "spatial_term": { "$ref": "#/definitions/SpatialTerm" },
+        "negate": {"type": "boolean", "description": "No object of the target is in this relation to the source (no supermarket within 300 m); the target is then no result of its own."},
+        "min_count": {"type": "integer", "minimum": 0, "description": "The source needs at least this many objects of the target in the relation."},
+        "max_count": {"type": "integer", "minimum": 0, "description": "The source may have at most this many."}
       },
       "required": ["source", "target", "type"]
     },
@@ -148,6 +163,7 @@
         },
         "center": { "$ref": "#/definitions/Point" },
         "radius": { "$ref": "#/definitions/Radius" },
+        "part": {"type": "string", "enum": ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest", "center"], "description": "Only this part of a named area (type 'area'): a half or a quarter of its bounding box, or its middle third ('center'); the API cuts the outline before the search."},
         "areas": { "type": "array", "minItems": 2, "maxItems": 10, "items": { "$ref": "#/definitions/AreaPart" } }
       },
       "required": ["type"],

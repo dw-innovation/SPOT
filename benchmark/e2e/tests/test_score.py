@@ -545,3 +545,20 @@ def test_a_node_too_many_fails_nodes_not_every_field():
     nothing = {**extra, "nodes": [], "edges": []}
     fields = score.match_imr(nothing, gold["imr"], gold["query"], ctx(), "relation/62578")
     assert not any(fields[f] for f in ("nodes", "names", "types", "tags", "properties"))
+
+
+def test_the_finer_terms_must_match_the_gold():
+    # CAP-c8 to CAP-c14: a relation that points from the source to the target, an area's part, a node's size and top
+    c = ctx()
+    gold = CASES["c2"]["gold"]["imr"]
+    query = CASES["c2"]["gold"]["query"]
+    negated = {**gold, "edges": [{"source": 0, "target": 1, "type": "contains", "negate": True}]}
+    plain = {**gold, "edges": [{"source": 0, "target": 1, "type": "contains"}]}
+    assert score.match_imr(plain, negated, query, c, None)["edges"] is False
+    assert score.match_imr(negated, negated, query, c, None)["edges"] is True
+    north = {**gold, "area": {**gold["area"], "part": "north"}}
+    assert score.match_imr(north, gold, query, c, None)["area"] is False
+    sized = {**gold, "nodes": [{**gold["nodes"][0], "size": {"min_area": "1 ha"}}, *gold["nodes"][1:]]}
+    again = {**gold, "nodes": [{**gold["nodes"][0], "size": {"min_area": "10000 m2"}}, *gold["nodes"][1:]]}
+    assert score.match_imr(again, sized, query, c, None)["properties"] is True
+    assert score.match_imr(gold, sized, query, c, None)["properties"] is False

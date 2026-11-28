@@ -95,6 +95,40 @@ def test_an_intersects_edge_is_kept_and_read_as_a_shared_point():
     assert "ST_Intersects(u0.geom, u1.geom)" in gold.reference_sql(imr)
 
 
+def test_the_finer_terms_are_kept_and_read_in_sql():
+    # CAP-c8 to CAP-c14
+    entities = [{"id": 0, "type": "nwr", "name": "cafe", "size": {"min_area": "1 ha"}, "top": {"n": 2, "by": "area"}},
+                {"id": 1, "type": "nwr", "name": "bench"}]
+    relations = [{"source": 0, "target": 1, "type": "distance", "value": "100 m", "negate": True}]
+    imr = gold.gold_imr(query(entities, relations), INDEX, COLOURS)
+    assert imr["nodes"][0]["size"] == {"min_area": "1 ha"} and imr["nodes"][0]["top"] == {"n": 2, "by": "area"}
+    assert imr["edges"][0]["negate"] is True
+    sql = gold.reference_sql(imr)
+    assert "NOT EXISTS (SELECT 1 FROM u1 AS ut WHERE" in sql                     # none within
+    assert "ST_Area(p.geom::geography) >= 10000.0" in sql                        # 1 ha
+    assert "ORDER BY ST_Area(u0.geom::geography) DESC NULLS LAST, uid LIMIT 2" in sql
+    assert "SELECT 1 AS node" not in sql            # the absent object is no result of its own
+
+
+def test_counts_a_direction_and_a_minimum_distance_are_conditions_of_the_join():
+    entities = [{"id": 0, "type": "nwr", "name": "cafe"}, {"id": 1, "type": "nwr", "name": "bench"}]
+    plain = {"source": 0, "target": 1, "type": "distance", "value": "100 m"}
+    sql = gold.reference_sql(gold.gold_imr(query(entities, [{**plain, "min_count": 3}]), INDEX, COLOURS))
+    assert ") >= 3" in sql and "SELECT 1 AS node" in sql                          # joined: the benches are results too
+    sql = gold.reference_sql(gold.gold_imr(query(entities, [{**plain, "max_count": 1}]), INDEX, COLOURS))
+    assert ") <= 1" in sql and "SELECT 1 AS node" not in sql                     # at most: none is needed
+    sql = gold.reference_sql(gold.gold_imr(query(entities, [{**plain, "direction": "west", "min_value": "20 m"}]),
+                                           INDEX, COLOURS))
+    assert "ST_Azimuth" in sql and "radians(270)" in sql and "NOT ST_DWithin" in sql
+
+
+def test_a_part_of_an_area_is_a_window_on_its_outline():
+    window = gold.part_window("G", "northeast")
+    assert window.startswith("ST_MakeEnvelope((") and window.endswith("ST_XMax(G), ST_YMax(G), 4326)")
+    assert gold.imr_area_of({"type": "area", "value": "Bonn", "part": "north"}) == {
+        "type": "area", "value": "Bonn", "part": "north"}
+
+
 def test_unknown_bundle_fails_loudly():
     with pytest.raises(gold.GoldError):
         gold.gold_imr(query([{"id": 0, "type": "nwr", "name": "unicorn stable"}]), INDEX, COLOURS)

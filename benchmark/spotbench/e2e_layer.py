@@ -29,6 +29,9 @@ KINDS = {
     "name_nonlatin": "names, non-Latin",
     "contains": "contains / inside",
     "shapes": "lines and shapes", "alternatives": "A or B",
+    "terms_part": "finer terms", "terms_size": "finer terms", "terms_direction": "finer terms",
+    "terms_absence": "finer terms", "terms_count": "finer terms", "terms_top": "finer terms",
+    "terms_min_distance": "finer terms",
     "cluster": "clusters",
     "property": "properties",
     "area": "areas", "several_areas": "areas", "flexible_areas": "areas",
@@ -36,7 +39,7 @@ KINDS = {
     "dialogue": "dialogues",
 }
 KIND_ORDER = ["plain objects", "distances", "heights and measurements", "colours", "names, Latin",
-              "names, non-Latin", "contains / inside", "lines and shapes", "A or B", "clusters", "properties", "areas", "vague wording",
+              "names, non-Latin", "contains / inside", "lines and shapes", "A or B", "finer terms", "clusters", "properties", "areas", "vague wording",
               "limit cases", "dialogues", "other"]
 
 # Where a failure broke, from the first failing hop the scorer names.
@@ -267,7 +270,9 @@ CATEGORY_BUGS = {
     "distance_unit": ("QA2", "NLP5"), "name_nonlatin": ("CAP-bug1",), "name_diacritics": ("CAP-bug1",),
     "contains": ("CAP-bug4", "INF18"), "colour": ("NLP3", "TS13"), "any_bundle": ("QA20",),
     "property": ("NLP2", "NLP4", "QA20"), "limit": ("NLP17",), "spatial_term": ("NLP8",),
-    "shapes": ("CAP-c6", "CAP-c7"), "alternatives": ("CAP-c12",), "tag_candidates": ("CAP-c1",), "all_conditions": ("CAP-c2",),
+    "shapes": ("CAP-c6", "CAP-c7"), "alternatives": ("CAP-c12",), "terms_part": ("CAP-c8",),
+    "terms_size": ("CAP-c10",), "terms_direction": ("CAP-c9",), "terms_absence": ("CAP-c14",),
+    "terms_count": ("CAP-c11",), "terms_top": ("CAP-c13",), "terms_min_distance": ("CAP-c14",), "tag_candidates": ("CAP-c1",), "all_conditions": ("CAP-c2",),
 }
 
 

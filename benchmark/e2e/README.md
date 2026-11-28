@@ -200,6 +200,11 @@ runs) and checks sampled ids with its own plain reading (`gold.open_at`).
 `shapes` and `alternatives` (CAP-c6, CAP-c7, CAP-c12: g248-g256, streets that cross a river, bridges over a railway, the
 corner of two named streets, a cafe between a bank and a pharmacy (two distances), a band along a river, and "A or B"
 as one node with an `or` of the names' filters; the gold reads an `intersects` edge as a shared point, `ST_Intersects`).
+`terms_*` (CAP-c8 to CAP-c14: g257-g264, the north of a city, parks above 2 ha, a pharmacy north of a station, cafes with
+no pharmacy within 200 m, pharmacies with at least 3 cafes within 150 m, the 3 biggest parks, the nearest pharmacy to a
+station, a bakery between 100 and 300 m from a bank; the gold reads them with its own SQL: `part_window`, `NOT EXISTS`
+and counts on the source, `ST_Azimuth` on the sphere, `ST_Area` / `ST_Length` on the sphere, `ORDER BY ... LIMIT n`; the
+scorer compares an edge's finer terms, an area's part and a node's size and top).
 `several_areas` (g138-g140) were limit cases until CAP-c3; they are searches of several places now. The harness
 looks a circle, a band and several places up as the frontend does (`GeocodeCache.resolve`, mirroring
 `resolveFlexibleArea` in src/lib/areaResolve.ts: a circle's centre from the coordinates in its name, else Nominatim's
