@@ -115,6 +115,17 @@ def test_the_oldest_results_go_first(tmp_path):
     s.close()
 
 
+def test_the_newest_row_of_every_table_stays_even_over_the_limit(tmp_path):
+    s = Store(tmp_path / "tiny.sqlite", 1)          # a limit no store can meet
+    s.add_check(1.0, "nlp", True, 200, 1.0)
+    s.add_check(2.0, "nlp", True, 200, 1.0)
+    s.add_canary({"run_id": "r", "ts": 3.0, "passed": 1, "total": 1, "f1": 1, "seconds": 1, "ok": True}, [])
+    s.prune()
+    assert [r["ts"] for r in s.rows("select ts from checks")] == [2.0]
+    assert s.last_ts("canary_runs") == 3.0
+    s.close()
+
+
 def test_no_limit_deletes_nothing(store):
     for i in range(50):
         store.add_check(float(i), "nlp", True, 200, 1.0)

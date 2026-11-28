@@ -149,7 +149,8 @@ class Store:
 
     def prune(self, batch_fraction: float = 0.1) -> int:
         """Deletes the oldest results, a tenth of every table at a time, until the store is under its
-        limit. Returns the rows deleted. State (the current colour of each check) is never deleted."""
+        limit. Returns the rows deleted. State (the current colour of each check) and the newest row
+        of every table are never deleted."""
         if not self.limit_bytes:
             return 0
         deleted = 0
@@ -157,9 +158,9 @@ class Store:
             progress = 0
             for table in PRUNED:
                 n = self.rows(f"select count(*) n from {table}")[0]["n"]
-                if n == 0:
-                    continue
-                cut = max(1, int(n * batch_fraction))
+                if n <= 1:
+                    continue   # the newest row of a table always stays
+                cut = min(max(1, int(n * batch_fraction)), n - 1)
                 with self._lock:
                     cursor = self.db.execute(
                         f"delete from {table} where rowid in (select rowid from {table} order by ts limit ?)", (cut,))
