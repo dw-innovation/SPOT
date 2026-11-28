@@ -247,10 +247,12 @@
 {"bugs": ["TagList-checks", "TS3"], "repo": "kid2-spot-osm-tag-search-api", "file": "tests/test_tag_list_checks.py", "tests": [], "commits": ["e88e129"]},
 {"bugs": ["TagList-endpoint"], "repo": "kid2-spot-osm-tag-search-api", "file": "tests/test_bundles_endpoint.py", "tests": [], "commits": ["d17bcd9"]},
 {"bugs": ["TagList-umbrella-copy"], "repo": "kid2-spot", "file": "tests/test_tag_list.py", "tests": [], "commits": ["c479d70", "fd42f6f"]},
-{"bugs": ["TagList-chat-copy"], "repo": "Spot-Chatbot", "file": "tests/test_tag_list_copy.py", "tests": [], "commits": ["955029d"]},
+{"bugs": ["TagList-chat-copy"], "repo": "Spot-Chatbot", "file": "tests/test_tag_list_copy.py", "tests": [], "commits": ["955029d", "b32db4d"]},
 {"bugs": ["TagList-editor", "TS7"], "repo": "SPOT-osm-editor", "file": "src/lib/csv.test.ts", "tests": [], "commits": ["126c988"]},
 {"bugs": ["TagList-editor", "TS7"], "repo": "SPOT-osm-editor", "file": "src/lib/server/server.test.ts", "tests": [], "commits": ["126c988"]},
 {"bugs": ["TagList-editor"], "repo": "SPOT-osm-editor", "file": "src/lib/services.test.ts", "tests": [], "commits": ["126c988"]},
 {"bugs": ["INF27"], "repo": "SPOT-osm-editor", "file": "src/lib/server/basicAuth.test.ts", "tests": [], "commits": ["21d0168"]},
-{"bugs": ["TagList-key-table"], "repo": "kid2-spot-benchmark", "file": "benchmarking/tests/test_key_table_csv.py", "tests": [], "commits": ["9a911ef"]}
+{"bugs": ["TagList-key-table"], "repo": "kid2-spot-benchmark", "file": "benchmarking/tests/test_key_table_csv.py", "tests": [], "commits": ["9a911ef"]},
+{"bugs": ["TagList-colours"], "repo": "kid2-spot-osm-tag-search-api", "file": "tests/test_colour_bundles.py", "tests": [], "commits": ["432762c"]},
+{"bugs": ["Bundles-apply"], "repo": "Spot-Chatbot", "file": "tests/test_bundle_trial.py", "tests": ["test_the_tag_list_csv_and_a_verdict_column_of_its_own"], "commits": ["b1f6ea8"]}
 ]

@@ -190,3 +190,55 @@ def _(ctx):
     check(not lost, f"{len(lost)} of {len(bundles)} bundles not found by their first {TRIES} descriptors: " +
           "; ".join(why for _, why in lost[:4]))
     return f"{len(bundles)} of {len(bundles)} bundles found by their own words"
+
+
+def bundles_full(ctx) -> list[dict]:
+    """The one list's rows as written (id, descriptors, tags), for checks on its tags."""
+    if "rows_full" not in ctx.cache:
+        with open(repo(ctx) / "datasets" / "SPOT_OSM-tag-bundles.csv", encoding="utf-8", newline="") as handle:
+            ctx.cache["rows_full"] = [
+                {"id": row["index"], "words": [w.strip().lower() for w in row["descriptors"].split("|") if w.strip()],
+                 "tags": [t.strip() for t in row["tags"].split(",") if t.strip()]} for row in csv.DictReader(handle)]
+    return ctx.cache["rows_full"]
+
+
+def bundle_of(ctx, word: str) -> dict:
+    hits = [b for b in bundles_full(ctx) if word in b["words"]]
+    check(len(hits) == 1, f"the descriptor {word!r} is in {len(hits)} bundles")
+    return hits[0]
+
+
+@case("taglist-session24-tags", layer=2, target="tag list",
+      bugs=("L135", "L136", "S24-04", "S24-05", "S24-10", "S24-20", "S24-40", "S24-42", "G008"))
+def _(ctx):
+    """The tags the bundle list got wrong stay fixed: nightclub, the cycle route, the bus stop's stop
+    areas, 'concert hall', 'accessible by lift', tram lines without trains, subways and shops apart."""
+    every = [t for b in bundles_full(ctx) for t in b["tags"]]
+    for wrong in ("amenity=night_club", "route=bicyle", "building=public_toilet", "trees=olive"):
+        check(wrong not in every, f"{wrong} (no OSM use) is in the list again")
+    check("amenity=nightclub" in bundle_of(ctx, "nightclub")["tags"], "the nightclub bundle lacks amenity=nightclub")
+    check("route=bicycle" in bundle_of(ctx, "bicycle route")["tags"], "the cycle route bundle lacks route=bicycle")
+    check("public_transport=stop_area" not in bundle_of(ctx, "bus stop")["tags"],
+          "the bus stop bundle matches every stop area (tram and train ones too)")
+    bundle_of(ctx, "concert hall")
+    check("accessible by lift" not in bundle_of(ctx, "elevator")["words"], "'accessible by lift' is an elevator again")
+    tram_line = bundle_of(ctx, "tram line")["tags"]
+    check(tram_line == ["route=tram"], f"'tram line' matches {tram_line} (trains and rail tracks with it before)")
+    check("railway=subway" not in bundle_of(ctx, "tram")["tags"], "'tram' matches subways again")
+    check("shop=***any***" not in bundle_of(ctx, "mall")["tags"] + bundle_of(ctx, "shopping district")["tags"],
+          "'mall' or 'shopping district' matches every shop again")
+    check(bundle_of(ctx, "mall")["tags"] == ["shop=mall"], "'mall' is not shop=mall alone")
+    return f"{len(bundles_full(ctx))} bundles; the fixed tags hold"
+
+
+@case("taglist-route-bundles-match", layer=2, target="tag list", bugs=("L136", "S24-20"), needs=("db",))
+def _(ctx):
+    """The cycle route and tram route bundles find their route relations in osm_full (all tags)."""
+    found = {}
+    for word, tag in (("bicycle route", "route=bicycle"), ("tram route", "route=tram")):
+        check(tag in bundle_of(ctx, word)["tags"], f"the {word!r} bundle lacks {tag}")
+        key, value = tag.split("=")
+        found[word] = ctx.sql(f"SELECT count(*) AS n FROM planet WHERE primitive_type = 'relation' "
+                              f"AND tags->>'{key}' = '{value}'")[0]["n"]
+        check(int(found[word]) > 0, f"no relation with {tag} in the database")
+    return "; ".join(f"{w}: {n} relations" for w, n in found.items())
