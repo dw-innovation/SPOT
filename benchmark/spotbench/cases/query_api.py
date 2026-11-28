@@ -326,7 +326,9 @@ def _(ctx):
         sql = ctx.query("/get-pg-query", imr(cafe, bbox=bbox)).body
         used = set(re.findall(r"ST_Transform\([^,]+,\s*(\d+)\)", str(sql)))
         check(used == {str(epsg)}, f"box {bbox}: projected to {sorted(used)} (expected {epsg})")
-    refused(ctx, "/run-spot-query", imr(cafe, bbox=[-180.0, -80.0, 180.0, 80.0]), "areaExceedsLimit", status=422)
+    # the whole width is measured above the cap: with counting first (CAP-c3) a common object is refused
+    refused(ctx, "/run-spot-query", imr([nwr(0, "bench", leaf("amenity", "bench"))], bbox=[-180.0, -80.0, 180.0, 80.0]),
+            "areaExceedsLimit", status=422)
 
 
 @case("query-api-box-tests-the-geometry", layer=4, target="query API", bugs=("QA14",), needs=NEEDS)

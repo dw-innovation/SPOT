@@ -81,15 +81,22 @@ def area(geometry):
 
 @case("area-limit-holds", layer=4, target="query API", bugs=("QA4",), needs=NEEDS)
 def _(ctx):
-    """A bow-tie outline is measured by the surface it covers (422 areaExceedsLimit), a line is no area, and
-    /get-pg-query has the limit too."""
+    """A bow-tie outline is measured by the surface it covers (above the cap: refused, or since CAP-c3 counted
+    first, which the answer says), a line is no area, and /get-pg-query has the limit too."""
     cafes = [nwr(0, "cafe", leaf("amenity", "cafe"))]
     answer = ctx.query("/run-spot-query", imr(cafes, area=area(BOWTIE)))
-    check(answer.status == 422 and "areaExceedsLimit" in str(answer.body), f"a bow-tie: {answer.status} {str(answer.body)[:120]}")
+    check(over_the_cap(answer), f"a bow-tie: {answer.status} {str(answer.body)[:120]}")
     answer = ctx.query("/run-spot-query", imr(cafes, area=area(LINE)))
     check(answer.status == 422 and answer.body.get("errorType") == "areaInvalid", f"a line: {answer.status} {str(answer.body)[:120]}")
-    answer = ctx.query("/get-pg-query", imr(cafes, bbox=[-170, -80, 170, 80]))
+    benches = [nwr(0, "bench", leaf("amenity", "bench"))]   # more than AREA_COUNT_LIMIT: refused after counting too
+    answer = ctx.query("/get-pg-query", imr(benches, bbox=[-170, -80, 170, 80]))
     check(answer.status == 422 and "areaExceedsLimit" in str(answer.body), f"/get-pg-query: {answer.status} {str(answer.body)[:120]}")
+
+
+def over_the_cap(answer) -> bool:
+    """Measured above MAX_AREA: the 422 areaExceedsLimit, or (CAP-c3, counting first) a search that says it was counted."""
+    body = answer.body if isinstance(answer.body, dict) else {}
+    return (answer.status == 422 and "areaExceedsLimit" in str(body)) or (answer.status == 200 and "counted" in body)
 
 
 @case("date-line-box-of-no-width", layer=4, target="query API", bugs=("QA10",), needs=NEEDS)

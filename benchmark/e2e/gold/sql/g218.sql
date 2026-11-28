@@ -1,4 +1,4 @@
--- g218: playgrounds within 400 m of 50.7353, 7.1022
+-- g218: playgrounds no further than 400 m from 50.7353, 7.1022
 -- {area} = the recorded outline of the area, {utm} = its UTM zone
 WITH area AS MATERIALIZED (SELECT {area} AS g),
 n0 AS MATERIALIZED (SELECT p.primitive_type || '/' || p.node_id AS osm_id, p.geom FROM planet p, area WHERE ST_Intersects(p.geom, area.g) AND ((lower((tags->>'leisure')) = lower('playground') OR lower('playground') = ANY(regexp_split_to_array(lower((tags->>'leisure')), '\s*;\s*'))) OR (tags ? 'playground'))),
