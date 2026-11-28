@@ -217,6 +217,29 @@ def _(ctx):
     failed(ctx, "bench nlp23 c: cafes in Bonn", answer("  - id: 0\n    type: nwr\n    name: ''\n"), 502, "modelOutputInvalid")
 
 
+@case("nlp-conversion-error-is-not-retried", layer=4, target="NLP", bugs=("NLP9", "NLP10"), needs=NEEDS)
+def _(ctx):
+    """Once the model has answered, an answer that cannot be converted is a 502 at once: the model is asked once (it was asked on every retry, 10 times by default, about 8.5 minutes)."""
+    import time
+    sentence = "bench nlp10: cafes in Bonn"
+    started = time.monotonic()
+    failed(ctx, sentence, "]] this is { not a search", 502, "modelOutputInvalid")
+    check(len(ctx.hub_saw(sentence)) == 1, f"the model was asked {len(ctx.hub_saw(sentence))} times for one unreadable answer")
+    check(time.monotonic() - started < 2.5, f"the error took {time.monotonic() - started:.1f} s (no waits between retries)")
+
+
+@case("nlp-live-and-store-in-health", layer=4, target="NLP", bugs=("Health-live", "Retention-limit"), needs=NEEDS)
+def _(ctx):
+    """/live answers 200 without asking a dependency, and /health lists the record store with its size and limit (the monitor reads them)."""
+    from e2e import net
+    ctx.start_bench_nlp()
+    check(net.call("GET", f"{ctx.nlp_url}/live", timeout=10).status == 200, "/live did not answer 200")
+    health = net.call("GET", f"{ctx.nlp_url}/health", timeout=15)
+    stores = (health.body or {}).get("stores") if isinstance(health.body, dict) else None
+    check(isinstance(stores, list) and stores and "sizeBytes" in stores[0] and "limit" in stores[0],
+          f"/health lists no store with a size and a limit: {str(stores)[:160]}")
+
+
 @case("nlp-unknown-model", layer=4, target="NLP", bugs=("NLP25", "INF32"), needs=NEEDS)
 def _(ctx):
     """A model the service does not have ('t5', the frontend's old default) is a 400 unknownModel at once."""
