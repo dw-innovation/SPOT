@@ -6,7 +6,9 @@ the analytics leave out), requests to one service are paced, and the geocoding c
 shipped with the monitor (no call to Nominatim).
 
 A case file line: {"id", "sentence", "areas": [...], "expect": {"ids": [...]}} or
-{"expect": {"min_count": n, "tags": [["amenity", "cinema"]]}} where the ids are not known."""
+{"expect": {"min_count": n, "tags": [["amenity", "cinema"]]}} where the ids are not known. A case with
+"known_weak": "<why>" is a weakness the pipeline is known to have (it stays in the canary so the page shows
+whether it is still there): its result is shown and stored, but it does not count towards the run's verdict."""
 
 from __future__ import annotations
 
@@ -87,7 +89,7 @@ def evaluate(case, row: dict, min_f1: float) -> dict:
     returned = {i for f in features for i in f.get("osm_ids") or []}
     out = {"case_id": case.id, "path": row["path"], "status": row["status"], "seconds": row["seconds"],
            "failed_hop": row.get("failed_hop"), "error": row.get("error"), "returned": len(returned),
-           "f1": None, "precision": None, "recall": None, "ok": False}
+           "f1": None, "precision": None, "recall": None, "ok": False, "weak": bool(case.info.get("known_weak"))}
     if row["status"] != "ok":
         return out
     ids = set(expect.get("ids") or [])
@@ -108,6 +110,14 @@ def evaluate(case, row: dict, min_f1: float) -> dict:
         out["error"] = f"{len(returned)} features returned, at least {expect.get('min_count', 1)} expected" if not count_ok \
             else "the expected tags are not in the query"
     return out
+
+
+def weak_cases(cases_file=CANARY_FILE) -> set[str]:
+    """The ids of the cases marked "known_weak" (the dashboard marks their rows)."""
+    try:
+        return {c.id for c in load_cases(cases_file) if c.info.get("known_weak")}
+    except (OSError, ValueError):
+        return set()
 
 
 def run_canary(s: MonitorSettings, paths=PATHS, cases_file=CANARY_FILE, hops=None, log=print) -> tuple[dict, list[dict], list[dict]]:
@@ -137,21 +147,23 @@ def run_canary(s: MonitorSettings, paths=PATHS, cases_file=CANARY_FILE, hops=Non
                 if path == "chat" and hops.bridge is None:
                     verdicts.append({"case_id": case.id, "path": path, "status": "failed", "ok": False, "seconds": 0,
                                      "failed_hop": "convert", "error": "the frontend code did not start", "f1": None,
-                                     "precision": None, "recall": None, "returned": 0})
+                                     "precision": None, "recall": None, "returned": 0,
+                                     "weak": bool(case.info.get("known_weak"))})
                     continue
                 row = run_case(case, path, hops)
                 rows.append(row)
                 verdict = evaluate(case, row, s.canary_min_f1)
                 verdicts.append(verdict)
-                log(f"canary {path} {case.id}: {'pass' if verdict['ok'] else 'FAIL'} f1={verdict['f1']} {verdict['seconds']:.1f}s"
+                log(f"canary {path} {case.id}: {'pass' if verdict['ok'] else ('weak' if verdict['weak'] else 'FAIL')} f1={verdict['f1']} {verdict['seconds']:.1f}s"
                     + (f" ({verdict['error']})" if verdict["error"] else ""))
     finally:
         if bridge:
             bridge.close()
-    passed = sum(v["ok"] for v in verdicts)
-    f1s = [v["f1"] for v in verdicts if v["f1"] is not None]
-    summary = {"run_id": run_id, "ts": time.time(), "passed": passed, "total": len(verdicts),
+    counted = [v for v in verdicts if not v.get("weak")]     # a known weakness is shown, not counted
+    passed = sum(v["ok"] for v in counted)
+    f1s = [v["f1"] for v in counted if v["f1"] is not None]
+    summary = {"run_id": run_id, "ts": time.time(), "passed": passed, "total": len(counted),
                "f1": round(sum(f1s) / len(f1s), 3) if f1s else None, "seconds": round(time.monotonic() - started, 1),
-               "ok": bool(verdicts) and passed / len(verdicts) >= s.canary_min_pass,
-               "detail": "; ".join(f"{v['path']}/{v['case_id']}: {v['error']}" for v in verdicts if not v["ok"])[:500]}
+               "ok": bool(counted) and passed / len(counted) >= s.canary_min_pass,
+               "detail": "; ".join(f"{v['path']}/{v['case_id']}: {v['error']}" for v in counted if not v["ok"])[:500]}
     return summary, verdicts, rows

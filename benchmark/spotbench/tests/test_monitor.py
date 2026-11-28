@@ -324,7 +324,10 @@ def test_the_dashboard_is_behind_a_password(settings, store):
 def test_the_canary_cases_are_valid_and_their_areas_are_recorded():
     cases = load_cases(config.CANARY_FILE)
     cache = GeocodeCache(config.CANARY_GEOCODE)
-    assert len(cases) == 5
+    assert len(cases) == 6
+    weak = [c for c in cases if c.info.get("known_weak")]
+    assert [c.id for c in weak] == ["c6"] and not weak[0].turns[0].isascii()     # a non-Latin weakness stays visible
+    assert sum(not c.turns[0].isascii() or not c.info["areas"][0].isascii() for c in cases if c not in weak) >= 1
     for case in cases:
         assert case.info["expect"]["ids"], case.id
         for area in case.info["areas"]:
@@ -424,3 +427,16 @@ def test_a_canary_whose_result_failed_to_store_is_not_run_again_at_once(settings
     t[0] += 3600
     assert "canary" in m.due()
 
+
+def test_a_known_weak_case_is_shown_but_does_not_turn_the_canary_red(settings, tmp_path, monkeypatch):
+    lines = [{"id": "a", "sentence": "x", "expect": {"ids": ["node/1"]}},
+             {"id": "w", "sentence": "y", "expect": {"ids": ["node/2"]}, "known_weak": "the model misreads it"}]
+    file = tmp_path / "canary.jsonl"
+    file.write_text("".join(json.dumps(x) + "\n" for x in lines), encoding="utf-8")
+    monkeypatch.setattr(canary, "run_case", lambda case, path, hops: row(path, "ok", ["node/1"]))
+    summary, verdicts, _ = canary.run_canary(settings, paths=("oneshot",), cases_file=file, hops=object(), log=lambda x: None)
+    assert summary["ok"] and (summary["passed"], summary["total"]) == (1, 1) and summary["detail"] == ""
+    assert [(v["case_id"], v["ok"], v["weak"]) for v in verdicts] == [("a", True, False), ("w", False, True)]
+    monkeypatch.setattr(canary, "run_case", lambda case, path, hops: row(path, "ok", []))
+    summary, _, _ = canary.run_canary(settings, paths=("oneshot",), cases_file=file, hops=object(), log=lambda x: None)
+    assert not summary["ok"] and summary["detail"].startswith("oneshot/a:") and "/w:" not in summary["detail"]

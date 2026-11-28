@@ -10,6 +10,7 @@ import statistics
 import time
 from datetime import datetime, timezone
 
+from . import canary as canary_mod
 from .config import MonitorSettings
 from .store import Store
 
@@ -139,8 +140,11 @@ def render(s: MonitorSettings, store: Store, now: float | None = None) -> str:
         cost = s.canary_cost(len({c["case_id"] for c in cases}) or 1)
         out.append(f'<p class=mut>Hub cost as configured (list prices): about ${cost["run"]:.3f} per run, ${cost["day"]:.2f} per day, ${cost["month"]:.2f} per month.</p>')
         out.append("<table><tr><th>Case</th><th>Path</th><th>Result</th><th>F1</th><th>Features</th><th>Time</th><th>Failed at</th><th>Note</th></tr>")
+        weak = canary_mod.weak_cases()
         for c in cases:
-            out.append(f'<tr><td>{esc(c["case_id"])}</td><td>{esc(c["path"])}</td><td class="{"ok" if c["ok"] else "bad"}">{"pass" if c["ok"] else "FAIL"}</td>'
+            w = c["case_id"] in weak and not c["ok"]
+            out.append(f'<tr><td>{esc(c["case_id"])}{" <small class=mut>(known weak, not counted)</small>" if c["case_id"] in weak else ""}</td><td>{esc(c["path"])}</td>'
+                       f'<td class="{"ok" if c["ok"] else ("mut" if w else "bad")}">{"pass" if c["ok"] else ("weak" if w else "FAIL")}</td>'
                        f'<td>{"-" if c["f1"] is None else c["f1"]}</td><td>{c["returned"] if c["returned"] is not None else "-"}</td><td>{(c["seconds"] or 0):.1f} s</td>'
                        f'<td>{esc(c["failed_hop"] or "")}</td><td class="mut">{esc(c["error"])}</td></tr>')
         out.append("</table>")
