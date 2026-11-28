@@ -41,6 +41,7 @@ import csv
 import hashlib
 import json
 import math
+import os
 import random
 import re
 import subprocess
@@ -70,6 +71,13 @@ LENGTH_KEYS = {"height", "width", "length", "min_height", "roof:height", "est_he
 COUNT_KEYS = {"building:levels", "lanes", "lanes:forward", "lanes:backward", "capacity", "seats",
               "roof:levels", "levels"}
 PLACEHOLDERS = ("***example***", "***numeric***")
+
+# "open now" (CAP-c4) is this moment in the stack (compose.lodestar.yml: OPENING_HOURS_NOW), a Monday morning
+OPENING_NOW = os.getenv("LODESTAR_OPENING_NOW", "2026-11-30T10:30:00")
+DAY_NUMBER = {"monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3, "friday": 4, "saturday": 5, "sunday": 6}
+# the SQL function the query API reads the tag with; the reference SQL calls it too, and it is checked against
+# the plain reading `open_at` below (and the API's own tests against another)
+OPENING_SQL = Path(os.getenv("LODESTAR_ROOT", E2E_DIR.parent.parent)) / "kid2-spot-osm-query-api" / "app" / "sql" / "opening_hours.sql"
 
 
 
@@ -253,6 +261,73 @@ def _text_sql(subject: str, mode: str, spellings: list[str]) -> str:
     return "(" + " OR ".join(parts) + ")"
 
 
+def opening_need(value) -> tuple[int, int | None] | None:
+    """(day 0-6, minute or None) of a need written as the chat writes it ("open now", "open sunday 14:30",
+    "open 22:00"), else None (the value is a plain "=")."""
+    text = str(value).strip().lower()
+    if not (text == "now" or text.startswith("open ")) or text == "open 24/7":
+        return None
+    when = __import__("datetime").datetime.fromisoformat(OPENING_NOW)
+    if text in ("now", "open now"):
+        return when.weekday(), when.hour * 60 + when.minute
+    day, minute = None, None
+    for word in text.split()[1:]:
+        if word in DAY_NUMBER:
+            day = DAY_NUMBER[word]
+        elif re.fullmatch(r"\d{1,2}:\d{2}", word):
+            minute = int(word.split(":")[0]) * 60 + int(word.split(":")[1])
+        else:
+            raise GoldError(f"opening-hours need not understood: {value}")
+    return (when.weekday() if day is None else day), minute
+
+
+def open_at(text: str, day: int, minute: int | None) -> bool:
+    """The usual subset of opening_hours, read in plain Python (a second reading, to check the SQL function):
+    24/7; rules split at ';'; days (Mo-Fr, Sa,Su, PH skipped), times (08:00-12:00,14:00-18:00, past midnight),
+    off; a later rule replaces an earlier one for its days; anything else is never open."""
+    names = ["mo", "tu", "we", "th", "fr", "sa", "su"]
+    text = text.strip().lower()
+    if text == "24/7":
+        return True
+    today = yesterday = ""
+    clock = r"[0-2]?\d:[0-5]\d"
+    span = rf"{clock}\s*-\s*{clock}"
+    d = r"(?:mo|tu|we|th|fr|sa|su|ph)"
+    rule_re = re.compile(rf"^\s*({d}(?:\s*-\s*{d})?(?:\s*,\s*{d}(?:\s*-\s*{d})?)*)?\s*(off|closed|24/7|{span}(?:\s*,\s*{span})*)?\s*$")
+    for rule in text.split(";"):
+        if not rule.strip():
+            continue
+        m = rule_re.match(rule)
+        if not m or not (m.group(1) or m.group(2)):
+            return False
+        days, times = set(), (m.group(2) or "").strip()
+        if m.group(1):
+            for item in m.group(1).replace(" ", "").split(","):
+                if item == "ph":
+                    continue
+                first, _, last = item.partition("-")
+                a = names.index(first)
+                b = names.index(last) if last else a
+                days |= set(range(a, b + 1)) if a <= b else set(range(a, 7)) | set(range(b + 1))
+            if not days:
+                continue
+        else:
+            days = set(range(7))
+        times = "00:00-24:00" if times in ("", "24/7") else "" if times in ("off", "closed") else times
+        if day in days:
+            today = times
+        if (day + 6) % 7 in days:
+            yesterday = times
+    def spans(value):
+        for part in value.split(",") if value else []:
+            (h1, m1), (h2, m2) = (tuple(int(x) for x in t.split(":")) for t in part.replace(" ", "").split("-"))
+            yield h1 * 60 + m1, h2 * 60 + m2
+    for start, end in spans(today):
+        if start != end and (minute is None or (start < end and start <= minute < end) or (start > end and minute >= start)):
+            return True
+    return any(start > end and (minute is None or minute < end) for start, end in spans(yesterday))
+
+
 def _leaf_sql(leaf: dict) -> str:
     key, operator, value = leaf["key"], leaf["operator"], leaf["value"]
     tag = f"(tags->>{_lit(key)})"
@@ -260,6 +335,9 @@ def _leaf_sql(leaf: dict) -> str:
         return f"(tags ? {_lit(key)})"
     if value in PLACEHOLDERS:
         raise GoldError(f"placeholder left in a filter: {leaf}")
+    if key == "opening_hours" and operator in ("=", "~") and opening_need(value) is not None:
+        day, minute = opening_need(value)
+        return f"({tag} IS NOT NULL AND spot_open_at({tag}, {day}, {'NULL' if minute is None else minute}) IS TRUE)"
     if key in LENGTH_KEYS and operator in ("<", ">", "="):
         number = to_metres(value)
         return f"(pg_temp.metres({tag}) {operator} {number!r})"
@@ -479,7 +557,8 @@ def psql(db: str, text: str, timeout: float = 600) -> str:
 
 def run_reference(db: str, sql_text: str, area: str, utm: int) -> dict:
     filled = sql_text.replace("{area}", area).replace("{utm}", str(utm))
-    output = psql(db, "SET statement_timeout = '300s';\n" + FUNCTIONS + filled)
+    opening = OPENING_SQL.read_text(encoding="utf-8") if "spot_open_at" in sql_text and OPENING_SQL.exists() else ""
+    output = psql(db, "SET statement_timeout = '300s';\n" + opening + "\n" + FUNCTIONS + filled)
     return json.loads(output.strip().splitlines()[-1])
 
 
@@ -722,6 +801,8 @@ def evaluate(block, tags: dict) -> bool:
     if key not in tags:
         return False
     tag = str(tags[key])
+    if key == "opening_hours" and operator in ("=", "~") and opening_need(value) is not None:
+        return open_at(tag, *opening_need(value))
     if (key in LENGTH_KEYS or key in COUNT_KEYS or operator in "<>") and operator in ("<", ">", "="):
         number = _py_metres(tag) if key in LENGTH_KEYS else _py_number(tag)
         if number is None:

@@ -422,6 +422,25 @@ def _(ctx):
             f"{len(ids(rare))} castles in 41,000 km²; benches refused with counts")
 
 
+@case("query-api-opening-hours", layer=4, target="query API", bugs=("CAP-c4",), needs=NEEDS)
+def _(ctx):
+    """opening_hours = "open now" (the stack's pinned Monday 10:30), "open sunday 10:00" and "open sunday" find the
+    objects whose tag says so, read by the database's own spot_open_at; a need the API cannot read is a 400
+    invalidOpeningHours; "24/7" stays a plain equality."""
+    def pharmacies(value):
+        return ctx.run(imr([nwr(0, "pharmacy", leaf("amenity", "pharmacy"), leaf("opening_hours", value))]))
+    now, sunday10, sunday = pharmacies("open now"), pharmacies("open sunday 10:00"), pharmacies("open sunday")
+    anyhours = ctx.run(imr([nwr(0, "pharmacy", leaf("amenity", "pharmacy"), leaf("opening_hours", "***any***"))]))
+    check(len(ids(now)) > 0 and ids(now) <= ids(anyhours), f"open now: {len(ids(now))} of {len(ids(anyhours))} with hours")
+    check(ids(sunday10) <= ids(sunday) <= ids(anyhours) and len(ids(sunday10)) < len(ids(now)),
+          f"Sunday 10:00 {len(ids(sunday10))}, Sunday {len(ids(sunday))}, Monday 10:30 {len(ids(now))}")
+    rows = ctx.sql("SELECT count(*) AS n FROM planet WHERE tags->>'opening_hours' = '24/7'")[0]["n"]
+    plain = pharmacies("24/7")
+    check(len(ids(plain)) <= rows, "24/7 stayed a plain equality")
+    refused(ctx, "/run-spot-query", imr([nwr(0, "pharmacy", leaf("opening_hours", "open sometime"))]), "invalidOpeningHours")
+    return f"open now {len(ids(now))}, Sunday 10:00 {len(ids(sunday10))}, Sunday {len(ids(sunday))} pharmacies of {len(ids(anyhours))}"
+
+
 @case("query-api-answers-in-time", layer=4, target="query API", needs=NEEDS)
 def _(ctx):
     """Health answers within 2 s and a small search within 5 s (the frontend's routes stop at 60 s)."""

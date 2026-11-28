@@ -151,6 +151,8 @@ services:
       RESPONSE_AREA: summary
       # an area above MAX_AREA is counted first (CAP-c3); LODESTAR_AREA_COUNT=off for the fixed cap
       AREA_COUNT: ${LODESTAR_AREA_COUNT:-on}
+      # "open now" (CAP-c4) is a fixed Monday morning here, so the gold ids of the cases are the same every day
+      OPENING_HOURS_NOW: ${LODESTAR_OPENING_NOW:-2026-11-30T10:30:00}
     depends_on:
       db:
         condition: service_healthy

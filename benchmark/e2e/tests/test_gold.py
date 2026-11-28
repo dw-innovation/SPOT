@@ -282,3 +282,35 @@ def test_the_reference_sql_of_a_name_reads_every_name_key():
     sql = gold.filter_sql({"key": "name", "operator": "~", "value": "Ma*"})
     assert "jsonb_each_text(tags)" in sql and "'alt_name'" in sql and "name:" in sql and "starts_with(" in sql
     assert gold.filter_sql({"key": "brand", "operator": "~", "value": "Ma*"}).count("jsonb_each_text") == 0
+
+
+# CAP-c4: the opening-hours need and its plain reading
+
+def test_the_needs_of_the_cases_are_read_against_the_pinned_monday(monkeypatch):
+    from e2e import gold
+    assert gold.opening_need("open now") == (0, 630)
+    assert gold.opening_need("open sunday 10:00") == (6, 600)
+    assert gold.opening_need("open friday") == (4, None)
+    assert gold.opening_need("open 07:00") == (0, 420)
+    assert gold.opening_need("24/7") is None and gold.opening_need("open 24/7") is None
+    assert gold.opening_need("yes") is None
+
+
+def test_the_plain_reading_of_opening_hours():
+    from e2e.gold import open_at
+    assert open_at("Mo-Sa 08:00-20:00; Su,PH off", 6, 600) is False
+    assert open_at("Mo-Sa 08:00-20:00; Su,PH off", 0, 600) is True
+    assert open_at("Mo-Fr 08:00-12:00,14:00-18:00", 2, 13 * 60) is False
+    assert open_at("Fr 22:00-02:00", 5, 60) is True and open_at("Fr 22:00-02:00", 4, 60) is False
+    assert open_at("Mo-Fr 08:00-18:00; We off", 2, 600) is False
+    assert open_at("24/7", 3, 5) is True
+    assert open_at("\"nach Vereinbarung\"", 1, 600) is False
+
+
+def test_a_need_filter_is_sql_that_calls_the_function_and_python_that_reads_the_tag():
+    from e2e import gold
+    leaf = {"key": "opening_hours", "operator": "=", "value": "open sunday 10:00"}
+    assert "spot_open_at((tags->>'opening_hours'), 6, 600)" in gold.filter_sql(leaf)
+    assert gold.evaluate(leaf, {"opening_hours": "Mo-Su 08:00-20:00"}) is True
+    assert gold.evaluate(leaf, {"opening_hours": "Mo-Sa 08:00-20:00"}) is False
+    assert gold.evaluate({**leaf, "value": "24/7"}, {"opening_hours": "24/7"}) is True      # a plain equality

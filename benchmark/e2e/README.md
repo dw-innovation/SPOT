@@ -192,6 +192,11 @@ and `gold build` after it changed four older cases' ids: g094, g096, g098, g105,
 other name or spelling matches), `flexible_areas` (CAP-c3, imr.v2: g217-g229, a circle of a radius around an
 address, coordinates or a town, a band of a radius along a river (the Erft, the Sieg, the Vardar), several places at
 once, and two areas above 5,000 km² that the query API counts first: North Macedonia and the Regierungsbezirk Köln).
+`opening_hours`, `wheelchair`, `surface`, `lit` (CAP-c4: g151 and g230-g247, "open now", "open on Sunday at 10:00", a
+wheelchair flag, a surface value, lit; g151 was a limit case until CAP-c4, g247 "stay open late" still is). "now" is
+the stack's pinned Monday 10:30 (`OPENING_HOURS_NOW`, `LODESTAR_OPENING_NOW`), so the gold ids do not change with
+the day; the gold reads the tag with the query API's `spot_open_at` (applied to the database before the reference SQL
+runs) and checks sampled ids with its own plain reading (`gold.open_at`).
 `several_areas` (g138-g140) were limit cases until CAP-c3; they are searches of several places now. The harness
 looks a circle, a band and several places up as the frontend does (`GeocodeCache.resolve`, mirroring
 `resolveFlexibleArea` in src/lib/areaResolve.ts: a circle's centre from the coordinates in its name, else Nominatim's
