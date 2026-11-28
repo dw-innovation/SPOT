@@ -8,7 +8,11 @@ database it reads (the default `osm_full`), and writes one row per case and run 
 `$LODESTAR_WORK/e2e/speed/<name>.<area>.jsonl`: seconds, status and the OSM ids per set.
 Areas: `city` is the case's own area (the gold's geocoded outline or box), `mid` a fixed box of
 about 3,750 km^2 around Köln (below the 5,000 km^2 cap) that gives every case 5-10 times more
-rows to look at, which is where the slow queries show. `compare` prints median, p95, timeouts
+rows to look at, which is where the slow queries show; `large` a box of about 41,000 km^2 around
+the whole Köln extract (above the cap: the query API counts first, CAP-c3, and searches or refuses
+with `areaExceedsLimit`; the box holds every row of the extract, the rest of it is outside the data).
+A row also keeps the milliseconds of the size check and the counts (`area_ms`) and whether the area
+was refused as too large (`refused`). `compare` prints median, p95, timeouts
 and errors per file, and whether the ids are equal, case by case: a set is equal when both
 sides give the same ids, or when both are cut at the 500-row cap (which 500 come back is
 arbitrary, so only the count is compared). Runs after the first are warm; the figures take the
@@ -32,6 +36,7 @@ from .config import Settings
 from .geocode import GeocodeCache
 
 MID_BOX = [6.5, 50.6, 7.3, 51.2]   # about 56 x 67 km: 3,750 km^2 at this latitude
+LARGE_BOX = [5.8, 50.0, 8.6, 51.9]  # about 197 x 211 km: 41,000 km^2, the whole Köln extract inside
 CUT = 501                          # rows per set the API returns when a set is cut (500 + 1 marker)
 TIMEOUT_SECONDS = 25.0             # the stack's statement timeout is 20 s
 
@@ -53,9 +58,9 @@ def build_bodies(settings: Settings, index_path: Path, colours_path: Path, area:
         if "query" not in case:
             continue
         imr = gold.gold_imr(case["query"], index, colours)
-        if area == "mid":
+        if area in ("mid", "large"):
             body = dict(imr)
-            body["area"] = {"type": "bbox", "bbox": MID_BOX}
+            body["area"] = {"type": "bbox", "bbox": MID_BOX if area == "mid" else LARGE_BOX}
         else:
             body = gold.with_geometry(imr, case, geocoder)
         bodies.append((case["id"], case["category"], body))
@@ -70,7 +75,11 @@ def run_one(settings: Settings, body: dict) -> dict:
         for feature in (response.body.get("results") or {}).get("features") or []:
             props = feature.get("properties") or {}
             ids[props.get("set_name")].update(props.get("osm_ids") or [])
-    return {"status": response.status, "seconds": round(response.seconds, 4),
+    body_out = response.body if isinstance(response.body, dict) else {}
+    timing = body_out.get("timing") if isinstance(body_out.get("timing"), dict) else {}
+    area_ms = timing.get("area_check", timing.get("error"))
+    return {"status": response.status, "seconds": round(response.seconds, 4), "area_ms": area_ms,
+            "refused": response.status == 422 and body_out.get("message") == "areaExceedsLimit",
             "error": (json.dumps(response.body)[:160] if not response.ok and response.body else response.error),
             "ids": {name: sorted(ids.get(name, ())) for name in names.values()} if response.ok else None}
 
@@ -111,7 +120,10 @@ def per_case(rows: list[dict]) -> dict[str, dict]:
         seconds = [20.0 if is_timeout(r) else r["seconds"] for r in items]
         first = items[0]
         out[case_id] = {"seconds": statistics.median(seconds), "timeout": is_timeout(first),
-                        "error": first["status"] != 200 and not is_timeout(first), "ids": first["ids"],
+                        "refused": bool(first.get("refused")),
+                        "area_ms": statistics.median([r["area_ms"] for r in items if r.get("area_ms") is not None] or [0]),
+                        "error": first["status"] != 200 and not is_timeout(first) and not first.get("refused"),
+                        "ids": first["ids"],
                         "category": first["category"]}
     return out
 
@@ -124,9 +136,14 @@ def percentile(values: list[float], share: float) -> float:
 def summary_line(name: str, rows: list[dict]) -> str:
     cases = per_case(rows)
     seconds = [c["seconds"] for c in cases.values()]
+    area_ms = [c["area_ms"] for c in cases.values()]
+    refused = sum(c["refused"] for c in cases.values())
     return (f"{name}: {len(cases)} cases, median {statistics.median(seconds):.3f} s, p95 {percentile(seconds, .95):.2f} s, "
             f"mean {statistics.mean(seconds):.3f} s, timeouts {sum(c['timeout'] for c in cases.values())}, "
-            f"errors {sum(c['error'] for c in cases.values())}")
+            f"errors {sum(c['error'] for c in cases.values())}"
+            + (f", refused as too large {refused}" if refused else "")
+            + (f", size check and counts median {statistics.median(area_ms):.0f} ms, p95 {percentile(area_ms, .95):.0f} ms"
+               if any(area_ms) else ""))
 
 
 def same_ids(a: dict | None, b: dict | None) -> bool:

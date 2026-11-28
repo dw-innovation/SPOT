@@ -30,7 +30,7 @@ KINDS = {
     "contains": "contains / inside",
     "cluster": "clusters",
     "property": "properties",
-    "area": "areas", "several_areas": "areas",
+    "area": "areas", "several_areas": "areas", "flexible_areas": "areas",
     "limit": "limit cases",
     "dialogue": "dialogues",
 }

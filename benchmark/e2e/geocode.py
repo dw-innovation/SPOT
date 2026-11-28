@@ -138,6 +138,47 @@ def area_candidates(query: str, results: list[dict], search) -> list[dict]:
     return in_country(query, candidates)
 
 
+_DEGREES = r"([-+]?\d{1,3}(?:[.,]\d+)?)\s*°?\s*"
+_COORDINATES = re.compile(rf"^\s*{_DEGREES}([NS])?\s*[,;\s]\s*{_DEGREES}([EW])?\s*$", re.I)
+LINE_TYPES = ("LineString", "MultiLineString")
+
+
+def parse_coordinates(text: str) -> list[float] | None:
+    """[lon, lat] of coordinates written latitude first ("50.7374, 7.0982", "33.86 S, 151.2 E"),
+    else None (`parseCoordinates` in the frontend)."""
+    match = _COORDINATES.match(text or "")
+    if not match:
+        return None
+    lat, lon = float(match.group(1).replace(",", ".")), float(match.group(3).replace(",", "."))
+    if (match.group(2) or "").upper() == "S":
+        lat = -abs(lat)
+    if (match.group(4) or "").upper() == "W":
+        lon = -abs(lon)
+    if not (abs(lat) <= 90 and abs(lon) <= 180):
+        return None
+    return [lon, lat]
+
+
+def first_point(results: list[dict]) -> list[float] | None:
+    """[lon, lat] of Nominatim's first answer (`firstPoint`)."""
+    for result in results:
+        try:
+            return [float(result["lon"]), float(result["lat"])]
+        except (KeyError, TypeError, ValueError):
+            continue
+    return None
+
+
+def first_line(results: list[dict]) -> dict | None:
+    """The shape of the first answer that is a line, else of the first with a shape (`firstLine`)."""
+    for wanted in (lambda g: g.get("type") in LINE_TYPES, lambda g: bool(g.get("type"))):
+        for result in results:
+            geometry = result.get("geojson") or {}
+            if wanted(geometry):
+                return geometry
+    return None
+
+
 class GeocodeCache:
     def __init__(self, folder: Path):
         self.folder = folder
@@ -165,6 +206,47 @@ class GeocodeCache:
         return Area(key=cache_key(name), display_name=first.get("display_name", ""),
                     geometry=first["geojson"], osm=f"{first.get('osm_type')}/{first.get('osm_id')}",
                     candidates=len(areas))
+
+    def resolve(self, area: dict) -> tuple[dict | None, dict]:
+        """A circle, a band along a line or several areas (imr.v2, CAP-c3) as the frontend looks
+        them up (`resolveFlexibleArea` in src/lib/areaResolve.ts): (the resolved area or None when
+        a name has no answer, what was found). A name never recorded is a GeocodeCacheMiss."""
+        kind = area.get("type")
+        if kind == "circle":
+            if area.get("center"):
+                return area, {"name": area.get("value"), "center": area["center"], "source": "given"}
+            center = parse_coordinates(area.get("value") or "")
+            source = "coordinates"
+            if center is None:
+                center, source = first_point(self.results(area.get("value") or "")), "nominatim"
+            if center is None:
+                return None, {"name": area.get("value"), "found": 0}
+            return {**area, "center": center}, {"name": area.get("value"), "center": center, "source": source}
+        if kind == "along":
+            if area.get("geometry"):
+                return area, {"name": area.get("value"), "source": "given"}
+            line = first_line(self.results(area.get("value") or ""))
+            if line is None:
+                return None, {"name": area.get("value"), "found": 0}
+            return {**area, "geometry": line}, {"name": area.get("value"), "line": line.get("type"),
+                                                "key": cache_key(area.get("value") or "")}
+        if kind == "areas":
+            parts, found = [], []
+            for part in area.get("areas") or []:
+                if part.get("type") == "area" and not part.get("geometry"):
+                    hit = self.lookup(part.get("value") or "")
+                    if hit is None:
+                        return None, {"name": part.get("value"), "found": 0, "parts": found}
+                    parts.append({**part, "value": hit.display_name, "geometry": hit.geometry})
+                    found.append({"name": part.get("value"), "osm": hit.osm, "key": hit.key})
+                else:
+                    resolved, info = self.resolve(part)
+                    if resolved is None:
+                        return None, {**info, "parts": found}
+                    parts.append(resolved)
+                    found.append(info)
+            return {**area, "areas": parts}, {"parts": found}
+        raise ValueError(f"not a circle, a band or several areas: {kind!r}")
 
     def geometry(self, key: str) -> dict | None:
         """The geometry behind a `{"$geocode": key}` reference in a row."""

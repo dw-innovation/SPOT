@@ -116,6 +116,10 @@ class LiveHops:
         """Raises GeocodeCacheMiss for a name that was never recorded."""
         return self.geocoder.lookup(name)
 
+    def resolve_area(self, area: dict) -> tuple[dict | None, dict]:
+        """A circle, a band or several areas (CAP-c3); raises GeocodeCacheMiss like `geocode`."""
+        return self.geocoder.resolve(area)
+
     def validate(self, spot_query: dict, request_id: str) -> HopResult:
         response = net.call("POST", f"{self.settings.query}/validate-spot-query", spot_query,
                             self._auth(request_id), timeout=self.settings.hop_timeout)

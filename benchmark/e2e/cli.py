@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 import time
@@ -158,7 +159,9 @@ def missing_areas(rows: Path) -> list[str]:
     for line in rows.read_text(encoding="utf-8").splitlines():
         for hop in json.loads(line)["hops"]:
             if hop["hop"] == "geocode" and hop.get("harness_error"):
-                names.append((hop["input"].get("area") or {}).get("value") or "")
+                # the name the cache missed (one of several areas, CAP-c3), else the area's name
+                missed = re.search(r"area '(.+?)' is not in the geocode cache", hop.get("error") or "")
+                names.append(missed.group(1) if missed else (hop["input"].get("area") or {}).get("value") or "")
     return list(dict.fromkeys(n for n in names if n))
 
 
@@ -285,12 +288,12 @@ def main(argv: list[str] | None = None) -> int:
     speed_cmd.add_argument("action", choices=["run", "compare"])
     speed_cmd.add_argument("names", nargs="*", help="compare: the two run names")
     speed_cmd.add_argument("--name", default="speed", help="run: the name of the result file")
-    speed_cmd.add_argument("--area", choices=["city", "mid"], default="city",
-                           help="city: each case's own area; mid: one box of about 3,750 km2 for all")
+    speed_cmd.add_argument("--area", choices=["city", "mid", "large"], default="city",
+                           help="city: each case's own area; mid: one box of about 3,750 km2 for all; large: one of about 41,000 km2 (counted first)")
     speed_cmd.add_argument("--runs", type=int, default=2)
     speed_cmd.add_argument("--limit", type=int, help="only the first N cases")
 
-    sub.add_parser("schema", help="compare every copy of the IMR schema imr.v1 and of the length vectors with the query API's")
+    sub.add_parser("schema", help="compare every copy of the IMR schema imr.v2 and of the length vectors with the query API's")
 
     browser_cmd = sub.add_parser("browser", help="the real frontend in headless Chromium against the stack")
     browser_cmd.add_argument("rest", nargs=argparse.REMAINDER, help="--keep, --headed, --no-start")

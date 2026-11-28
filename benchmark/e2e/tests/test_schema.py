@@ -27,7 +27,7 @@ def gold_imrs():
 
 def test_the_copy_is_the_query_apis_schema():
     source = os.getenv("IMR_SCHEMA_SOURCE")
-    source = Path(source) if source else REPO_DIR.parent / "kid2-spot-osm-query-api" / "app" / "schemas" / "imr.v1.json"
+    source = Path(source) if source else REPO_DIR.parent / "kid2-spot-osm-query-api" / "app" / "schemas" / "imr.v2.json"
     if not source.exists():
         pytest.skip(f"the query API's schema is not checked out at {source} (set IMR_SCHEMA_SOURCE)")
     assert schema.COPY.read_bytes() == source.read_bytes()
@@ -44,10 +44,16 @@ def test_every_gold_imr_fits_the_schema():
         assert draft.is_valid(gold), (where, [e.message for e in draft.iter_errors(gold)][:3])
         # once the frontend has the area's outline (or the map's box) it can run
         ready = copy.deepcopy(gold)
-        if ready["area"]["type"] == "area":
-            ready["area"]["geometry"] = OUTLINE
-        else:
-            ready["area"]["bbox"] = [7.0, 50.7, 7.2, 50.8]
+        area = ready["area"]
+        for part in area.get("areas") or [area]:   # several areas (CAP-c3): each part
+            if part["type"] == "area":
+                part["geometry"] = OUTLINE
+            elif part["type"] == "circle":
+                part["center"] = [7.1, 50.7]
+            elif part["type"] == "along":
+                part["geometry"] = {"type": "LineString", "coordinates": [[7.0, 50.7], [7.2, 50.8]]}
+            else:
+                part["bbox"] = [7.0, 50.7, 7.2, 50.8]
         assert resolved.is_valid(ready), (where, [e.message for e in resolved.iter_errors(ready)][:3])
 
 
@@ -84,7 +90,7 @@ def _tree(tmp_path: Path, contents: dict[str, bytes | None], vectors: dict[str, 
         base = tmp_path / "Spot-Chatbot" if repository == "Spot-Chatbot" else root / repository
         (base / relative).parent.mkdir(parents=True, exist_ok=True)
         (base / relative).write_bytes(b"index,descriptors,area/point,core/prop,tags\n")
-    chat = tmp_path / "Spot-Chatbot" / "schemas" / "imr.v1.json"
+    chat = tmp_path / "Spot-Chatbot" / "schemas" / "imr.v2.json"
     chat.parent.mkdir(parents=True, exist_ok=True)
     chat.write_bytes(contents.get("Spot-Chatbot", b"{}"))
     return Settings(root=root)

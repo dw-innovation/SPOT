@@ -50,7 +50,7 @@ from pathlib import Path
 from . import lengths, net
 from .cases import CASES_DIR
 from .config import E2E_DIR, Settings
-from .geocode import GeocodeCache
+from .geocode import GeocodeCache, parse_coordinates
 
 GOLD_DIR = E2E_DIR / "gold"
 SOURCE = GOLD_DIR / "cases.jsonl"
@@ -187,9 +187,19 @@ def gold_imr(query: dict, index, colours) -> dict:
         if relation["type"] == "distance":
             edge["value"] = relation["value"]
         edges.append(edge)
-    area = query["area"]
-    imr_area = {"type": "area", "value": area["value"]} if area["type"] == "area" else {"type": "bbox"}
-    return {"area": imr_area, "nodes": nodes, "edges": edges}
+    return {"area": imr_area_of(query["area"]), "nodes": nodes, "edges": edges}
+
+
+def imr_area_of(area: dict) -> dict:
+    """The chat-format area as an imr.v2 area by name, as the frontend's chatAreaToSpotArea makes it:
+    a place, a circle around a point, a band along a line, several places (CAP-c3), the map view."""
+    if area["type"] == "area":
+        return {"type": "area", "value": area["value"]}
+    if area["type"] in ("circle", "along"):
+        return {"type": area["type"], "value": area["value"], "radius": area["radius"]}
+    if area["type"] == "areas":
+        return {"type": "areas", "areas": [{"type": "area", "value": v} for v in area["values"]]}
+    return {"type": "bbox"}
 
 
 # ---------------------------------------------------------------------------------------------
@@ -415,8 +425,18 @@ def reference_sql(imr: dict) -> str:
 
 
 def area_sql(case: dict, geocoder: GeocodeCache) -> tuple[str, int]:
-    """The area of a case as SQL, and its UTM zone."""
+    """The area of a case as SQL, and its UTM zone.
+
+    A circle (CAP-c3) is everything within its radius of the centre on the sphere: a buffer of the
+    point as geography with 4 x 64 corners (they cut at most 0.01% of the radius); a band along a
+    line the buffer of the line as geography, not simplified; several areas the union of their
+    recorded outlines."""
     area = case["query"]["area"]
+    if area["type"] in ("circle", "along", "areas"):
+        resolved, info = geocoder.resolve(imr_area_of(area))
+        if resolved is None:
+            raise GoldError(f"no place for '{info.get('name')}' in the geocode cache")
+        return flexible_area_sql(resolved)
     if area["type"] == "bbox":
         x1, y1, x2, y2 = case["bbox"]
         geometry = {"type": "Polygon", "coordinates": [[[x1, y1], [x2, y1], [x2, y2], [x1, y2], [x1, y1]]]}
@@ -426,6 +446,25 @@ def area_sql(case: dict, geocoder: GeocodeCache) -> tuple[str, int]:
         raise GoldError(f"no area for '{area['value']}' in the geocode cache")
     geojson = json.dumps(found.geometry, separators=(",", ":"))
     return f"ST_SetSRID(ST_GeomFromGeoJSON({_lit(geojson)}), 4326)", utm_epsg(found.geometry)
+
+
+def flexible_area_sql(area: dict) -> tuple[str, int]:
+    """SQL and UTM zone of a resolved circle, band or several areas (see `area_sql`)."""
+    def part(p: dict) -> tuple[str, dict]:
+        if p["type"] == "circle":
+            lon, lat = p["center"]
+            metres = to_metres(p["radius"])
+            return (f"ST_Buffer(ST_SetSRID(ST_MakePoint({lon!r}, {lat!r}), 4326)::geography, {metres!r}, "
+                    f"'quad_segs=64')::geometry", {"type": "Point", "coordinates": [lon, lat]})
+        geojson = _lit(json.dumps(p["geometry"], separators=(",", ":")))
+        if p["type"] == "along":
+            return (f"ST_Buffer(ST_SetSRID(ST_GeomFromGeoJSON({geojson}), 4326)::geography, "
+                    f"{to_metres(p['radius'])!r})::geometry", p["geometry"])
+        return f"ST_SetSRID(ST_GeomFromGeoJSON({geojson}), 4326)", p["geometry"]
+    parts = [part(p) for p in (area["areas"] if area["type"] == "areas" else [area])]
+    geometry = {"coordinates": [g["coordinates"] for _, g in parts]}   # for the UTM zone of all their points
+    sql_text = parts[0][0] if len(parts) == 1 else "ST_Union(ARRAY[" + ", ".join(s for s, _ in parts) + "])"
+    return sql_text, utm_epsg(geometry)
 
 
 def psql(db: str, text: str, timeout: float = 600) -> str:
@@ -553,8 +592,11 @@ def case_line(case: dict, imr: dict | None, split_name: str, counts: dict | None
         if field in case:
             line[field] = case[field]
     areas = list(case.get("areas") or [])
-    if case.get("query", {}).get("area", {}).get("type") == "area":
-        areas.append(case["query"]["area"]["value"])
+    area = case.get("query", {}).get("area", {})
+    if area.get("type") in ("area", "along") or (area.get("type") == "circle" and not parse_coordinates(area["value"])):
+        areas.append(area["value"])
+    elif area.get("type") == "areas":
+        areas += area["values"]
     if areas:
         line["areas"] = list(dict.fromkeys(areas))
     line["category"] = case["category"]
@@ -784,6 +826,8 @@ def with_geometry(imr: dict, case: dict, geocoder: GeocodeCache) -> dict:
     if imr["area"]["type"] == "area":
         found = geocoder.lookup(imr["area"]["value"])
         body["area"] = {"type": "area", "value": found.display_name, "geometry": found.geometry}
+    elif imr["area"]["type"] in ("circle", "along", "areas"):
+        body["area"], _ = geocoder.resolve(imr["area"])
     else:
         body["area"] = {"type": "bbox", "bbox": case["bbox"]}
     return body

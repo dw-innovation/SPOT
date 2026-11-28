@@ -236,6 +236,20 @@ def final_imr(row: dict) -> dict | None:
     return imr if isinstance(imr, dict) else None
 
 
+def same_flexible_area(pred: dict, gold: dict, ctx) -> bool:
+    """A circle or a band (CAP-c3): the same place or line by name and the same radius in metres;
+    several areas: the same places (by their OSM area when both were found, else by name), in any
+    order."""
+    def place(value) -> str:
+        return ctx.osm(value) or norm_value(value or "")
+    if gold.get("type") == "areas":
+        names = lambda area: sorted(place(p.get("value")) for p in area.get("areas") or [])
+        return names(pred) == names(gold)
+    radius = lambda area: lengths.parse_length(area.get("radius") or "")
+    return norm_value(pred.get("value") or "") == norm_value(gold.get("value") or "") and \
+        radius(pred) is not None and radius(pred) == radius(gold)
+
+
 def final_osm_area(row: dict) -> str | None:
     """The OSM area of the last geocode hop; None when that lookup failed (an earlier turn's
     area is not the search's area)."""
@@ -392,6 +406,8 @@ def match_imr(pred: dict | None, gold: dict, gold_query: dict, ctx: Context, pre
     p_area, g_area = pred.get("area") or {}, gold.get("area") or {}
     if p_area.get("type") != g_area.get("type"):
         fields["area"] = False
+    elif g_area.get("type") in ("circle", "along", "areas"):
+        fields["area"] = same_flexible_area(p_area, g_area, ctx)
     elif g_area.get("type") != "area":
         fields["area"] = True
     else:

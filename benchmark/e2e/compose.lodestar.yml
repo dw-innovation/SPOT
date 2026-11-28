@@ -149,6 +149,8 @@ services:
       ENVIRONMENT: production
       # the frontend draws the search area from its own outline (QA21)
       RESPONSE_AREA: summary
+      # an area above MAX_AREA is counted first (CAP-c3); LODESTAR_AREA_COUNT=off for the fixed cap
+      AREA_COUNT: ${LODESTAR_AREA_COUNT:-on}
     depends_on:
       db:
         condition: service_healthy

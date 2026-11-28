@@ -1,8 +1,8 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "urn:spot:imr:v1",
-  "title": "SPOT IMR v1",
-  "description": "The search a SPOT query runs: an area, the objects to find (nodes) and how they relate (edges). This file is owned by the query API, which enforces it; the NLP API, the frontend, the chat API and the end-to-end benchmark keep byte-identical copies with a drift check. The root schema is the form /run-spot-query and /get-pg-query accept (the area resolved to a polygon or a box, at least one node). definitions.Draft is the form before the area is resolved: what the NLP API and the chat conversion produce and /validate-spot-query accepts (an area by name, a bbox area without its box, no nodes for an answer with nothing to search). Fields not named here are allowed and ignored. Change the version in $id and in the file name for a change that rejects what the previous version accepted.",
+  "$id": "urn:spot:imr:v2",
+  "title": "SPOT IMR v2",
+  "description": "The search a SPOT query runs: an area, the objects to find (nodes) and how they relate (edges). This file is owned by the query API, which enforces it; the NLP API, the frontend, the chat API and the end-to-end benchmark keep byte-identical copies with a drift check. The root schema is the form /run-spot-query and /get-pg-query accept (the area resolved to a polygon or a box, at least one node). definitions.Draft is the form before the area is resolved: what the NLP API and the chat conversion produce and /validate-spot-query accepts (an area by name, a bbox area without its box, no nodes for an answer with nothing to search). Fields not named here are allowed and ignored. Change the version in $id and in the file name for a change that rejects what the previous version accepted, or that a reader of the previous version cannot read. v2 adds three kinds of area to v1: a circle around a point, a band along a line and several areas at once. Every v1 document is a v2 document as it is, so the move from v1 to v2 rewrites no stored query.",
   "definitions": {
     "Condition": {
       "description": "One tag test, e.g. amenity = cafe. 'name' is an optional label.",
@@ -91,7 +91,7 @@
       "items": { "oneOf": [{ "$ref": "#/definitions/DistanceEdge" }, { "$ref": "#/definitions/ContainsEdge" }] }
     },
     "Geometry": {
-      "description": "A GeoJSON geometry, in practice a Polygon or MultiPolygon from the geocoder or the map.",
+      "description": "A GeoJSON geometry: a Polygon or MultiPolygon from the geocoder or the map for type 'area', any geometry (in practice a line) for type 'along'.",
       "type": "object",
       "properties": {
         "type": { "type": "string" },
@@ -106,33 +106,90 @@
       "minItems": 4,
       "maxItems": 4
     },
+    "Point": {
+      "description": "[lon, lat]",
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "Radius": {
+      "description": "A length with its unit, read like a distance: '2 km', '500 m'.",
+      "type": "string",
+      "minLength": 1
+    },
     "Area": {
-      "description": "type 'area': a named area ('value'), with its outline in 'geometry' once resolved. type 'bbox': a box, the map view while 'bbox' is missing or empty.",
+      "description": "type 'area': a named area ('value'), with its outline in 'geometry' once resolved. type 'bbox': a box, the map view while 'bbox' is missing or empty. type 'circle' (v2): everything within 'radius' of a point, named by 'value' (a place, an address or coordinates), with its 'center' once resolved. type 'along' (v2): everything within 'radius' of a line named by 'value' (a road, a river), with its 'geometry' once resolved. type 'areas' (v2): several areas at once ('areas', each of type area, circle or along): an object in any of them is found.",
       "type": "object",
       "properties": {
-        "type": { "type": "string", "enum": ["area", "bbox"] },
+        "type": { "type": "string", "enum": ["area", "bbox", "circle", "along", "areas"] },
         "value": { "type": "string" },
         "geometry": { "$ref": "#/definitions/Geometry" },
         "bbox": {
           "description": "The box, or [] while the map view is still to come (the chat conversion sends it so).",
           "anyOf": [{ "type": "array", "maxItems": 0 }, { "$ref": "#/definitions/Box" }]
-        }
+        },
+        "center": { "$ref": "#/definitions/Point" },
+        "radius": { "$ref": "#/definitions/Radius" },
+        "areas": { "type": "array", "minItems": 2, "maxItems": 10, "items": { "$ref": "#/definitions/AreaPart" } }
       },
       "required": ["type"],
-      "if": { "properties": { "type": { "const": "area" } } },
-      "then": {
-        "anyOf": [
-          { "properties": { "value": { "minLength": 1 } }, "required": ["value"] },
-          { "required": ["geometry"] }
-        ]
-      }
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "area" } } },
+          "then": {
+            "anyOf": [
+              { "properties": { "value": { "minLength": 1 } }, "required": ["value"] },
+              { "required": ["geometry"] }
+            ]
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "circle" } } },
+          "then": {
+            "required": ["radius"],
+            "anyOf": [
+              { "properties": { "value": { "minLength": 1 } }, "required": ["value"] },
+              { "required": ["center"] }
+            ]
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "along" } } },
+          "then": {
+            "required": ["radius"],
+            "anyOf": [
+              { "properties": { "value": { "minLength": 1 } }, "required": ["value"] },
+              { "required": ["geometry"] }
+            ]
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "areas" } } },
+          "then": { "required": ["areas"] }
+        }
+      ]
+    },
+    "AreaPart": {
+      "description": "One of several areas: type area, circle or along.",
+      "allOf": [{ "$ref": "#/definitions/Area" }, { "properties": { "type": { "enum": ["area", "circle", "along"] } } }]
     },
     "ResolvedArea": {
-      "description": "An area the query can run on: an outline for type 'area', the box for type 'bbox'.",
-      "allOf": [{ "$ref": "#/definitions/Area" }],
-      "if": { "properties": { "type": { "const": "area" } } },
-      "then": { "required": ["geometry"] },
-      "else": { "properties": { "bbox": { "$ref": "#/definitions/Box" } }, "required": ["bbox"] }
+      "description": "An area the query can run on: the outline for type 'area', the box for type 'bbox', the centre for type 'circle', the line for type 'along', every part resolved for type 'areas'.",
+      "allOf": [
+        { "$ref": "#/definitions/Area" },
+        { "if": { "properties": { "type": { "const": "area" } } }, "then": { "required": ["geometry"] } },
+        {
+          "if": { "properties": { "type": { "const": "bbox" } } },
+          "then": { "properties": { "bbox": { "$ref": "#/definitions/Box" } }, "required": ["bbox"] }
+        },
+        { "if": { "properties": { "type": { "const": "circle" } } }, "then": { "required": ["center"] } },
+        { "if": { "properties": { "type": { "const": "along" } } }, "then": { "required": ["geometry"] } },
+        {
+          "if": { "properties": { "type": { "const": "areas" } } },
+          "then": { "properties": { "areas": { "items": { "$ref": "#/definitions/ResolvedArea" } } } }
+        }
+      ]
     },
     "Draft": {
       "description": "The IMR before the area is resolved (see the description at the top).",

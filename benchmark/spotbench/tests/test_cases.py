@@ -225,10 +225,10 @@ def test_contract_copies_count_only_the_repositories_checked_out(tmp_path):
     (tmp_path / "kid2-spot-osm-query-api").mkdir()
     (tmp_path / "kid2-spot-frontend").mkdir()
     settings = BenchSettings(root=tmp_path, chatbot=tmp_path / "Spot-Chatbot")
-    out = ("source   kid2-spot-osm-query-api      /x/app/schemas/imr.v1.json\n"
-           "missing  kid2-spot-central-nlp-api    /x/nlp/app/schemas/imr.v1.json\n"
-           "same     kid2-spot-benchmark          /x/e2e/schemas/imr.v1.json\n")
+    out = ("source   kid2-spot-osm-query-api      /x/app/schemas/imr.v2.json\n"
+           "missing  kid2-spot-central-nlp-api    /x/nlp/app/schemas/imr.v2.json\n"
+           "same     kid2-spot-benchmark          /x/e2e/schemas/imr.v2.json\n")
     assert contract_copies(out, 1, settings)[0] == "ok"
-    assert contract_copies(out + "missing  kid2-spot-frontend  /x/schemas/imr.v1.json\n", 1, settings)[0] == "fail"
+    assert contract_copies(out + "missing  kid2-spot-frontend  /x/schemas/imr.v2.json\n", 1, settings)[0] == "fail"
     assert contract_copies(out.replace("same ", "differs"), 1, settings)[0] == "fail"
     assert contract_copies("missing  kid2-spot-osm-query-api  /x\n", 1, settings)[0] == "none"

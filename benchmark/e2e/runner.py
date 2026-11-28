@@ -91,6 +91,9 @@ class Trace:
         area = copied.get("area")
         if isinstance(area, dict) and "geometry" in area:
             area["geometry"] = {"$geocode": self.area_key}
+        for part in (area.get("areas") or []) if isinstance(area, dict) else []:
+            if isinstance(part, dict) and "geometry" in part:
+                part["geometry"] = {"$geocode": "part"}   # several areas: each outline is in the cache
         return copied
 
     def step(self, hop: str, turn: int, hop_input: Any, run: Callable[[], HopResult]) -> HopResult:
@@ -126,6 +129,15 @@ def _geocode(trace: Trace, hops, case: Case, spot_query: dict, turn: int) -> dic
                                  time.monotonic() - start)
             return HopResult(False, 0, {"type": "bbox"}, time.monotonic() - start,
                              "the query uses the map view (bbox) and the case gives no bbox")
+        if area.get("type") in ("circle", "along", "areas"):
+            # imr.v2 (CAP-c3): the frontend's resolveFlexibleArea, from the recorded answers
+            flexible, info = hops.resolve_area(area)
+            if flexible is None:
+                return HopResult(False, 404, info, time.monotonic() - start,
+                                 f"noLocations: no place for '{info.get('name')}'")
+            trace.area_key = info.get("key")
+            resolved["area"] = flexible
+            return HopResult(True, 200, info, time.monotonic() - start)
         name = area.get("value") or ""
         found = hops.geocode(name)
         if found is None:
@@ -225,7 +237,7 @@ def run_chat(case: Case, hops, trace: Trace) -> dict | None:
             if not _validate(trace, hops, merged, turn).ok:
                 return None
             spot_query = _geocode(trace, hops, case, merged, turn) if (
-                area_changed and merged.get("area", {}).get("type") == "area") else merged
+                area_changed and merged.get("area", {}).get("type") != "bbox") else merged   # needsAreaLookup
         if spot_query is None:
             return None
         run = _run(trace, hops, spot_query, turn)

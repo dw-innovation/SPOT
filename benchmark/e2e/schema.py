@@ -1,7 +1,7 @@
-"""The IMR schema imr.v1 (INF20), the number rules' test vectors, and their copies in the
+"""The IMR schema imr.v2 (INF20), the number rules' test vectors, and their copies in the
 Lodestar checkouts.
 
-The query API owns `app/schemas/imr.v1.json`, the contract it enforces. The NLP API, the
+The query API owns `app/schemas/imr.v2.json`, the contract it enforces. The NLP API, the
 frontend, the chat API and this benchmark keep byte-identical copies, each with its own drift
 test; `python -m e2e schema` compares all of them with the source in one go (exit 1 when a copy
 differs or is missing). The gold IMRs of the case sets are checked against this benchmark's
@@ -25,13 +25,13 @@ from pathlib import Path
 
 from .config import E2E_DIR, REPO_DIR, Settings
 
-COPY = E2E_DIR / "schemas" / "imr.v1.json"
-SOURCE = ("kid2-spot-osm-query-api", "app/schemas/imr.v1.json")
+COPY = E2E_DIR / "schemas" / "imr.v2.json"
+SOURCE = ("kid2-spot-osm-query-api", "app/schemas/imr.v2.json")
 COPIES = (
-    ("kid2-spot-central-nlp-api", "app/schemas/imr.v1.json"),
-    ("kid2-spot-frontend", "schemas/imr.v1.json"),
-    ("Spot-Chatbot", "schemas/imr.v1.json"),
-    ("kid2-spot-benchmark", "e2e/schemas/imr.v1.json"),
+    ("kid2-spot-central-nlp-api", "app/schemas/imr.v2.json"),
+    ("kid2-spot-frontend", "schemas/imr.v2.json"),
+    ("Spot-Chatbot", "schemas/imr.v2.json"),
+    ("kid2-spot-benchmark", "e2e/schemas/imr.v2.json"),
 )
 
 VECTORS_COPY = E2E_DIR / "tests" / "data" / "length_vectors.v1.json"

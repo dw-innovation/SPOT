@@ -162,6 +162,7 @@ seconds only.
 e2e/stack.sh migrate [osm_full]                    # the speed indexes (stack/loader/sql/speed.sql, the query API's copy); an import runs it
 python -m e2e speed run --name before --area city --runs 2   # the gold's 165 query IMRs through /run-spot-query
 python -m e2e speed run --name before --area mid  --runs 1   # the same in one 3,750 km2 box: 5-10x more rows to look at
+python -m e2e speed run --name count --area large --runs 2  # one 41,000 km2 box around the Köln extract: counted first (CAP-c3)
 python -m e2e speed compare before after --area city          # median, p95, timeouts, speed-up, and whether the ids are equal
 ```
 
@@ -188,7 +189,14 @@ in g196 and g199 a part SPOT cannot express, `gold.limits`, which the answer mus
 (`Kennedybruecke`, `Jaegerhof`, `Hauptstrasse`), by its other name (`alt_name`) or by its English name when the
 `name` is Cyrillic; the gold's own reading of `~` (`e2e/gold.py`, `text_test`) is independent of the query API's,
 and `gold build` after it changed four older cases' ids: g094, g096, g098, g105, each gaining the objects whose
-other name or spelling matches).
+other name or spelling matches), `flexible_areas` (CAP-c3, imr.v2: g217-g229, a circle of a radius around an
+address, coordinates or a town, a band of a radius along a river (the Erft, the Sieg, the Vardar), several places at
+once, and two areas above 5,000 km² that the query API counts first: North Macedonia and the Regierungsbezirk Köln).
+`several_areas` (g138-g140) were limit cases until CAP-c3; they are searches of several places now. The harness
+looks a circle, a band and several places up as the frontend does (`GeocodeCache.resolve`, mirroring
+`resolveFlexibleArea` in src/lib/areaResolve.ts: a circle's centre from the coordinates in its name, else Nominatim's
+first answer; a band's line from the first answer that is a line; each place as a named area), and the gold reads
+them with its own SQL (`gold.flexible_area_sql`: buffers on the sphere, the union of the outlines).
 
 ```
 python -m e2e geocode --set dev          # (and heldout, dialogues) record the area names first
@@ -253,11 +261,11 @@ about 6 chat turns.
 
 ## The IMR schema
 
-The query API owns the IMR schema `imr.v1` (`kid2-spot-osm-query-api/app/schemas/imr.v1.json`):
+The query API owns the IMR schema `imr.v2` (`kid2-spot-osm-query-api/app/schemas/imr.v2.json`):
 its root is the form `/run-spot-query` takes (the area resolved, at least one node),
 `definitions.Draft` the form before the area is resolved (what the NLP API and the frontend's
 chat conversion produce, and `/validate-spot-query` takes). The NLP API, the frontend, the chat
-API and this benchmark (`e2e/schemas/imr.v1.json`) keep byte-identical copies, each with its own
+API and this benchmark (`e2e/schemas/imr.v2.json`) keep byte-identical copies, each with its own
 drift test. `python -m e2e schema` compares all of them with the source at once (exit 1 when one
 differs or is missing); `e2e/tests/test_schema.py` checks every gold IMR of the sets against the
 draft form, and against the root once an outline or box is filled in.
