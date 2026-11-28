@@ -84,6 +84,9 @@ services:
       SERVICE_TOKEN_SECRET: &service-secret ${LODESTAR_SERVICE_SECRET:-lodestar-local-only}
       SENT_TRANSFORMER: /hfmodel/snapshots/${LODESTAR_MPNET_SNAPSHOT:-e8c3b32edf5434bc2275fc9bab85f82640a19130}
       SEARCH_CONFIDENCE: "0.5"
+      # How a word is scored (TS1, TS4): empty = the service's default (norm, no match below 0.425)
+      SEARCH_FUSION: ${LODESTAR_SEARCH_FUSION:-}
+      SEARCH_NO_MATCH: ${LODESTAR_SEARCH_NO_MATCH:-}
       MANUAL_MAPPING: manual_mapping_v5
       COLOR_MAPPING: color_mappings
       HF_HUB_OFFLINE: "1"

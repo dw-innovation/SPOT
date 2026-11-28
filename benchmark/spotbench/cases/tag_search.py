@@ -89,3 +89,47 @@ def _(ctx):
     answer = ctx.tag("/search_osm_tag_v2", word="pharmacy")
     check(answer.status == 200 and answer.seconds < 2, f"{answer.status} in {answer.seconds:.1f} s")
     return f"{answer.seconds:.2f} s"
+
+
+def _tags(hit) -> str:
+    return json.dumps(hit.get("imr", []))
+
+
+@case("tag-search-meaning-beats-a-shared-word", layer=4, target="tag search", bugs=("TS1",), needs=NEEDS)
+def _(ctx):
+    """'street light' finds the street lamps first, not the roads (one shared word, 'street', outscored the meaning)."""
+    answer = ctx.tag("/search_osm_tag_v2", word="street light", limit=3)
+    check(answer.status == 200 and answer.body, f"{answer.status} {str(answer.body)[:80]}")
+    first = answer.body[0]
+    check("street_lamp" in _tags(first), f"first answer {first.get('name')!r} ({_tags(first)[:60]})")
+    check(0 <= first["score"] <= 1, f"score {first['score']} is not on the 0-1 scale")
+    return f"{first['name']!r} {first['score']:.3f}"
+
+
+@case("tag-search-keyword-ties-go-to-the-meaning", layer=4, target="tag search", bugs=("TS15",), needs=NEEDS)
+def _(ctx):
+    """'power grid' finds a power bundle before the cattle grid (a keyword tie went to the file's order); each bundle answers once."""
+    answer = ctx.tag("/search_osm_tag_v2", word="power grid", limit=10)
+    check(answer.status == 200 and answer.body, f"{answer.status} {str(answer.body)[:80]}")
+    first = answer.body[0]
+    check('"power"' in _tags(first) and "cattle_grid" not in _tags(first), f"first answer {first.get('name')!r}")
+    bundles = [hit["cluster_id"] for hit in answer.body]
+    check(len(bundles) == len(set(bundles)), f"{len(bundles) - len(set(bundles))} bundles answered twice")
+    return f"{first['name']!r}"
+
+
+@case("tag-search-says-no-match", layer=4, target="tag search", bugs=("TS4",), needs=NEEDS)
+def _(ctx):
+    """Invented words are no match ([]); real words still answer (the 0.5 cut kept every word, the kNN part never fell below it).
+
+    About a quarter of invented words still reach the threshold (0.425, chosen to keep 99% of the right
+    answers), mostly on the descriptor 'klockstapel'; these four are below it."""
+    for word in ("blorvantisk", "quimblesnatch", "glimmerwick", "vexulantrop"):
+        answer = ctx.tag("/search_osm_tag_v2", word=word, limit=5)
+        hits = answer.body if isinstance(answer.body, list) else []
+        check(answer.status == 200 and answer.body == [],
+              f"{word!r}: {answer.status} {[(h.get('name'), round(h.get('score', 0), 2)) for h in hits][:3] or str(answer.body)[:80]}")
+    for word in ("pharmacy", "bus stop", "playground"):
+        answer = ctx.tag("/search_osm_tag_v2", word=word, limit=1)
+        check(answer.status == 200 and answer.body, f"{word!r} found nothing")
+    return "4 invented words: no match; 3 real ones answered"
