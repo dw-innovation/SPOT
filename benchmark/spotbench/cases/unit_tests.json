@@ -277,5 +277,5 @@
 {"bugs": ["CAP-c2"], "repo": "kid2-spot-benchmark", "file": "e2e/tests/test_score.py", "tests": ["test_conditions_kept_counts_each_condition_on_its_own", "test_a_stated_limit_keeps_the_condition_spot_cannot_express"], "commits": ["e1bc86c"]},
 {"bugs": ["CAP-c5"], "repo": "kid2-spot-osm-query-api", "file": "app/tests/test_names_cap_c5.py", "tests": ["test_a_star_at_the_start_or_end_of_a_value_is_a_wildcard", "test_the_two_german_spellings_are_one_name", "test_db_starts_with_and_ends_with", "test_db_the_german_and_english_name_find_a_name_in_cyrillic", "test_db_alt_name_is_a_name", "test_db_a_german_spelling_finds_the_other", "test_db_auto_reads_the_other_names_only_with_the_current_index"], "commits": ["bf62e91"]},
 {"bugs": ["CAP-c5"], "repo": "Spot-Chatbot", "file": "tests/test_spot_chat.py", "tests": ["test_a_star_at_one_end_of_a_text_value_stays", "test_the_official_benchmark_reads_the_plain_value"], "commits": ["cf7b6bb"]},
-{"bugs": ["CAP-c5"], "repo": "kid2-spot-benchmark", "file": "e2e/tests/test_gold.py", "tests": ["test_python_reading_of_filters", "test_the_reference_sql_of_a_name_reads_every_name_key"], "commits": ["BENCHHASH"]}
+{"bugs": ["CAP-c5"], "repo": "kid2-spot-benchmark", "file": "e2e/tests/test_gold.py", "tests": ["test_python_reading_of_filters", "test_the_reference_sql_of_a_name_reads_every_name_key"], "commits": ["09da8d1"]}
 ]
