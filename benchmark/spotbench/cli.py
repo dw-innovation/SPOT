@@ -464,11 +464,11 @@ def cmd_monitor(args, settings: BenchSettings) -> int:
             monitor.render()
         print(f"dashboard: {cfg.dashboard_dir / 'index.html'}")
         return 0
+    httpd = server.serve(cfg)   # without a password it answers every request with a 503 (closed)
     if cfg.dashboard_password:
-        httpd = server.serve(cfg)
         say(f"dashboard on http://{cfg.dashboard_bind}:{cfg.dashboard_port}/ (user {cfg.dashboard_user})")
     else:
-        say("the dashboard is closed: set MONITOR_DASHBOARD_PASSWORD (the file is still written)")
+        say("the dashboard is closed (503): set MONITOR_DASHBOARD_PASSWORD (the file is still written)")
     try:
         monitor.run_forever()
     except KeyboardInterrupt:

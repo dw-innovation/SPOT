@@ -1,6 +1,8 @@
 # The monitor and its dashboard: Compose project `spot-monitor` (run it from this folder:
 #   docker compose -f monitor/compose.yml up -d --build). Settings come from ../monitor.env (git-ignored;
 # start from monitor.env.example). The dashboard listens on 127.0.0.1:8088 only: put the TLS proxy in front of it.
+# Host networking, as the Lodestar stack: the monitor reaches the services at the addresses of monitor.env as the
+# host does (127.0.0.1 ports or public URLs); on a bridge network 127.0.0.1 would be the container itself.
 # The one place of the monitor's results is the volume `monitor-data` (the SQLite store, the dashboard file).
 name: spot-monitor
 services:
@@ -13,15 +15,14 @@ services:
     env_file: ../monitor.env
     environment:
       MONITOR_FOLDER: /data/monitor
-      MONITOR_DASHBOARD_BIND: 0.0.0.0
-      MONITOR_DASHBOARD_PORT: "8088"
+      MONITOR_DASHBOARD_BIND: 127.0.0.1
+      MONITOR_DASHBOARD_PORT: ${MONITOR_DASHBOARD_PORT:-8088}
       MONITOR_NODE: node
       MONITOR_FRONTEND_CHECKOUT: /frontend
     volumes:
       - monitor-data:/data
       # the frontend's source with its node_modules (pnpm install): the canary's chat path runs its conversion code
       - ${MONITOR_FRONTEND_SRC:-../../kid2-spot-frontend}:/frontend:ro
-    ports:
-      - "127.0.0.1:${MONITOR_DASHBOARD_PORT:-8088}:8088"
+    network_mode: host
 volumes:
   monitor-data:
