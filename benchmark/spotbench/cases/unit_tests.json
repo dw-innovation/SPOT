@@ -244,7 +244,7 @@
 {"bugs": ["Canary-known-weak"], "repo": "kid2-spot-benchmark", "file": "spotbench/tests/test_monitor.py", "tests": ["test_a_known_weak_case_is_shown_but_does_not_turn_the_canary_red", "test_the_canary_cases_are_valid_and_their_areas_are_recorded"], "commits": ["c17d119"]},
 {"bugs": ["Monitor-token-cmdline"], "repo": "kid2-spot-benchmark", "file": "spotbench/tests/test_monitor.py", "tests": ["test_the_token_and_the_secret_are_not_on_the_docker_command_line"], "commits": ["3e711a2"]},
 {"bugs": ["CAP-speed3"], "repo": "kid2-spot-osm-query-api", "file": "app/tests/test_speed_cap_speed.py", "tests": ["test_db_timeout_zero_is_no_limit_with_the_temporary_tables"], "commits": ["be2783e"]},
-{"bugs": ["TagList-checks", "TS3"], "repo": "kid2-spot-osm-tag-search-api", "file": "tests/test_tag_list_checks.py", "tests": [], "commits": ["e88e129"]},
+{"bugs": ["TagList-checks", "TS3"], "repo": "kid2-spot-osm-tag-search-api", "file": "tests/test_tag_list_checks.py", "tests": [], "commits": ["e88e129", "7f27ae2"]},
 {"bugs": ["TagList-endpoint"], "repo": "kid2-spot-osm-tag-search-api", "file": "tests/test_bundles_endpoint.py", "tests": [], "commits": ["d17bcd9"]},
 {"bugs": ["TagList-umbrella-copy"], "repo": "kid2-spot", "file": "tests/test_tag_list.py", "tests": [], "commits": ["c479d70", "fd42f6f"]},
 {"bugs": ["TagList-chat-copy"], "repo": "Spot-Chatbot", "file": "tests/test_tag_list_copy.py", "tests": [], "commits": ["955029d", "b32db4d"]},
@@ -258,13 +258,15 @@
 {"bugs": ["TS1", "TS4", "TS15"], "repo": "kid2-spot-osm-tag-search-api", "file": "tests/test_fusion_ts1_ts4_ts15.py", "tests": ["test_a_shared_word_no_longer_beats_the_meaning", "test_an_invented_word_is_no_match", "test_the_threshold_cuts_before_the_limit", "test_a_bundle_answers_once_with_its_best_descriptor", "test_a_keyword_tie_goes_to_the_meaning_not_to_the_file_order", "test_equal_scores_are_ordered_by_cosine_then_bundle_id", "test_one_msearch_of_three_searches_with_exact_cosines", "test_a_failed_search_is_a_503", "test_the_endpoint_uses_the_fusion_of_the_setting", "test_the_settings_default_to_s1_with_the_calibrated_threshold"], "commits": ["88f5903"]},
 {"bugs": ["TS2"], "repo": "kid2-spot-osm-tag-search-api", "file": "tests/test_index_meta_ts2.py", "tests": ["test_an_index_of_another_model_fails_the_health_check", "test_the_same_model_passes", "test_an_index_without_meta_passes_with_a_note", "test_the_index_script_writes_the_model_into_the_mapping"], "commits": ["6fb38e5"]},
 {"bugs": ["TS4"], "repo": "Spot-Chatbot", "file": "tests/test_search_and_guidelines.py", "tests": ["test_a_word_the_tag_search_cannot_place_may_be_another_language"], "commits": ["c2d55af"]},
-{"bugs": ["NLP27a-1", "NLP27a-2"], "repo": "kid2-spot-central-nlp-api", "file": "tests/test_retention_27a.py", "tests": [], "commits": ["8c8a34c"]},
+{"bugs": ["NLP27a-1", "NLP27a-2"], "repo": "kid2-spot-central-nlp-api", "file": "tests/test_retention_27a.py", "tests": [], "commits": ["8c8a34c", "da0abdf"]},
 {"bugs": ["NLP27a-5", "NLP27a-6"], "repo": "kid2-spot-central-nlp-api", "file": "tests/test_budgets_27a.py", "tests": [], "commits": ["8c8a34c"]},
 {"bugs": ["NLP27a-6"], "repo": "kid2-spot-central-nlp-api", "file": "tests/test_log_limits_27a.py", "tests": [], "commits": ["8c8a34c"]},
 {"bugs": ["NLP27a-7"], "repo": "kid2-spot-central-nlp-api", "file": "tests/test_service_auth_fe1.py", "tests": ["test_a_token_with_the_monitor_scope_is_the_monitors_whatever_its_subject"], "commits": ["8c8a34c"]},
 {"bugs": ["CAP-speed4"], "repo": "SPOT-osm2pgsql-docker", "file": "tests/test_speed_sql_27a.py", "tests": [], "commits": ["314f203"]},
-{"bugs": ["CAP-speed4", "CAP-speed5"], "repo": "kid2-spot-osm-query-api", "file": "app/tests/test_leftovers_27a.py", "tests": [], "commits": ["ba0885d"]},
+{"bugs": ["CAP-speed4", "CAP-speed5"], "repo": "kid2-spot-osm-query-api", "file": "app/tests/test_leftovers_27a.py", "tests": [], "commits": ["ba0885d", "77a988b"]},
 {"bugs": ["Chat27a-5", "Chat27a-6"], "repo": "Spot-Chatbot", "file": "tests/test_budgets_27a.py", "tests": [], "commits": ["218b927"]},
 {"bugs": ["FE27a-2", "FE27a-5", "FE27a-6"], "repo": "kid2-spot-frontend", "file": "tests/unit/leftovers27a.test.ts", "tests": [], "commits": ["a437c32"]},
-{"bugs": ["Monitor27a-7"], "repo": "kid2-spot-benchmark", "file": "spotbench/tests/test_monitor_27a.py", "tests": [], "commits": ["83d1f70"]}
+{"bugs": ["Monitor27a-7"], "repo": "kid2-spot-benchmark", "file": "spotbench/tests/test_monitor_27a.py", "tests": [], "commits": ["83d1f70"]},
+{"bugs": ["Retention-limit"], "repo": "kid2-spot-frontend", "file": "tests/unit/diskLimit.test.ts", "tests": ["a prune on stale counts (a second instance, or one that outlived the interval) never deletes the newest"], "commits": ["d2e6a6d"]},
+{"bugs": ["Official-chat-tagsearch"], "repo": "kid2-spot-benchmark", "file": "spotbench/tests/test_bench.py", "tests": ["test_the_official_chat_signs_its_tag_search_calls_and_a_run_without_it_fails"], "commits": ["3181f6c"]}
 ]

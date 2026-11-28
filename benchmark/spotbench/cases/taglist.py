@@ -231,6 +231,20 @@ def _(ctx):
     return f"{len(bundles_full(ctx))} bundles; the fixed tags hold"
 
 
+@case("taglist-glued-descriptors", layer=2, target="tag list", bugs=("Bundles-fix",))
+def _(ctx):
+    """Two descriptors glued by a missing '|' (M8 review) stay split: the marketplace answers 'street
+    market' and 'farmers market', the residential building 'flat' and 'residential house'."""
+    words = {w for b in bundles_full(ctx) for w in b["words"]}
+    for glued in ("street farmers market", "flatresidential house"):
+        check(glued not in words, f"the glued descriptor {glued!r} is in the list again")
+    check(bundle_of(ctx, "street market")["id"] == bundle_of(ctx, "marketplace")["id"] == bundle_of(ctx, "farmers market")["id"],
+          "'street market' or 'farmers market' is not the marketplace")
+    check(bundle_of(ctx, "flat")["id"] == bundle_of(ctx, "residential house")["id"] == bundle_of(ctx, "residential building")["id"],
+          "'flat' or 'residential house' is not the residential building")
+    return "split"
+
+
 @case("taglist-route-bundles-match", layer=2, target="tag list", bugs=("L136", "S24-20"), needs=("db",))
 def _(ctx):
     """The cycle route and tram route bundles find their route relations in osm_full (all tags)."""
