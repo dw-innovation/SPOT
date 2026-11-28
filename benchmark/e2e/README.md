@@ -175,7 +175,9 @@ request SPOT cannot answer (the right answer is a clear limit and no search). Th
 `basic`, `distance_unit` (every way of writing a distance), `spatial_term` ("near", "next to":
 the prompt's distance table), `multi_object`, `cluster`, `height_compare`, `colour`, `contains`
 (source = the container), `name_diacritics`, `name_nonlatin`, `same_name`, `any_bundle`,
-`property`, `area`, `several_areas`, `vague`, `limit`, `dialogue`.
+`property`, `area`, `several_areas`, `vague`, `limit`, `dialogue`, `route` (session 25a), `tag_candidates`
+(CAP-c1: a word that is not a SPOT descriptor whose right reading is not the tag search's first candidate, or
+is, as a check that the chat keeps it; d21 is the dialogue where the chat asks which crossing is meant).
 
 ```
 python -m e2e geocode --set dev          # (and heldout, dialogues) record the area names first

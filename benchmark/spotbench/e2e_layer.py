@@ -266,6 +266,7 @@ CATEGORY_BUGS = {
     "distance_unit": ("QA2", "NLP5"), "name_nonlatin": ("CAP-bug1",), "name_diacritics": ("CAP-bug1",),
     "contains": ("CAP-bug4", "INF18"), "colour": ("NLP3", "TS13"), "any_bundle": ("QA20",),
     "property": ("NLP2", "NLP4", "QA20"), "limit": ("NLP17",), "spatial_term": ("NLP8",),
+    "tag_candidates": ("CAP-c1",),
 }
 
 
