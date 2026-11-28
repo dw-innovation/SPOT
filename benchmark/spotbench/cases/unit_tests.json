@@ -225,5 +225,6 @@
 {"bugs": ["Loader-contract"], "repo": "kid2-spot-benchmark", "file": "stack/loader/tests/test_loader_query_api.py", "tests": [], "commits": ["1a2c6ba", "e84630a"]},
 {"bugs": ["Loader-dbdiff"], "repo": "kid2-spot-benchmark", "file": "stack/loader/tests/test_spotdb.py", "tests": [], "commits": ["1a2c6ba"]},
 {"bugs": ["Bench-import-skip"], "repo": "kid2-spot-benchmark", "file": "spotbench/tests/test_cases.py", "tests": ["test_a_fix_fails_when_its_own_test_fails_or_is_gone"], "commits": ["cf14010"]},
-{"bugs": ["Gold-one-db"], "repo": "kid2-spot-benchmark", "file": "e2e/tests/test_gold.py", "tests": ["test_a_build_for_one_database_keeps_the_others_counts_in_the_sets"], "commits": ["f858991"]}
+{"bugs": ["Gold-one-db"], "repo": "kid2-spot-benchmark", "file": "e2e/tests/test_gold.py", "tests": ["test_a_build_for_one_database_keeps_the_others_counts_in_the_sets"], "commits": ["f858991"]},
+{"bugs": ["CAP-routes"], "repo": "kid2-spot-osm-query-api", "file": "app/tests/test_relation_members_routes.py", "tests": ["test_db_both_is_the_default", "test_db_relation_leaves_out_the_members_of_a_matching_relation", "test_db_a_way_whose_relation_does_not_match_stays"], "commits": ["1e55748"]}
 ]
