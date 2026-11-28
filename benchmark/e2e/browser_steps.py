@@ -56,6 +56,15 @@ def note_before_sign_in(page, report) -> None:
     shot(page, report, "00-note-usage")
     page.keyboard.press("Escape")
     page.wait_for_timeout(500)
+    # session 36: the model's name is in the note from the start (asked from the chat API's health),
+    # not only after the first answer; the check above only looks at the wording and the links
+    try:
+        page.wait_for_function("() => /Model: \\S+/.test(document.querySelector('[data-testid=ai-note]')?.innerText || '')",
+                               timeout=20_000)
+    except Exception:
+        pass
+    shown = page.get_by_test_id("ai-note").inner_text()
+    report.check("36 the note names the model before sign-in and before any answer", "Model:" in shown, shown[-60:])
 
 
 def sign_in(page, context, report) -> None:
@@ -278,6 +287,95 @@ def self_harm_button(page, report) -> None:
                  f"{len(sent)} reports")
 
 
+def start_panel(page, report) -> None:
+    """36 (SG-G6, CAP-c16): the line about what SPOT cannot do stands before the first message, and the map
+    has a button that shows the user's position (the browser asks only after a click)."""
+    page.goto(FRONTEND)
+    page.get_by_test_id("cant-do").wait_for(timeout=60_000)
+    line = page.get_by_test_id("cant-do").inner_text()
+    report.check("36 the line on what SPOT cannot do is on the start panel", "photos" in line and "live events" in line,
+                 line[:90])
+    report.check("36 the map has a 'Show my position' button", page.get_by_label("Show my position").count() == 1,
+                 f"{page.get_by_label('Show my position').count()} buttons")
+
+
+def density_and_export(page, report) -> None:
+    """36 (CAP-c19, CAP-c18): the density layer is off, then on by the legend's checkbox and drawn; the
+    download dialog has the GeoJSON with raw OSM tags, and the file has them as properties."""
+    heat = lambda: page.locator(".leaflet-heat-pane path").count()  # noqa: E731
+    report.check("36 the density layer is off by default", heat() == 0, f"{heat()} discs")
+    page.get_by_label("Density of results").click()
+    page.wait_for_timeout(800)
+    on = heat()
+    shot(page, report, "07-density")
+    report.check("36 the density layer draws a disc for each result", on > 0, f"{on} discs, {result_count(page)} dots")
+    page.get_by_label("Density of results").click()
+    page.wait_for_timeout(500)
+    report.check("36 the density layer goes off again", heat() == 0, f"{heat()} discs")
+    page.get_by_role("button", name="Actions").click()
+    page.get_by_role("menuitem", name="Download Results").click()
+    with page.expect_download(timeout=30_000) as download:
+        page.get_by_role("button", name="GeoJSON with raw OSM tags").click()
+    file = json.loads(open(download.value.path(), encoding="utf-8").read())
+    first = (file.get("features") or [{}])[0].get("properties", {})
+    report.check("36 the export has the raw OSM tags and the object's id",
+                 download.value.suggested_filename == "export-tags.geojson" and "@id" in first
+                 and any(k in first for k in ("amenity", "name", "cuisine")) and "tags" not in first,
+                 json.dumps(first)[:120])
+    page.keyboard.press("Escape")
+
+
+def reasons_and_signals(page, report) -> None:
+    """36 (SG-G7): after a thumbs-down the reasons from the list can be sent (no text, kept without the
+    agreement); the follow-up's 'Undo' puts the search back and counts as a signal."""
+    # the panel slides in from the right edge on hover: click in the page, as for the map's popup
+    page.get_by_label("No, I do not enjoy using SPOT").evaluate("el => el.click()")
+    box = page.get_by_test_id("feedback-reasons")
+    box.wait_for(state="attached", timeout=15_000)
+    box.get_by_label("Wrong place").evaluate("el => el.click()")
+    box.get_by_role("button", name="Send").evaluate("el => el.click()")
+    page.wait_for_timeout(1500)
+    records = mongo_json("print(JSON.stringify(db.feedback.find({'feedback.data.reasons': {$exists: true}}).toArray()))") or []
+    report.check("36 the reasons of a thumbs-down are stored, from the list only",
+                 len(records) == 1 and records[0]["feedback"]["data"].get("reasons") == ["place"]
+                 and "text" not in records[0]["feedback"]["data"], f"{len(records)} records")
+    undo = page.get_by_role("button", name="Undo")
+    report.check("36 the chat panel offers 'Undo' after a change", undo.count() == 1, f"{undo.count()} buttons")
+    if undo.count() == 1:
+        undo.click()
+        wait_done(page)
+        page.wait_for_timeout(1000)
+        counted = mongo_json("print(JSON.stringify(db.signals.find({}).toArray()))") or []
+        report.check("36 an undo is counted as a signal with a name and a time only",
+                     len(counted) == 1 and counted[0].get("name") == "undo"
+                     and sorted(k for k in counted[0] if k != "_id") == ["date", "name", "userId"],
+                     json.dumps(counted)[:140])
+        report.check("36 after the undo the Undo button is gone", page.get_by_role("button", name="Undo").count() == 0,
+                     "")
+
+
+def show_me_a_place(page, report) -> None:
+    """36 (CAP-c17): 'show me Paris' builds no search; the chat's answer carries the place for the map."""
+    new_search(page)
+    seen: list = []
+    page.on("response", lambda r: seen.append(r) if "/api/transformSentence" in r.url else None)
+    box = page.get_by_placeholder("Describe your search")
+    box.fill("show me Paris")
+    box.press("Enter")
+    page.wait_for_function("() => document.querySelectorAll('[role=log] div').length > 0", timeout=120_000)
+    page.wait_for_timeout(2000)
+    body = {}
+    for response in seen:
+        try:
+            body = response.json()
+        except Exception:
+            continue
+    report.check("36 'show me Paris' returns the place for the map and builds no search",
+                 body.get("focus") == "Paris" and body.get("changed") is False and not body.get("imr", {}).get("nodes"),
+                 json.dumps({k: body.get(k) for k in ("focus", "changed")}))
+    shot(page, report, "08-show-paris")
+
+
 def unknown_share_link(page, report) -> None:
     response = page.goto(f"{FRONTEND}/no-such-shared-search")
     text = page.inner_text("body")
@@ -292,10 +390,14 @@ def run_all(page, context, report, asked) -> None:
         lambda: security_headers(page, report),
         lambda: (page.wait_for_timeout(2000), shot(page, report, "01-start")),
         lambda: consent(page, context, report),
+        lambda: start_panel(page, report),
         lambda: truncated_search(page, report),
+        lambda: density_and_export(page, report),
         lambda: zoom_keeps_layer(page, report),
         lambda: google_link(page, report),
         lambda: follow_up(page, report),
+        lambda: reasons_and_signals(page, report),
+        lambda: show_me_a_place(page, report),
         lambda: new_search(page),
         lambda: area_picker(page, report),
         lambda: new_search(page),
