@@ -242,5 +242,6 @@
 {"bugs": ["Monitor-store"], "repo": "kid2-spot-benchmark", "file": "spotbench/tests/test_monitor.py", "tests": ["test_the_newest_row_of_every_table_stays_even_over_the_limit"], "commits": ["2834ef1"]},
 {"bugs": ["Monitor-rerun"], "repo": "kid2-spot-benchmark", "file": "spotbench/tests/test_monitor.py", "tests": ["test_a_canary_whose_result_failed_to_store_is_not_run_again_at_once"], "commits": ["a9d487e"]},
 {"bugs": ["Canary-known-weak"], "repo": "kid2-spot-benchmark", "file": "spotbench/tests/test_monitor.py", "tests": ["test_a_known_weak_case_is_shown_but_does_not_turn_the_canary_red", "test_the_canary_cases_are_valid_and_their_areas_are_recorded"], "commits": ["c17d119"]},
-{"bugs": ["Monitor-token-cmdline"], "repo": "kid2-spot-benchmark", "file": "spotbench/tests/test_monitor.py", "tests": ["test_the_token_and_the_secret_are_not_on_the_docker_command_line"], "commits": ["3e711a2"]}
+{"bugs": ["Monitor-token-cmdline"], "repo": "kid2-spot-benchmark", "file": "spotbench/tests/test_monitor.py", "tests": ["test_the_token_and_the_secret_are_not_on_the_docker_command_line"], "commits": ["3e711a2"]},
+{"bugs": ["CAP-speed3"], "repo": "kid2-spot-osm-query-api", "file": "app/tests/test_speed_cap_speed.py", "tests": ["test_db_timeout_zero_is_no_limit_with_the_temporary_tables"], "commits": ["be2783e"]}
 ]
