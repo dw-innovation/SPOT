@@ -78,7 +78,8 @@ def pytest_run(ctx, repo: str, files: list[str]):
             env["GOLD_FILE"] = str(ctx.settings.gold)
         if stack_up:
             env["MONGO_TEST_URI"] = "mongodb://127.0.0.1:27018/"
-        return root, uv("3.12", "pytest", "openpyxl", reqs=("requirements.txt",)), env, files
+        # pandas reads GOLD_FILE in the four-word test (RM-pkg3); without it that test skipped itself (N1 review)
+        return root, uv("3.12", "pytest", "openpyxl", "pandas", reqs=("requirements.txt",)), env, files
     if repo == "kid2-spot-osm-tag-search-api":
         if stack_up:
             env["TAG_SEARCH_TEST_URL"] = ctx.e2e.tagsearch

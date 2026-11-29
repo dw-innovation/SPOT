@@ -232,3 +232,15 @@ def test_contract_copies_count_only_the_repositories_checked_out(tmp_path):
     assert contract_copies(out + "missing  kid2-spot-frontend  /x/schemas/imr.v2.json\n", 1, settings)[0] == "fail"
     assert contract_copies(out.replace("same ", "differs"), 1, settings)[0] == "fail"
     assert contract_copies("missing  kid2-spot-osm-query-api  /x\n", 1, settings)[0] == "none"
+
+
+def test_the_nlp_tests_get_pandas_for_the_gold_four_word_test():
+    """The NLP's four-word test reads GOLD_FILE with pandas, which its requirements lack: without it the test
+    skipped itself and RM-pkg3's guard counted as run (N1 review of the one-shot plan)."""
+    from pathlib import Path
+    from types import SimpleNamespace
+    ctx = FakeCtx()
+    ctx.e2e = SimpleNamespace(root="/nowhere")
+    ctx.settings = SimpleNamespace(gold=Path("/nowhere/gold.xlsx"))
+    _, cmd, _, _ = unit.pytest_run(ctx, "kid2-spot-central-nlp-api", ["tests/test_prompt_examples.py"])
+    assert "pandas" in [cmd[i + 1] for i, part in enumerate(cmd) if part == "--with"]
