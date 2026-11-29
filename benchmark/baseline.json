@@ -1,12 +1,12 @@
 {
- "name": "s27-full",
+ "name": "s37-full",
  "db": "osm_full",
  "sets": {
-  "dev": "s27-full-dev",
-  "heldout": "s27-full-heldout",
-  "dialogues": "s27-full-dialogues"
+  "dev": "s37-full-dev",
+  "heldout": "s37-full-heldout",
+  "dialogues": "s37-full-dialogues"
  },
- "official": "bench/s27-full/official",
- "set_on": "2026-11-28T08:58:52+00:00",
+ "official": "bench/s37-full/official",
+ "set_on": "2026-11-29T05:06:27+00:00",
  "note": "Runs and official files live under $LODESTAR_WORK (see README); later runs compare with these."
 }
