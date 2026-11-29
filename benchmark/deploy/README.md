@@ -12,7 +12,8 @@ deploy/
   save-images.sh           writes the images as .tar.gz files, with SHA256SUMS, for `docker load` on the server
   demo/                    Compose project spot-demo: compose.yaml, .env.example, data scripts, the two Dockerfiles
   monitor/                 Compose project spot-monitor: compose.yaml, monitor.env.example, the monitor's Dockerfile
-  caddy/                   the two site blocks (spot.caddy.example) and the script that writes them with the passwords
+  caddy/                   the two site blocks (spot.caddy.example) and the script that sets the passwords and writes them
+  gate/                    Compose project spot-gate: the password page in front of both sites (gate.py, stdlib only)
 ```
 
 ## What runs where
@@ -29,15 +30,21 @@ deploy/
 | `spot-analytics` | the analytics app under `/analytics` | 0.25 GB | demo and front |
 | `spot-tiles` | the basemap (a PMTiles file), a static Caddy | 0.1 GB | demo and front |
 | `spot-status` | the monitor and the status page (project spot-monitor) | 0.3 GB | demo and front |
+| `spot-gate` | the password page of both sites (project spot-gate) | 64 MB | front |
 
-"front" is the network of the shared front door (the front door's Caddy, `front-door_default`). Only the four `spot-*` services join
-it, under names no other project there uses (the other site's `other-app` and the front door's `app`, `db`, `frontend` are not touched). No
+"front" is the network of the shared front door (the front door's Caddy, `front-door_default`). Only the four `spot-*` services of the demo and the monitor join
+it (and `spot-gate`, which joins only that network), under names no other project there uses (the other site's `other-app` and the front door's `app`, `db`, `frontend` are not touched). No
 port is published by any of them.
 
-**Passwords.** Caddy asks the visitor for one password per site: `spot.<domain>` (the demo) and `status.<domain>` (status and
-analytics). Behind it the demo behaves like production, including the email login code. The monitor's page and the analytics
-app refuse to serve without a password of their own; Caddy passes an internal login on to them after its own screen
-(`header_up Authorization`). The visitor's password is stored as a hash only.
+**Passwords.** Each site asks for one password on its own page, the same kind the other sites show (their app's
+`demo-gate`: a page of the app with one field, "Open the demo", a signed cookie for 30 days, 8 attempts per 10 minutes per
+address), not the browser's password box: `spot.<domain>` (the demo) and `status.<domain>` (status and analytics). The
+demo's apps have no such page and stay unchanged, so a small gate in front serves it (`gate/`, project `spot-gate`): Caddy
+asks it about every request (`forward_auth`); without its cookie a page view gets the page (401, at the address asked for, so
+the reload after the right password shows that page) and anything else a bare 401. The passwords are bcrypt hashes in the
+gate's secrets file (Caddy's `hash-password`), nothing else. Behind it the demo behaves like production, including the
+email login code. The monitor's page and the analytics app refuse to serve without a password of their own; Caddy passes an
+internal login on to them after the gate let the visitor in (`header_up Authorization`).
 
 **One address for status and analytics** (decision O). The analytics app can run under a base path through a setting
 (`ANALYTICS_BASE_PATH=/analytics`, a build-time setting of the app, unset = the root as before), so `status.<domain>` serves the
@@ -74,6 +81,7 @@ Everything here is done over `ssh`, as the user's decision H allows, and nowhere
 <deploy-root>/spot-demo/     compose.yaml .env images.env tiles.Caddyfile load-data.sh set-passwords.sh mint-monitor-token.sh
                     caddy/ (spot.caddy.example, set-spot-password.sh)   data/ (the four data files and SHA256SUMS)
 <deploy-root>/spot-monitor/  compose.yaml monitor.env images.env .env (only FRONT_NETWORK)
+<deploy-root>/spot-gate/     compose.yaml images.env .env (only FRONT_NETWORK) secrets/gate.secrets (700/600, owner 10001)
 ```
 
 The scripts find `images.env` beside them (the server) or one folder up (`deploy/` here).
@@ -106,25 +114,33 @@ The scripts find `images.env` beside them (the server) or one folder up (`deploy
 8. **Start the monitor.** `<deploy-root>/spot-demo/mint-monitor-token.sh --write <deploy-root>/spot-monitor/monitor.env` (90 days), then in
    `<deploy-root>/spot-monitor` `docker compose --env-file images.env --env-file .env up -d` (`.env` names `FRONT_NETWORK`). It runs one
    canary at start. `MONITOR_NIGHTLY_OFFLINE=off` (the image holds no repositories).
-9. **The front door.** `caddy/set-spot-password.sh --caddy-dir <front-door-caddy-dir> --container <front-door-container>
-   --monitor-env <deploy-root>/spot-monitor/monitor.env --demo-env <deploy-root>/spot-demo/.env` asks for the two passwords twice and writes the
-   hashes into the untracked `spot.caddy` (to set random passwords without prompts, put them in `SPOT_PASSWORD` and `STATUS_PASSWORD`
-   of the environment and hand them to the user in the report only); the script validates and reloads Caddy (a reload, never a
-   restart) and restores the old file if it does not validate. Only then add one line `import spot.caddy` at the end of the front door's
-   Caddyfile (an import of a file that does not exist yet would not validate), `docker exec <front-door-container> caddy validate
-   --config /etc/caddy/Caddyfile`, then `caddy reload` the same way; on a failed validation put the backup back. The Caddyfile
-   is tracked in the front door's repository: the line stays uncommitted on the server (the front door's `git pull` would stop on it if the
-   Caddyfile changes upstream; commit the line there and ignore `spot.caddy` to settle it).
+9. **The front door.** Start the gate: copy `gate/compose.yaml` to `<deploy-root>/spot-gate`, with `images.env` (`TAG_GATE`) and a
+   `.env` naming `FRONT_NETWORK`, then `caddy/set-spot-password.sh --caddy-dir <front-door-caddy-dir> --container
+   <front-door-container> --gate-dir <deploy-root>/spot-gate --monitor-env <deploy-root>/spot-monitor/monitor.env --demo-env <deploy-root>/spot-demo/.env`;
+   it asks for the two passwords twice and writes their hashes and a cookie key into the gate's secrets file, then the
+   site blocks into the untracked `spot.caddy` (to set random passwords without prompts, put them in `SPOT_PASSWORD` and
+   `STATUS_PASSWORD` of the environment and hand them to the user in the report only). Then `docker compose --env-file
+   images.env --env-file .env up -d` in `<deploy-root>/spot-gate` (the secrets file must exist first). The script validates and
+   reloads Caddy (a reload, never a restart) and restores the old files if they do not validate. Only then add one line
+   `import spot.caddy` at the end of the front door's Caddyfile (an import of a file that does not exist yet would not validate),
+   `docker exec <front-door-container> caddy validate --config /etc/caddy/Caddyfile`, then `caddy reload` the same way; on a
+   failed validation put the backup back. The `import` line is committed in the front door's repository, and `spot.caddy` is in
+   its `.gitignore` (it holds the internal logins).
 10. **Demo data for the analytics tab.** `docker exec spot-demo-spot-analytics-1 node demo/demoData.mjs generate`.
 11. **Start page.** Where the front door's start page lists the sites (the front door's `site/index.html`, served as files), back it
    up and add a card for each new site in the style of the others (the app's mark as an SVG beside it, the app's colours);
-   it is tracked in the front door's repository too, so it stays uncommitted on the server like the `import` line.
+   it is tracked in the front door's repository too (committed there with the `import` line).
 12. **Check again** the first step's list; the other sites' sites must answer as before.
 
 **Update.** Build here, copy the new image, set its tag in `images.env`, `docker compose up -d` (only changed services restart).
 **Roll back.** Put the previous tag back and `up -d`; for the front door remove the `import spot.caddy` line and reload Caddy.
+The gate in particular: put back the `spot.caddy` saved before it (`basic_auth`, the browser's box) and reload Caddy; the
+gate's project can then stop (`docker compose down` in `<deploy-root>/spot-gate`, no `-v`).
 **Clear the demo data.** `docker exec spot-demo-spot-analytics-1 node demo/demoData.mjs remove`: deletes exactly the records marked
-`demo: true`, nothing else (`status` counts both). **Change a password.** Run `caddy/set-spot-password.sh` again.
+`demo: true`, nothing else (`status` counts both). **Change a password.** Run `caddy/set-spot-password.sh` again (no restart: the gate reads its secrets file again when it
+changes; a new password ends that site's cookies). `--hashes-from <file>` keeps the passwords and only writes the files
+again, taking the hashes from the gate's secrets file or from an old `spot.caddy` with `basic_auth` (how the first deploy's
+passwords moved to the gate on 29 Nov 2026).
 
 **Never on the shared server:** `docker system|image|builder|volume prune`, `down -v` of another project, a Caddy restart
 instead of a reload, publishing a port.

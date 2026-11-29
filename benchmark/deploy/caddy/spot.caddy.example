@@ -1,19 +1,32 @@
-# The two site blocks of the demo, in the style of the other site's in the front door's docker/caddy/Caddyfile. They are not committed with
-# real hashes: set-spot-password.sh fills the four __PLACEHOLDERS__ and writes the result to an untracked `spot.caddy` next to
-# the front door's Caddyfile, which loads it with one line at its end (`import spot.caddy`). `hsts` is the snippet the front door's Caddyfile
-# defines; ROOT_DOMAIN is the variable it already has.
+# The two site blocks of the demo, in the style of the other site's in the front door's docker/caddy/Caddyfile. set-spot-password.sh fills the
+# two __PLACEHOLDERS__ and writes the result to an untracked `spot.caddy` next to the front door's Caddyfile, which loads it with one
+# line at its end (`import spot.caddy`). `hsts` is the snippet the front door's Caddyfile defines; ROOT_DOMAIN is the variable it
+# already has.
 #
-# One password screen for each site (Caddy's basic_auth, the visitor's password). The apps behind it keep their own checks
-# closed and get an internal login from this file instead (header_up Authorization): the dashboard of the monitor and the
-# analytics app refuse to serve without a password, so the proxy answers it for them after its own screen was passed. The
-# frontend reads no Authorization header, so it gets none (header_up -Authorization).
+# One password page for each site, the same kind the other sites show (their app's own page, not the browser's box): here
+# it is the small gate in front (../gate, the container spot-gate), because the demo's apps have no such page. Caddy asks
+# the gate about every request (forward_auth); without the gate's cookie a page view gets the password page (401) and
+# anything else a bare 401. The gate's own paths (/_spot-gate/*: the login, the page's font and icon) go to it directly.
+# The password hashes are in the gate's secrets file, not here. The apps behind it keep their own checks closed and get an
+# internal login from this file instead (header_up Authorization): the dashboard of the monitor and the analytics app
+# refuse to serve without a password, so the proxy answers it for them after the gate let the visitor in. The frontend
+# reads no Authorization header, so it gets none (header_up -Authorization).
 
 spot.{$ROOT_DOMAIN} {
 	import hsts
 	header X-Robots-Tag "noindex, nofollow"
 	encode zstd gzip
-	basic_auth {
-		spot __SPOT_HASH__
+	@locked not path /_spot-gate/*
+	forward_auth @locked spot-gate:8080 {
+		uri /check
+		header_up X-Gate-Site spot
+		header_up -Authorization
+	}
+	handle /_spot-gate/* {
+		reverse_proxy spot-gate:8080 {
+			header_up X-Gate-Site spot
+			header_up -Authorization
+		}
 	}
 	# the basemap (a PMTiles file, range requests), the demo's own: no outside tile service
 	handle_path /tiles/* {
@@ -34,8 +47,17 @@ status.{$ROOT_DOMAIN} {
 	import hsts
 	header X-Robots-Tag "noindex, nofollow"
 	encode zstd gzip
-	basic_auth {
-		spot __STATUS_HASH__
+	@locked not path /_spot-gate/*
+	forward_auth @locked spot-gate:8080 {
+		uri /check
+		header_up X-Gate-Site status
+		header_up -Authorization
+	}
+	handle /_spot-gate/* {
+		reverse_proxy spot-gate:8080 {
+			header_up X-Gate-Site status
+			header_up -Authorization
+		}
 	}
 	handle /analytics* {
 		reverse_proxy spot-analytics:8080 {

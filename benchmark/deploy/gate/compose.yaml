@@ -1,0 +1,32 @@
+# The password page of the demo and its status page: Compose project `spot-gate` (<deploy-root>/spot-gate on the server), a process
+# of its own so it stands whatever happens to the demo or the monitor. Caddy asks it about every request (forward_auth in
+# ../caddy/spot.caddy.example); it joins only the front door's network, as `spot-gate`, and publishes no port.
+#   docker compose --env-file images.env --env-file .env up -d        (.env names FRONT_NETWORK)
+# The secrets file (`secrets/gate.secrets` beside this file, git-ignored; the folder 700 and the file 600, both owned by
+# 10001, the gate's user) holds the cookie key and the two password hashes; ../caddy/set-spot-password.sh writes it. The
+# folder is mounted, not the file, so a new file is seen; the gate reads it again when it changes: no restart needed.
+name: spot-gate
+services:
+  spot-gate:
+    image: spot-demo/gate:${TAG_GATE:?run build.sh}
+    pull_policy: never
+    restart: unless-stopped
+    mem_limit: 64m
+    cpus: 1
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      GATE_SECRETS_FILE: /run/gate/gate.secrets
+    volumes:
+      - ./secrets:/run/gate:ro
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    networks:
+      front:
+        aliases: [spot-gate]
+networks:
+  front:
+    name: ${FRONT_NETWORK:?set FRONT_NETWORK}
+    external: true

@@ -10,6 +10,7 @@ OUT="${1:-${DEMO_DATA_OUT:-$(cd "$HERE/../../../Spot-Chatbot" && pwd)/data/work/
 mkdir -p "$OUT"
 images=("spot-demo/tagsearch:$TAG_TAGSEARCH" "spot-demo/osmquery:$TAG_OSMQUERY" "spot-demo/nlp:$TAG_NLP" "spot-demo/chat:$TAG_CHAT"
         "spot-demo/frontend:$TAG_FRONTEND" "spot-demo/analytics:$TAG_ANALYTICS" "spot-demo/monitor:$TAG_MONITOR")
+[[ -z "${TAG_GATE:-}" ]] || images+=("spot-demo/gate:$TAG_GATE")
 while read -r image; do images+=("$image"); done < <(grep -E '^ +image: (postgis/|docker.elastic.co/|mongo:)' "$HERE/demo/compose.yaml" | awk '{print $2}' | sort -u)
 for image in "${images[@]}"; do
   file="$OUT/$(echo "$image" | tr '/:@' '___' | cut -c1-80).tar.gz"

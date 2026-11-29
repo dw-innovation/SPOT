@@ -10,3 +10,4 @@ deploy/**/spot.caddy
 deploy/**/*.pmtiles
 deploy/**/*.tar
 deploy/**/*.tar.gz
+deploy/gate/secrets/
