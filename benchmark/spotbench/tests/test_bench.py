@@ -5,8 +5,8 @@ import json
 import pytest
 
 from spotbench import cli
-from spotbench.e2e_layer import (Regions, SetRun, broke_at, by_hop, by_kind, compact_query, hop_of, kind_of,
-                                 script_of)
+from spotbench.e2e_layer import (Regions, SetRun, answerable_of, broke_at, by_answerable, by_hop, by_kind,
+                                 compact_query, hop_of, kind_of, script_of)
 from spotbench.summary import Report, compare, judge_e2e, judge_official, worst
 
 
@@ -228,3 +228,36 @@ def test_the_official_chat_signs_its_tag_search_calls_and_a_run_without_it_fails
     with pytest.raises(RuntimeError, match="without the stack's tag search"):
         official.predict_chat(settings, tmp_path, 0)
     assert not (tmp_path / "chat0.jsonl").exists()
+
+
+# -- G4: answerable, partly answerable, unanswerable --------------------------------------------
+
+def test_g4_a_case_is_answerable_partly_answerable_or_unanswerable():
+    assert answerable_of({"gold": {"expect": "query"}}) == "answerable"
+    assert answerable_of({"gold": {"expect": "query", "limits": ["good reviews"]}}) == "partly answerable"
+    assert answerable_of({"gold": {"expect": "limit"}}) == "unanswerable"
+    assert answerable_of({}) == "answerable"
+
+
+def test_g4_the_split_scores_each_group_apart_and_counts_the_stated_limits():
+    CASES["c4"] = {"id": "c4", "sentence": "cafes with good reviews in Bonn", "areas": ["Bonn"], "category": "basic",
+                   "gold": {"expect": "query", "limits": ["good reviews"],
+                            "query": {"area": {"type": "area", "value": "Bonn"}, "entities": [{"id": 0, "name": "cafe"}]}}}
+    try:
+        stated, lost = scored("c4", "chat", 0, True, 1.0), scored("c4", "chat", 1, True, 1.0)
+        stated["imr"]["conditions"] = {"lost": []}
+        lost["imr"]["conditions"] = {"lost": ["limit good reviews"]}
+        run = setrun("dev", [scored("c1", "chat", 0, True, 1.0), scored("c3", "chat", 0, False,
+                                                                       failure="limit answered with a query"),
+                             stated, lost], runs=2)
+        groups = by_answerable(run, FakeScorer())
+        assert groups["answerable"]["chat"]["success"] == 1.0
+        assert groups["unanswerable"]["chat"]["success"] == 0.0
+        assert groups["partly answerable"]["chat"]["limit_stated"] == 0.5
+        assert groups["answerable"]["chat"]["limit_stated"] is None
+        tables = Report("try", "full", "osm_full", {"dev": run}, {}, None, None, None, scorer=FakeScorer()).tables()
+        assert "### Answerable, partly answerable, unanswerable (G4)" in tables
+        assert "| partly answerable | 1 | 100.0% | 1.000 | 50.0% |" in tables
+        assert "| unanswerable | 1 | 0.0% | - | - |" in tables
+    finally:
+        CASES.pop("c4", None)

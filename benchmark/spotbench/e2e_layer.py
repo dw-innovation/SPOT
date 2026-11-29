@@ -191,6 +191,40 @@ def by_kind(run: SetRun, scorer: Scorer, base: SetRun | None = None) -> dict:
     return out
 
 
+# The docs check's G4: the cases SPOT can answer, the ones it can answer only in part (the gold has a
+# query and names the parts SPOT cannot express, `gold.limits`), and the ones it cannot answer at all
+# (`gold.expect = "limit"`), scored apart so a better refusal rate does not hide in the query cases.
+ANSWERABLE_ORDER = ["answerable", "partly answerable", "unanswerable"]
+
+
+def answerable_of(case: dict) -> str:
+    gold = case.get("gold") or {}
+    if gold.get("expect") == "limit":
+        return "unanswerable"
+    return "partly answerable" if gold.get("limits") else "answerable"
+
+
+def by_answerable(run: SetRun, scorer: Scorer) -> dict:
+    """{group: {path: {cases, success, f1, limit_stated}}}; `limit_stated` only for the partly
+    answerable cases: the share of rows whose answer named every part SPOT cannot express."""
+    out: dict = {}
+    for path in run.paths():
+        for group in ANSWERABLE_ORDER:
+            rows = [s for s in run.scored if s["path"] == path and s.get("scored")
+                    and answerable_of(scorer.case(s["case_id"])) == group]
+            if not rows:
+                continue
+            f1 = [s["result"]["f1"] for s in rows if (s.get("result") or {}).get("f1") is not None]
+            stated = None
+            if group == "partly answerable":
+                stated = _share(rows, lambda s: not any(str(lost).startswith("limit ") for lost in
+                                                        (((s.get("imr") or {}).get("conditions") or {}).get("lost") or [])))
+            out.setdefault(group, {})[path] = {"cases": len({s["case_id"] for s in rows}), "rows": len(rows),
+                                               "success": _share(rows, lambda s: s["success"]),
+                                               "f1": mean(f1) if f1 else None, "limit_stated": stated}
+    return out
+
+
 def broke_at(s: dict) -> str | None:
     """Where a scored row broke; for a row that ran, whether its IMR or only its ids differ."""
     if not s.get("scored"):

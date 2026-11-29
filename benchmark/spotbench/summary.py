@@ -3,7 +3,8 @@ band, the failing cases with the hop where they broke) and the detail tables of 
 
 from __future__ import annotations
 
-from .e2e_layer import KIND_ORDER, SetRun, by_area, by_hop, by_kind, failing_rows, figures, flips
+from .e2e_layer import (ANSWERABLE_ORDER, KIND_ORDER, SetRun, by_answerable, by_area, by_hop, by_kind,
+                         failing_rows, figures, flips)
 
 LAYERS = [(1, "data"), (2, "tag list"), (3, "query model (official benchmark)"), (4, "services"),
           (5, "end to end"), (6, "dialogues"), (7, "real prompts")]
@@ -278,6 +279,21 @@ class Report:
                         bw += " (" + ", ".join(v["worse"]) + ")"
                     cells.append(f"{fmt(v['success'], '%')} | {fmt(v['f1'], 'f')} | {bw}")
                 lines.append(f"| {kind} | {cases} | " + " | ".join(cells) + " |")
+            lines += ["", "### Answerable, partly answerable, unanswerable (G4)", "",
+                      "| group | cases | " + " | ".join(f"{PATH_NAME.get(p, p)} success | {PATH_NAME.get(p, p)} F1 | "
+                                                      f"{PATH_NAME.get(p, p)} limit stated" for p in paths) + " |",
+                      "|---|---|" + "---|---|---|" * len(paths)]
+            groups = by_answerable(run, self.scorer)
+            for group in ANSWERABLE_ORDER:
+                if group not in groups:
+                    continue
+                cases = max(v["cases"] for v in groups[group].values())
+                cells = []
+                for p in paths:
+                    v = groups[group].get(p)
+                    cells.append("- | - | -" if not v else
+                                 f"{fmt(v['success'], '%')} | {fmt(v['f1'], 'f')} | {fmt(v['limit_stated'], '%')}")
+                lines.append(f"| {group} | {cases} | " + " | ".join(cells) + " |")
             lines += ["", "### By the hop where it broke (rows over all runs; cases)", "",
                       "| hop | " + " | ".join(PATH_NAME.get(p, p) for p in paths) + " |", "|---|" + "---|" * len(paths)]
             for hop, per in by_hop(run).items():
