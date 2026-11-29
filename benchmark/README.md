@@ -67,7 +67,9 @@ A bench run is a folder `bench/<run>/` under `LODESTAR_WORK`:
   the baseline.
 - `tables.md`: the details, by kind of question (plain objects, distances, heights and measurements,
   colours, names in Latin and non-Latin script, contains, clusters, properties, areas, vague
-  wording, limit cases, dialogues: success, F1 and cases better / worse, both paths side by side), by
+  wording, limit cases, dialogues: success, F1 and cases better / worse, both paths side by side),
+  answerable / partly answerable (the gold names parts SPOT cannot express) / unanswerable (G4:
+  success, F1 and how often the partly answerable rows state the limit), by
   the hop where it broke (LLM, tag search, the frontend's conversion code, schema validate, geocode,
   query API; and for cases that ran, whether the IMR or only the ids differ), by area and script
   (the Köln region vs North Macedonia, Latin vs Cyrillic), the official benchmark by part of the
