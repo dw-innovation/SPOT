@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ..config import REPO, BenchSettings
-from . import alerts, canary as canary_mod, checks, dashboard
+from . import alerts, canary as canary_mod, checks, dashboard, usage as usage_mod
 from .config import MonitorSettings
 from .store import Store
 
@@ -29,6 +29,7 @@ class Monitor:
         self._busy: dict[str, threading.Thread] = {}
         self._started: dict[str, float] = {}   # in memory too: a round whose result failed to store still counts
         self._render_lock = threading.Lock()
+        self._usage: tuple[float, dict | None] = (0.0, None)
 
     # -- one round of each ------------------------------------------------------------------
     def check(self) -> list[checks.Probe]:
@@ -72,9 +73,17 @@ class Monitor:
         self.render()
         return {"name": name, "ok": ok}
 
+    def usage(self) -> dict | None:
+        """The weekly counts of refusals, read at most every 5 minutes (counts only, usage.py)."""
+        when, found = self._usage
+        if self.clock() - when >= 300:
+            found = usage_mod.fetch(self.s)
+            self._usage = (self.clock(), found)
+        return found
+
     def render(self) -> None:
         with self._render_lock:
-            dashboard.write(self.s, self.store, self.clock())
+            dashboard.write(self.s, self.store, self.clock(), self.usage())
 
     # -- when ---------------------------------------------------------------------------------
     def due(self) -> list[str]:

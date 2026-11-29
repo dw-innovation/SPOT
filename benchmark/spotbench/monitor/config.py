@@ -96,6 +96,9 @@ class MonitorSettings:
     dashboard_password: str = ""            # unset: the dashboard stays closed
     dashboard_bind: str = "127.0.0.1"
     dashboard_port: int = 8088
+    analytics_url: str = ""                 # where the Analytics tab is (a path such as /analytics/ or a URL); empty: no tab
+    mongo_uri: str = ""                     # the frontend's database, read for weekly counts only (usage.py); empty: off
+    mongo_db: str = ""
     node: str = "docker"                    # "docker" or a node binary (22+), for the canary's chat path
     frontend_checkout: str = ""             # the frontend's source, for the canary's chat path (its own conversion code)
     folder: Path = None
@@ -162,6 +165,8 @@ def load(env_file: Path | None = None, environ: dict | None = None, bench: Bench
     s.dashboard_password = g("DASHBOARD_PASSWORD")
     s.dashboard_bind = g("DASHBOARD_BIND", s.dashboard_bind)
     s.dashboard_port = int(g("DASHBOARD_PORT", s.dashboard_port))
+    s.analytics_url = g("ANALYTICS_URL", s.analytics_url)
+    s.mongo_uri, s.mongo_db = g("MONGO_URI"), g("MONGO_DB")
     s.node = g("NODE", s.node)
     s.frontend_checkout = g("FRONTEND_CHECKOUT")
     s.folder = Path(g("FOLDER") or bench.work / "monitor")

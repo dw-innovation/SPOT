@@ -26,6 +26,7 @@ table{border-collapse:collapse;width:100%;background:var(--card);border:1px soli
 th,td{padding:.35rem .6rem;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}th{color:var(--mut);font-weight:600;font-size:.85rem}
 .ok{color:var(--ok);font-weight:600}.bad{color:var(--bad);font-weight:600}.warn{color:var(--warn);font-weight:600}.mut{color:var(--mut)}
 svg{vertical-align:middle}.bar{display:inline-block;width:90px;height:8px;background:var(--line);border-radius:4px;overflow:hidden}.bar i{display:block;height:100%}
+nav{display:flex;gap:.3rem;margin:.2rem 0 .8rem;border-bottom:1px solid var(--line)}nav a,nav span{padding:.35rem .9rem;border:1px solid var(--line);border-bottom:none;border-radius:8px 8px 0 0;text-decoration:none;color:var(--fg)}nav span{background:var(--card);font-weight:600}nav a{color:var(--line2)}a{color:var(--line2)}
 pre{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.7rem;overflow-x:auto;font-size:.82rem}small{color:var(--mut)}
 """
 
@@ -87,7 +88,47 @@ def days_left(series: list[dict], limit: int | None, now: float) -> float | None
     return max(0.0, (limit - pts[-1][1]) / slope / DAY)
 
 
-def render(s: MonitorSettings, store: Store, now: float | None = None) -> str:
+def nav(s: MonitorSettings) -> str:
+    """The two tabs: this page is Status; Analytics is another process (the link is MONITOR_ANALYTICS_URL)."""
+    if not s.analytics_url:
+        return ""
+    return f'<nav aria-label="SPOT status and analytics"><span aria-current="page">Status</span><a href="{esc(s.analytics_url)}">Analytics</a></nav>'
+
+
+def errors_link(s: MonitorSettings, ts: float) -> str:
+    """From a moment to the Analytics tab's errors of that day (its date range is in the address)."""
+    if not s.analytics_url:
+        return ""
+    day = datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%d")
+    sep = "&" if "?" in s.analytics_url else "?"
+    return f' <a href="{esc(f"{s.analytics_url}{sep}startDate={day}&endDate={day}#errors")}">errors of that day</a>'
+
+
+def usage_section(usage: dict | None) -> str:
+    """Refusal categories per week, and the self-harm flags per week and rule (decisions P4 and Q3; counts only)."""
+    out = ["<h2>Refused messages per week</h2>"]
+    if usage is None:
+        return "".join(out) + "<p class=mut>Off (no database is set for the weekly counts).</p>"
+    if "error" in usage:
+        return "".join(out) + f'<p class="warn">The counts could not be read: {esc(usage["error"])}</p>'
+    weeks = usage["weeks"]
+    head = "".join(f"<th>{esc(w)}</th>" for w in weeks)
+    for title, rows, note in (
+        ("By category", usage["refusals"], "A refusal is a message the chat declined, by its category."),
+        ("Flagged as self-harm, by rule", usage["rules"], "A spike in one rule means over-flagging: look at its trigger words in the Analytics tab's records."),
+    ):
+        out.append(f"<h3>{title}</h3><small>{note} Counts only, no text. Alerts are off.</small>")
+        if not rows:
+            out.append("<p class=mut>None in these weeks.</p>")
+            continue
+        out.append(f"<table><tr><th>{'Category' if title == 'By category' else 'Rule'}</th>{head}</tr>")
+        for name, counts in rows.items():
+            out.append(f"<tr><td>{esc(name)}</td>" + "".join(f"<td>{c}</td>" for c in counts) + "</tr>")
+        out.append("</table>")
+    return "".join(out)
+
+
+def render(s: MonitorSettings, store: Store, now: float | None = None, usage: dict | None = None) -> str:
     now = now or time.time()
     services = store.services()
     states = {r["key"]: r for r in store.rows("select * from state")}
@@ -100,7 +141,7 @@ def render(s: MonitorSettings, store: Store, now: float | None = None) -> str:
         else ("ok", "All services and the canary are green" if services else "No check has run yet"))
     out = [f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
            f'<meta http-equiv="refresh" content="60"><title>SPOT status</title><style>{CSS}</style></head><body><main>',
-           f'<h1>SPOT status</h1><small>Updated {datetime.fromtimestamp(now, timezone.utc):%Y-%m-%d %H:%M:%S} UTC; '
+           f'<h1>SPOT status</h1>{nav(s)}<small>Updated {datetime.fromtimestamp(now, timezone.utc):%Y-%m-%d %H:%M:%S} UTC; '
            f'alerts {"on" if s.alerts_on else "off"}; checks every {s.check_interval // 60} min, canary every {s.canary_interval // 60} min</small>',
            f'<div class="banner {banner[0]}">{esc(banner[1])}</div>']
     # services
@@ -157,6 +198,7 @@ def render(s: MonitorSettings, store: Store, now: float | None = None) -> str:
                    f'<td>{spark([r["passed"] / r["total"] if r["total"] else None for r in runs], lo=0, hi=1)}</td>'
                    f'<td>{spark([r["f1"] for r in runs], lo=0, hi=1)}</td>'
                    f'<td>{spark([statistics.median(by_run[r["ts"]]) if r["ts"] in by_run else None for r in runs])}</td></tr></table>')
+    out.append(usage_section(usage))
     # benchmark
     out.append("<h2>Benchmark</h2>")
     for kind, title in (("offline", "Nightly offline"), ("quick", "Quick")):
@@ -178,16 +220,16 @@ def render(s: MonitorSettings, store: Store, now: float | None = None) -> str:
         out.append("<table><tr><th>When (UTC)</th><th>State</th><th>Message</th><th>Sent</th></tr>")
         for e in events:
             out.append(f'<tr><td>{datetime.fromtimestamp(e["ts"], timezone.utc):%Y-%m-%d %H:%M}</td><td class="{"bad" if e["state"] == "red" else "ok"}">{esc(e["state"])}</td>'
-                       f'<td>{esc(e["text"])}</td><td class=mut>{esc(e["delivered"])}</td></tr>')
+                       f'<td>{esc(e["text"])}{errors_link(s, e["ts"]) if e["state"] == "red" else ""}</td><td class=mut>{esc(e["delivered"])}</td></tr>')
         out.append("</table>")
     out.append("</main></body></html>")
     return "".join(out)
 
 
-def write(s: MonitorSettings, store: Store, now: float | None = None) -> str:
+def write(s: MonitorSettings, store: Store, now: float | None = None, usage: dict | None = None) -> str:
     s.dashboard_dir.mkdir(parents=True, exist_ok=True)
     path = s.dashboard_dir / "index.html"
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(render(s, store, now), encoding="utf-8")
+    tmp.write_text(render(s, store, now, usage), encoding="utf-8")
     tmp.replace(path)
     return str(path)
