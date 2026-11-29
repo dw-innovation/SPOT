@@ -1,0 +1,41 @@
+# The demo's monitor and its status page: Compose project `spot-monitor`, a separate process from the demo (the watchdog
+# survives a crash of the demo) and from the analytics app (which holds personal data). Settings: monitor.env (copy
+# monitor.env.example). Run from this folder:
+#   docker compose --env-file ../images.env --env-file ../demo/.env -f compose.yaml up -d
+# It joins the demo's network to read the services' health endpoints and run the canary there (name: spot-demo_default, the
+# demo must be started first), and the front door's network as `spot-status`, so Caddy reaches the page (port 8088).
+# No port is published. The page asks for a password of its own (the proxy passes the internal one on).
+name: spot-monitor
+services:
+  spot-status:
+    image: spot-demo/monitor:${TAG_MONITOR:?run build.sh}
+    pull_policy: never
+    restart: unless-stopped
+    mem_limit: 320m
+    cpus: 1
+    env_file: monitor.env
+    environment:
+      MONITOR_FOLDER: /data/monitor
+      MONITOR_DASHBOARD_BIND: 0.0.0.0
+      MONITOR_DASHBOARD_PORT: "8088"
+      MONITOR_NODE: node
+      MONITOR_FRONTEND_CHECKOUT: /frontend
+    volumes:
+      - monitor-data:/data
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    networks:
+      demo: {}
+      front:
+        aliases: [spot-status]
+volumes:
+  monitor-data:
+    name: spot-monitor-data
+networks:
+  demo:
+    name: ${DEMO_NETWORK:-spot-demo_default}
+    external: true
+  front:
+    name: ${FRONT_NETWORK:?set FRONT_NETWORK}
+    external: true

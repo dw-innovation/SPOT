@@ -1,0 +1,256 @@
+# The SPOT demo: every service of the pipeline on the small extracts, trimmed to fit a 4 vCPU, 8 GB server next to
+# other sites (decision H of the Lodestar plan). Compose project `spot-demo`; settings come from .env (copy .env.example).
+#
+#   docker compose --env-file .env --env-file ../images.env -f compose.yaml up -d
+#
+# Images are built on another machine (../build.sh), tagged spot-demo/<service>:<sha> and copied over
+# (`docker save | docker load`): pull_policy is "never", nothing here builds or pulls the pipeline's own code.
+# The data (PostGIS, the tag search's Elasticsearch index, the model, the basemap) is unpacked into the named volumes by
+# ./load-data.sh. Only the services under the `front` network (spot-frontend, spot-analytics, spot-tiles) are reached by
+# the front door (Caddy); no port is published. The memory limits add up to 5.5 GB.
+name: spot-demo
+
+x-common: &common
+  restart: unless-stopped
+  pull_policy: never
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  db:
+    <<: *common
+    image: postgis/postgis:16-3.4@sha256:44126d872ac91993766c341e369c539e8196614321765d36a6f1bab0419a5fa5
+    mem_limit: 1g
+    cpus: 4
+    shm_size: 256m
+    environment:
+      POSTGRES_PASSWORD: ${PG_PASSWORD:?set PG_PASSWORD}
+    # trimmed: about 1 GB in all, not the 2 GB shared_buffers and 4 GB max_wal_size of the benchmark's stack
+    command: >-
+      postgres -c shared_buffers=256MB -c effective_cache_size=768MB -c work_mem=16MB -c maintenance_work_mem=128MB
+      -c max_wal_size=512MB -c checkpoint_timeout=15min -c max_connections=40 -c jit=off
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d osm_full"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  es:
+    <<: *common
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.6.2@sha256:1c53c89d04f207beb99d56cc4a1cc23516bd9c386858843d5082a98257c04d1c
+    mem_limit: 1g
+    cpus: 2
+    user: "1000:1000"
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=true
+      - ES_JAVA_OPTS=-Xms${ES_HEAP:-512m} -Xmx${ES_HEAP:-512m}
+      - ES_PASSWORD=${ES_PASSWORD:?set ES_PASSWORD}   # read by the health check; the user's password lives in the index
+    volumes:
+      - esdata:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf -o /dev/null -u elastic:$$ES_PASSWORD 'http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow&timeout=2s'"]
+      interval: 15s
+      timeout: 5s
+      retries: 40
+      start_period: 40s
+
+  mongo:
+    <<: *common
+    image: mongo:7.0.14@sha256:0032d2ca20db5fa34926f196c8a43b74e34ed239a7f2453ff1505b6f12ba8ea6
+    mem_limit: 512m
+    cpus: 1
+    command: ["mongod", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.25"]
+    volumes:
+      - mongodata:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+
+  tagsearch:
+    <<: *common
+    image: spot-demo/tagsearch:${TAG_TAGSEARCH:?run build.sh}
+    mem_limit: 1536m
+    cpus: 2
+    environment:
+      SEARCH_ENGINE_HOST: http://es:9200
+      SEARCH_ENGINE_PASSWORD: ${ES_PASSWORD:?set ES_PASSWORD}
+      SERVICE_TOKEN_SECRET: ${SERVICE_TOKEN_SECRET:?set SERVICE_TOKEN_SECRET}
+      SENT_TRANSFORMER: /hfmodel/snapshots/${MPNET_SNAPSHOT:-e8c3b32edf5434bc2275fc9bab85f82640a19130}
+      SEARCH_CONFIDENCE: "0.5"
+      MANUAL_MAPPING: manual_mapping_v5
+      COLOR_MAPPING: color_mappings
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+      PORT: "8080"
+    volumes:
+      - hfmodel:/hfmodel:ro
+    depends_on:
+      es: { condition: service_healthy }
+
+  osmquery:
+    <<: *common
+    image: spot-demo/osmquery:${TAG_OSMQUERY:?run build.sh}
+    mem_limit: 768m
+    cpus: 4
+    # two workers, not the image's four: the demo has one or two users at a time
+    command: ["gunicorn", "-c", "gunicorn.conf.py", "-w", "${QUERY_WORKERS:-2}", "app:app"]
+    environment:
+      DATABASE_NAME: osm_full
+      TABLE_VIEW: planet
+      DATABASE_USER: postgres
+      DATABASE_PASSWORD: ${PG_PASSWORD}
+      DATABASE_HOST: db
+      DATABASE_PORT: "5432"
+      SERVICE_TOKEN_SECRET: ${SERVICE_TOKEN_SECRET}
+      TIMEOUT: "20000"
+      ENVIRONMENT: production
+      RESPONSE_AREA: summary
+      AREA_COUNT: "on"
+    depends_on:
+      db: { condition: service_healthy }
+
+  nlp:
+    <<: *common
+    image: spot-demo/nlp:${TAG_NLP:?run build.sh}
+    mem_limit: 384m
+    cpus: 2
+    environment:
+      LLMHUB_ENDPOINT: ${LLM_BASE_URL:?set LLM_BASE_URL}
+      LLMHUB_KEY: ${LLM_API_KEY:?set LLM_API_KEY}
+      LLMHUB_MODEL: ${NLP_LLM_MODEL:-GPT-oss-120b}
+      LLMHUB_NO_CACHE: "1"
+      SERVICE_TOKEN_SECRET: ${SERVICE_TOKEN_SECRET}
+      SEARCH_ENDPOINT: http://tagsearch:8080/search_osm_tag_v2
+      COLOR_BUNDLE_SEARCH: http://tagsearch:8080/color_mapping
+      MONGO_URI: mongodb://mongo:27017/
+      MONGO_DB_NAME: KID2OverpassQueries
+      MONGO_COLLECTION_NAME: nlpRequests
+      LOG_DISK_LIMIT: ${LOG_DISK_LIMIT:-1GB}
+    depends_on:
+      mongo: { condition: service_healthy }
+      tagsearch: { condition: service_healthy }
+
+  chat:
+    <<: *common
+    image: spot-demo/chat:${TAG_CHAT:?run build.sh}
+    mem_limit: 384m
+    cpus: 2
+    environment:
+      LLM_API_KEY: ${LLM_API_KEY}
+      LLM_BASE_URL: ${LLM_BASE_URL}
+      LLM_MODEL: ${LLM_MODEL:?set LLM_MODEL}
+      LLM_NO_CACHE: "1"
+      SPOT_TAG_SEARCH_URL: http://tagsearch:8080/search_osm_tag_v2
+      SERVICE_TOKEN_SECRET: ${SERVICE_TOKEN_SECRET}
+      SPOT_CORS_ORIGINS: ""
+    depends_on:
+      tagsearch: { condition: service_healthy }
+
+  spot-frontend:
+    <<: *common
+    image: spot-demo/frontend:${TAG_FRONTEND:?run build.sh}
+    mem_limit: 640m
+    cpus: 2
+    environment:
+      NODE_ENV: production
+      NLP_API: http://nlp:8080
+      NLP_MODEL: llmhub
+      SPOT_CHAT_API: http://chat:8000
+      SPOT_TAG_SEARCH_URL: http://tagsearch:8080/search_osm_tag_v2
+      OSM_API: http://osmquery:5000
+      ENVIRONMENT: production
+      SERVICE_TOKEN_SECRET: ${SERVICE_TOKEN_SECRET}
+      MONGODB_URI: mongodb://mongo:27017
+      MONGODB_DBNAME: KID2OverpassQueries
+      MONGODB_MAX_POOL_SIZE: "5"
+      REQUEST_LOG: consent
+      LOG_DISK_LIMIT: ${LOG_DISK_LIMIT:-1GB}
+      # the places come from the public Nominatim, paced to one call a second by the app (no MapTiler key)
+      GEOCODER: nominatim
+      NOMINATIM_API: https://nominatim.openstreetmap.org/search
+      HEALTH_TOKEN: ${HEALTH_TOKEN:?set HEALTH_TOKEN}
+      # the real sign-in: an email code, sent through the mail account named in .env
+      NEXTAUTH_URL: ${NEXTAUTH_URL:?set NEXTAUTH_URL}
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:?set NEXTAUTH_SECRET}
+      APP_SALT: ${APP_SALT:?set APP_SALT}
+      MAIL_ACCOUNT: ${MAIL_ACCOUNT:-}
+      MAIL_IMAP: ${MAIL_IMAP:-}
+      MAIL_PORT: ${MAIL_PORT:-465}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      EMAIL_ALLOWED_DOMAINS: ${EMAIL_ALLOWED_DOMAINS:-*}
+      SIGN_IN_LIMIT: "10"
+    networks:
+      default: {}
+      front:
+        aliases: [spot-frontend]
+    depends_on:
+      mongo: { condition: service_healthy }
+      nlp: { condition: service_healthy }
+      chat: { condition: service_healthy }
+      osmquery: { condition: service_healthy }
+
+  spot-analytics:
+    <<: *common
+    image: spot-demo/analytics:${TAG_ANALYTICS:?run build.sh}
+    mem_limit: 320m
+    cpus: 1
+    environment:
+      NODE_ENV: production
+      MONGO_URI: mongodb://mongo:27017
+      # its own database: the demo data (demo/demoData.mjs) lives here, apart from the frontend's real records
+      MONGO_DB_NAME: ${ANALYTICS_DB:-SPOTDemoAnalytics}
+      # the proxy in front asks for the password and passes this internal one on (deploy/caddy/spot.caddy.example)
+      HTTP_BASIC_AUTH: ${ANALYTICS_INTERNAL_AUTH:?set ANALYTICS_INTERNAL_AUTH}
+    networks:
+      default: {}
+      front:
+        aliases: [spot-analytics]
+    depends_on:
+      mongo: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/analytics').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  spot-tiles:
+    <<: *common
+    image: caddy:2.11.7
+    mem_limit: 64m
+    cpus: 1
+    command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
+    volumes:
+      - ./tiles.Caddyfile:/etc/caddy/Caddyfile:ro
+      - tiles:/srv:ro
+    networks:
+      default: {}
+      front:
+        aliases: [spot-tiles]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "--spider", "http://127.0.0.1:8080/demo.pmtiles"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  pgdata: { name: spot-demo-pgdata }
+  esdata: { name: spot-demo-esdata }
+  mongodata: { name: spot-demo-mongodata }
+  hfmodel: { name: spot-demo-hfmodel }
+  tiles: { name: spot-demo-tiles }
+
+networks:
+  default:
+    name: spot-demo_default
+  # the shared network of the front door (the front door's Caddy): only the three services above join it
+  front:
+    name: ${FRONT_NETWORK:?set FRONT_NETWORK}
+    external: true

@@ -1,0 +1,16 @@
+# For the local test only (never copied to the server): pins every container to four cores, as the server has, and lets the
+# demo's database and index be looked at from this machine. Used as a second file:
+#   docker compose --env-file .env --env-file ../images.env -f compose.yaml -f compose.local.yaml up -d
+x-four-cores: &four-cores
+  cpuset: "0-3"
+services:
+  db: *four-cores
+  es: *four-cores
+  mongo: *four-cores
+  tagsearch: *four-cores
+  osmquery: *four-cores
+  nlp: *four-cores
+  chat: *four-cores
+  spot-frontend: *four-cores
+  spot-analytics: *four-cores
+  spot-tiles: *four-cores

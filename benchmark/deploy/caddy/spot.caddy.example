@@ -1,0 +1,50 @@
+# The two site blocks of the demo, in the style of the other site's in the front door's docker/caddy/Caddyfile. They are not committed with
+# real hashes: set-spot-password.sh fills the four __PLACEHOLDERS__ and writes the result to an untracked `spot.caddy` next to
+# the front door's Caddyfile, which loads it with one line at its end (`import spot.caddy`). `hsts` is the snippet the front door's Caddyfile
+# defines; ROOT_DOMAIN is the variable it already has.
+#
+# One password screen for each site (Caddy's basic_auth, the visitor's password). The apps behind it keep their own checks
+# closed and get an internal login from this file instead (header_up Authorization): the dashboard of the monitor and the
+# analytics app refuse to serve without a password, so the proxy answers it for them after its own screen was passed. The
+# frontend reads no Authorization header, so it gets none (header_up -Authorization).
+
+spot.{$ROOT_DOMAIN} {
+	import hsts
+	header X-Robots-Tag "noindex, nofollow"
+	encode zstd gzip
+	basic_auth {
+		spot __SPOT_HASH__
+	}
+	# the basemap (a PMTiles file, range requests), the demo's own: no outside tile service
+	handle /tiles/* {
+		reverse_proxy spot-tiles:8080 {
+			header_up -Authorization
+		}
+	}
+	handle {
+		reverse_proxy spot-frontend:3000 {
+			header_up -Authorization
+		}
+	}
+}
+
+# Status and analytics in one place: two tabs, two separate processes. The monitor must survive a crash of the demo, and the
+# analytics app holds what users agreed to store.
+status.{$ROOT_DOMAIN} {
+	import hsts
+	header X-Robots-Tag "noindex, nofollow"
+	encode zstd gzip
+	basic_auth {
+		spot __STATUS_HASH__
+	}
+	handle /analytics* {
+		reverse_proxy spot-analytics:8080 {
+			header_up Authorization "Basic __ANALYTICS_AUTH_B64__"
+		}
+	}
+	handle {
+		reverse_proxy spot-status:8088 {
+			header_up Authorization "Basic __STATUS_AUTH_B64__"
+		}
+	}
+}

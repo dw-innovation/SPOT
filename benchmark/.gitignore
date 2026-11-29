@@ -2,3 +2,11 @@ __pycache__/
 *.pyc
 .pytest_cache/
 monitor.env
+deploy/images.env
+deploy/**/.env
+deploy/**/*.env
+!deploy/**/*.env.example
+deploy/**/spot.caddy
+deploy/**/*.pmtiles
+deploy/**/*.tar
+deploy/**/*.tar.gz

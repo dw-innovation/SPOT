@@ -1,0 +1,9 @@
+# A stand-in for the front door's front door, for the local test only: the same snippet name, no certificates, plain HTTP.
+{
+	auto_https off
+	admin off
+}
+(hsts) {
+	header Strict-Transport-Security "max-age=63072000; includeSubDomains"
+}
+import spot-sites/spot.caddy
