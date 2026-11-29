@@ -363,3 +363,13 @@ def test_a_need_filter_is_sql_that_calls_the_function_and_python_that_reads_the_
     assert gold.evaluate(leaf, {"opening_hours": "Mo-Su 08:00-20:00"}) is True
     assert gold.evaluate(leaf, {"opening_hours": "Mo-Sa 08:00-20:00"}) is False
     assert gold.evaluate({**leaf, "value": "24/7"}, {"opening_hours": "24/7"}) is True      # a plain equality
+
+
+def test_s37_every_gold_imr_has_unique_node_names():
+    """The query API refuses two nodes of the same name (duplicateNodeNames): g250's two streets
+    were refused by `gold check` and the speed set until the second got its own node name."""
+    for case in gold.load_source():
+        if "query" not in case:
+            continue
+        names = [e.get("node_name") or e["name"] for e in case["query"]["entities"]]
+        assert len({n.lower() for n in names}) == len(names), (case["id"], names)
