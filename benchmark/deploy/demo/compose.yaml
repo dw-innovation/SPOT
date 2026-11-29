@@ -7,7 +7,7 @@
 # (`docker save | docker load`): pull_policy is "never", nothing here builds or pulls the pipeline's own code.
 # The data (PostGIS, the tag search's Elasticsearch index, the model, the basemap) is unpacked into the named volumes by
 # ./load-data.sh. Only the services under the `front` network (spot-frontend, spot-analytics, spot-tiles) are reached by
-# the front door (Caddy); no port is published. The memory limits add up to 5.5 GB.
+# the front door (Caddy); no port is published. The memory limits add up to 5.5 GB (5,622 MiB).
 name: spot-demo
 
 x-common: &common
@@ -21,7 +21,7 @@ services:
   db:
     <<: *common
     image: postgis/postgis:16-3.4@sha256:44126d872ac91993766c341e369c539e8196614321765d36a6f1bab0419a5fa5
-    mem_limit: 1g
+    mem_limit: 1024m
     cpus: 4
     shm_size: 256m
     environment:
@@ -41,14 +41,17 @@ services:
   es:
     <<: *common
     image: docker.elastic.co/elasticsearch/elasticsearch:8.6.2@sha256:1c53c89d04f207beb99d56cc4a1cc23516bd9c386858843d5082a98257c04d1c
-    mem_limit: 1g
+    mem_limit: 1126m
     cpus: 2
     user: "1000:1000"
     environment:
       - discovery.type=single-node
       - xpack.security.enabled=true
       - ES_JAVA_OPTS=-Xms${ES_HEAP:-512m} -Xmx${ES_HEAP:-512m}
-      - ES_PASSWORD=${ES_PASSWORD:?set ES_PASSWORD}   # read by the health check; the user's password lives in the index
+      # the elastic user's password: the bootstrap password, set from the environment at every start (the prepared data
+      # never stored one in its index); the health check reads the same
+      - ELASTIC_PASSWORD=${ES_PASSWORD:?set ES_PASSWORD}
+      - ES_PASSWORD=${ES_PASSWORD}
     volumes:
       - esdata:/usr/share/elasticsearch/data
     healthcheck:
@@ -61,7 +64,7 @@ services:
   mongo:
     <<: *common
     image: mongo:7.0.14@sha256:0032d2ca20db5fa34926f196c8a43b74e34ed239a7f2453ff1505b6f12ba8ea6
-    mem_limit: 512m
+    mem_limit: 410m
     cpus: 1
     command: ["mongod", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.25"]
     volumes:
@@ -75,7 +78,7 @@ services:
   tagsearch:
     <<: *common
     image: spot-demo/tagsearch:${TAG_TAGSEARCH:?run build.sh}
-    mem_limit: 1536m
+    mem_limit: 1024m
     cpus: 2
     environment:
       SEARCH_ENGINE_HOST: http://es:9200
@@ -96,7 +99,7 @@ services:
   osmquery:
     <<: *common
     image: spot-demo/osmquery:${TAG_OSMQUERY:?run build.sh}
-    mem_limit: 768m
+    mem_limit: 560m
     cpus: 4
     # two workers, not the image's four: the demo has one or two users at a time
     command: ["gunicorn", "-c", "gunicorn.conf.py", "-w", "${QUERY_WORKERS:-2}", "app:app"]
@@ -118,7 +121,7 @@ services:
   nlp:
     <<: *common
     image: spot-demo/nlp:${TAG_NLP:?run build.sh}
-    mem_limit: 384m
+    mem_limit: 307m
     cpus: 2
     environment:
       LLMHUB_ENDPOINT: ${LLM_BASE_URL:?set LLM_BASE_URL}
@@ -139,7 +142,7 @@ services:
   chat:
     <<: *common
     image: spot-demo/chat:${TAG_CHAT:?run build.sh}
-    mem_limit: 384m
+    mem_limit: 307m
     cpus: 2
     environment:
       LLM_API_KEY: ${LLM_API_KEY}
@@ -155,7 +158,7 @@ services:
   spot-frontend:
     <<: *common
     image: spot-demo/frontend:${TAG_FRONTEND:?run build.sh}
-    mem_limit: 640m
+    mem_limit: 512m
     cpus: 2
     environment:
       NODE_ENV: production
@@ -199,7 +202,7 @@ services:
   spot-analytics:
     <<: *common
     image: spot-demo/analytics:${TAG_ANALYTICS:?run build.sh}
-    mem_limit: 320m
+    mem_limit: 256m
     cpus: 1
     environment:
       NODE_ENV: production
@@ -224,7 +227,7 @@ services:
   spot-tiles:
     <<: *common
     image: caddy:2.11.7
-    mem_limit: 64m
+    mem_limit: 96m
     cpus: 1
     command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
     volumes:

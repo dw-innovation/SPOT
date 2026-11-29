@@ -19,15 +19,15 @@ deploy/
 
 | Name | What | Memory limit | Network |
 |---|---|---|---|
-| `db` | PostGIS 16, `osm_full` (all tags, speed, name and opening-hours objects) | 0.9 GB | demo |
-| `es` | Elasticsearch 8.6.2, heap 512m, security on | 0.9 GB | demo |
+| `db` | PostGIS 16, `osm_full` (all tags, speed, name and opening-hours objects), `shared_buffers` 256 MB | 1.0 GB | demo |
+| `es` | Elasticsearch 8.6.2, heap 512m, security on | 1.1 GB | demo |
 | `mongo` | MongoDB 7, WiredTiger cache 0.25 GB | 0.4 GB | demo |
-| `tagsearch` | tag search (sentence model, CPU) | 1.2 GB | demo |
-| `osmquery` | query API, 2 workers | 0.6 GB | demo |
+| `tagsearch` | tag search (sentence model, CPU) | 1.0 GB | demo |
+| `osmquery` | query API, 2 workers | 0.55 GB | demo |
 | `nlp`, `chat` | central NLP API, chat API | 0.3 GB each | demo |
 | `spot-frontend` | the frontend, `next build` standalone | 0.5 GB | demo and front |
 | `spot-analytics` | the analytics app under `/analytics` | 0.25 GB | demo and front |
-| `spot-tiles` | the basemap (a PMTiles file), a static Caddy | 0.05 GB | demo and front |
+| `spot-tiles` | the basemap (a PMTiles file), a static Caddy | 0.1 GB | demo and front |
 | `spot-status` | the monitor and the status page (project spot-monitor) | 0.3 GB | demo and front |
 
 "front" is the network of the shared front door (the front door's Caddy, `front-door_default`). Only the four `spot-*` services join
@@ -59,7 +59,7 @@ The data is made here, never on the server: `prepare-data.sh` restores `osm_full
 demo's settings, indexes the tag search into an Elasticsearch of the demo's settings (the committed index file, both the bundle
 and the colour index), and packs the two data directories (`pgdata.tar.gz`, `esdata.tar.gz`), the sentence model
 (`hfmodel.tar.gz`) and a `SHA256SUMS`. The server unpacks them (`load-data.sh`) and sets its own passwords
-(`set-passwords.sh`): the prepared data carries throw-away passwords.
+(`set-passwords.sh`): the prepared PostGIS data carries a throw-away password.
 
 The local test is `demo/make-local-env.sh` (random secrets, the hub settings read from the chat's `.env`), the data loaded with
 `demo/load-data.sh`, `docker compose` of the demo with `compose.local.yaml` as a second file (it pins every container to four
@@ -89,14 +89,15 @@ Everything here is done over `ssh`, as the user's decision H allows, and nowhere
    passwords (step 9). `chmod 600` both files. There is no MapTiler key and no other outside key: the places come from the
    public Nominatim (paced to one call a second by the app), the basemap is the demo's own file.
 6. **Data.** `demo/load-data.sh <folder with the tarballs>` unpacks the PostGIS and Elasticsearch data, the model and the
-   basemap into the named volumes (`spot-demo-pgdata`, `-esdata`, `-hfmodel`, `-tiles`). Then `demo/set-passwords.sh`.
+   basemap into the named volumes (`spot-demo-pgdata`, `-esdata`, `-hfmodel`, `-tiles`; MongoDB's volume is created empty). Then `demo/set-passwords.sh`.
 7. **Start the demo.** `cd <deploy-root>/spot-demo && docker compose --env-file .env --env-file images.env up -d`; wait for all healthy.
    Check from inside the front door before any site block: `docker exec <front-door-container> wget -qO- http://spot-frontend:3000/api/health`.
 8. **Start the monitor.** `demo/mint-monitor-token.sh --write ../monitor/monitor.env` (90 days), then in `<deploy-root>/spot-monitor`
    `docker compose --env-file images.env up -d`. `MONITOR_NIGHTLY_OFFLINE=off` (the image holds no repositories).
 9. **The front door.** `caddy/set-spot-password.sh --caddy-dir <front-door-caddy-dir> --container <front-door-container>
    --monitor-env <deploy-root>/spot-monitor/monitor.env --demo-env <deploy-root>/spot-demo/.env` asks for the two passwords twice and writes the
-   hashes into the untracked `spot.caddy`; add one line `import spot.caddy` at the end of the front door's Caddyfile; the script validates and
+   hashes into the untracked `spot.caddy` (to set random passwords without prompts, put them in `SPOT_PASSWORD` and `STATUS_PASSWORD`
+   of the environment and hand them to the user in the report only); add one line `import spot.caddy` at the end of the front door's Caddyfile; the script validates and
    reloads Caddy (a reload, never a restart) and restores the old file if it does not validate.
 10. **Demo data for the analytics tab.** `docker exec spot-demo-spot-analytics-1 node demo/demoData.mjs generate`.
 11. **Check again** the first step's list; the other sites' sites must answer as before.

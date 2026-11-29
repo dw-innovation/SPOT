@@ -1,5 +1,5 @@
 # The local stand-in for the front door (never on the server): a Caddy of the version the front door pins, on the test network named
-# by FRONT_NETWORK, with the demo's site blocks (spot.caddy, made by set-spot-password.sh) over plain HTTP.
+# by FRONT_NETWORK, with the demo's site blocks (spot.caddy, made by set-spot-password.sh) over HTTPS with an internal certificate (curl -k).
 #   docker network create spot-front-test; FRONT_NETWORK=spot-front-test docker compose -f compose.local-test.yaml up -d
 name: spot-front-test
 services:
@@ -15,7 +15,7 @@ services:
       - ./Caddyfile.local-test:/etc/caddy/Caddyfile:ro
       - ${CADDY_TEST_DIR:?the folder that holds spot.caddy}:/etc/caddy/spot-sites:ro
     ports:
-      - "127.0.0.1:18080:80"
+      - "127.0.0.1:18443:443"
     networks: [front]
 networks:
   front:

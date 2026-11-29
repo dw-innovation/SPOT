@@ -98,3 +98,62 @@ def test_no_tracked_deploy_file_names_the_server_a_domain_a_secret_or_a_hash():
         text = path.read_text(encoding="utf-8", errors="ignore")
         for pattern in bad:
             assert not re.search(pattern, text, re.M), f"{path.relative_to(REPO)} matches {pattern}"
+
+
+# -- the compose files are valid with the placeholder files --------------------------------------------------------------
+
+def compose_config(folder, env_files, extra_env=None):
+    import os
+    import shutil
+    if not shutil.which("docker"):
+        pytest.skip("no docker")
+    env = {**os.environ, **{f"TAG_{n}": "x" for n in ("TAGSEARCH", "OSMQUERY", "NLP", "CHAT", "FRONTEND", "ANALYTICS", "MONITOR")}, **(extra_env or {})}
+    command = ["docker", "compose"] + [a for f in env_files for a in ("--env-file", str(REPO / "deploy" / f))] + \
+              ["-f", str(REPO / "deploy" / folder / "compose.yaml"), "config", "-q"]
+    return subprocess.run(command, capture_output=True, text=True, env=env, cwd=REPO / "deploy" / folder)
+
+
+def test_the_demo_compose_is_valid_with_the_placeholder_env_file():
+    filled = {"PG_PASSWORD": "p", "ES_PASSWORD": "e", "SERVICE_TOKEN_SECRET": "s" * 32, "NEXTAUTH_SECRET": "n", "APP_SALT": "a",
+              "HEALTH_TOKEN": "h", "LLM_BASE_URL": "http://hub.invalid", "LLM_API_KEY": "k", "LLM_MODEL": "m"}
+    done = compose_config("demo", ["demo/.env.example"], filled)
+    assert done.returncode == 0, done.stderr
+
+
+def test_the_monitor_compose_is_valid_with_the_placeholder_env_file(tmp_path):
+    import shutil
+    real = REPO / "deploy" / "monitor" / "monitor.env"
+    made = not real.exists()
+    if made:
+        shutil.copy(REPO / "deploy" / "monitor" / "monitor.env.example", real)
+    try:
+        done = compose_config("monitor", ["demo/.env.example"])
+    finally:
+        if made:
+            real.unlink()
+    assert done.returncode == 0, done.stderr
+
+
+def test_no_pipeline_service_publishes_a_port_and_every_one_has_a_memory_limit_in_the_budget():
+    import json
+    import os
+    import shutil
+    if not shutil.which("docker"):
+        pytest.skip("no docker")
+    env = {**os.environ, **{f"TAG_{n}": "x" for n in ("TAGSEARCH", "OSMQUERY", "NLP", "CHAT", "FRONTEND", "ANALYTICS")},
+           "PG_PASSWORD": "p", "ES_PASSWORD": "e", "SERVICE_TOKEN_SECRET": "s" * 32, "NEXTAUTH_SECRET": "n", "APP_SALT": "a",
+           "HEALTH_TOKEN": "h", "LLM_BASE_URL": "http://hub.invalid", "LLM_API_KEY": "k", "LLM_MODEL": "m", "FRONT_NETWORK": "front-net",
+           "ANALYTICS_INTERNAL_AUTH": "a:b", "NEXTAUTH_URL": "http://x"}
+    out = subprocess.run(["docker", "compose", "-f", "compose.yaml", "config", "--format", "json"], capture_output=True, text=True,
+                         env=env, cwd=REPO / "deploy" / "demo", check=True).stdout
+    services = json.loads(out)["services"]
+    total = 0
+    for name, service in services.items():
+        assert not service.get("ports"), f"{name} publishes a port"
+        assert service.get("mem_limit"), f"{name} has no memory limit"
+        assert service.get("healthcheck") or name in ("tagsearch", "osmquery", "nlp", "chat", "spot-frontend"), f"{name} has no health check"
+        assert service.get("restart") == "unless-stopped", name
+        total += int(service["mem_limit"])
+    assert total <= 5.5 * 1024 ** 3, f"the limits add up to {total / 1024 ** 3:.2f} GB"
+    on_front = {n for n, s in services.items() if "front" in (s.get("networks") or {})}
+    assert on_front == {"spot-frontend", "spot-analytics", "spot-tiles"}

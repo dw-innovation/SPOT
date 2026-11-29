@@ -74,5 +74,6 @@ docker run --rm -v spot-demo-prep-es:/data:ro -v "$OUT":/out --entrypoint sh "$P
 log "model and checksums"
 tar czf "$OUT/hfmodel.tar.gz" --owner=0 --group=0 -C "$(dirname "$HF")" "$(basename "$HF")"
 (cd "$OUT" && sha256sum pgdata.tar.gz esdata.tar.gz hfmodel.tar.gz $(ls demo.pmtiles 2>/dev/null) > SHA256SUMS && cat SHA256SUMS && ls -l --block-size=M pgdata.tar.gz esdata.tar.gz hfmodel.tar.gz)
+cleanup
 docker volume rm -f spot-demo-prep-pg spot-demo-prep-es >/dev/null
 log "done: $OUT"

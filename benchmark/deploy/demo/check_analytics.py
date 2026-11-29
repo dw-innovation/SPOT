@@ -1,9 +1,9 @@
 """Checks the analytics app of the demo in a real browser (headless Chromium): the DEMO DATA banner, the charts and tables
 with demo data, the XLSX download (its Notice sheet and its demo column) and the comments download.
 
-    uv run --with playwright==1.63.0 python check_analytics.py --url http://127.0.0.1:18080/analytics/ --user spot --password ... [--host status.test.local]
+    uv run --with playwright==1.63.0 python check_analytics.py --url http://127.0.0.1:18080/analytics/ --user spot --password ... [--map status.test.local=127.0.0.1:18080]
 
---host sets the Host header, for a test through the stand-in front door on 127.0.0.1. Prints one line per check; exit 1 if any failed."""
+--map makes the browser resolve a test name to the stand-in front door on 127.0.0.1. Prints one line per check; exit 1 if any failed."""
 
 import argparse
 import sys
@@ -16,7 +16,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--url", required=True)
 parser.add_argument("--user", required=True)
 parser.add_argument("--password", required=True)
-parser.add_argument("--host", default="")
+parser.add_argument("--map", default="", help="NAME=IP:PORT: resolve a test name to the stand-in front door, for example status.test.local=127.0.0.1:18080")
 parser.add_argument("--out", default="/tmp/check_analytics")
 args = parser.parse_args()
 out = Path(args.out)
@@ -31,9 +31,9 @@ def check(name, ok, detail=""):
 
 
 with sync_playwright() as p:
-    browser = p.chromium.launch()
-    context = browser.new_context(http_credentials={"username": args.user, "password": args.password}, accept_downloads=True,
-                                  extra_http_headers={"Host": args.host} if args.host else {})
+    rule = ["--ignore-certificate-errors", f"--host-resolver-rules=MAP {args.map.split('=')[0]} {args.map.split('=')[1]}"] if args.map else []
+    browser = p.chromium.launch(args=rule)
+    context = browser.new_context(http_credentials={"username": args.user, "password": args.password}, accept_downloads=True)
     page = context.new_page()
     page.goto(args.url, wait_until="networkidle", timeout=60000)
     page.wait_for_selector("text=Users Over Time", timeout=30000)

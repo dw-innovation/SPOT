@@ -1,7 +1,8 @@
-# A stand-in for the front door's front door, for the local test only: the same snippet name, no certificates, plain HTTP.
+# A stand-in for the front door's front door, for the local test only: the same snippet name, certificates from Caddy's own internal
+# CA (local_certs), no outside certificate authority.
 {
-	auto_https off
-	admin off
+	local_certs
+	auto_https disable_redirects
 }
 (hsts) {
 	header Strict-Transport-Security "max-age=63072000; includeSubDomains"

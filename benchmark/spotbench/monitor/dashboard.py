@@ -117,7 +117,7 @@ def usage_section(usage: dict | None) -> str:
         ("By category", usage["refusals"], "A refusal is a message the chat declined, by its category."),
         ("Flagged as self-harm, by rule", usage["rules"], "A spike in one rule means over-flagging: look at its trigger words in the Analytics tab's records."),
     ):
-        out.append(f"<h3>{title}</h3><small>{note} Counts only, no text. Alerts are off.</small>")
+        out.append(f"<h3>{title}</h3><small>{note} Counts only, no text.</small>")
         if not rows:
             out.append("<p class=mut>None in these weeks.</p>")
             continue

@@ -11,7 +11,7 @@ services:
     image: spot-demo/monitor:${TAG_MONITOR:?run build.sh}
     pull_policy: never
     restart: unless-stopped
-    mem_limit: 320m
+    mem_limit: 300m
     cpus: 1
     env_file: monitor.env
     environment:

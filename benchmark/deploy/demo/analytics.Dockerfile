@@ -8,7 +8,9 @@ COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY . .
 ARG ANALYTICS_BASE_PATH=/analytics
-ENV ANALYTICS_BASE_PATH=$ANALYTICS_BASE_PATH
+# the link of the Status tab: the status page is the root of the same address
+ARG NEXT_PUBLIC_STATUS_URL=/
+ENV ANALYTICS_BASE_PATH=$ANALYTICS_BASE_PATH NEXT_PUBLIC_STATUS_URL=$NEXT_PUBLIC_STATUS_URL
 RUN pnpm build
 
 FROM node:22.21.1-slim
