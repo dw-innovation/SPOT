@@ -4,7 +4,9 @@
 # anywhere else. Usage: ./mint-monitor-token.sh >> /dev/null; or let it write the line:  ./mint-monitor-token.sh --write ../monitor/monitor.env
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-set -a; . "$HERE/.env"; . "$HERE/../images.env"; set +a
+# images.env beside this script (the server's <deploy-root>/spot-demo) or one folder up (deploy/ on the build machine)
+IMAGES_ENV="$HERE/images.env"; [[ -f "$IMAGES_ENV" ]] || IMAGES_ENV="$HERE/../images.env"
+set -a; . "$HERE/.env"; . "$IMAGES_ENV"; set +a
 token=$(docker run --rm -e SERVICE_TOKEN_SECRET --entrypoint python "spot-demo/monitor:$TAG_MONITOR" e2e/service_auth.py mint --sub monitor --scope monitor --days 90)
 if [[ "${1:-}" == --write ]]; then
   file="${2:?the monitor.env to write}"

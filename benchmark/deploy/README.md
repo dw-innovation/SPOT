@@ -68,7 +68,15 @@ cores), the monitor, and a stand-in for the front door (`caddy/compose.local-tes
 ## On the server (session 36b; what to do, in order)
 
 Everything here is done over `ssh`, as the user's decision H allows, and nowhere else. The folders are `<deploy-root>/spot-demo` and
-`<deploy-root>/spot-monitor`; nothing is cloned there (nothing is on GitHub).
+`<deploy-root>/spot-monitor`; nothing is cloned there (nothing is on GitHub). On the server they hold (done this way on the first deploy):
+
+```
+<deploy-root>/spot-demo/     compose.yaml .env images.env tiles.Caddyfile load-data.sh set-passwords.sh mint-monitor-token.sh
+                    caddy/ (spot.caddy.example, set-spot-password.sh)   data/ (the four data files and SHA256SUMS)
+<deploy-root>/spot-monitor/  compose.yaml monitor.env images.env .env (only FRONT_NETWORK)
+```
+
+The scripts find `images.env` beside them (the server) or one folder up (`deploy/` here).
 
 1. **Record before.** The HTTP status of the other sites' sites (`curl -sS -o /dev/null -w '%{http_code}'`), `docker ps`,
    `free -h`, `df -h`; back up the front door's `docker/caddy/Caddyfile` (`cp -p Caddyfile Caddyfile.before-spot`).
@@ -79,28 +87,39 @@ Everything here is done over `ssh`, as the user's decision H allows, and nowhere
    attempts).
 4. **Copy.** `rsync` the folders `demo/` and `monitor/` (the two `compose.yaml` files, `.env.example`, `monitor.env.example`,
    `tiles.Caddyfile`, the scripts) and the images' `images.env`; `scp` the tarballs; `docker save | gzip | ssh <server>
-   'gunzip | docker load'` for each image of `save-images.sh` (the pinned PostGIS, Elasticsearch and MongoDB images too; the
-   Caddy image of the front door's version is already there). Check `SHA256SUMS`.
+   'gunzip | docker load'` for each image of `save-images.sh` (the Caddy image of the front door's version is already there); or copy the
+   tarballs and check `SHA256SUMS` on arrival, then `gunzip -c <file> | docker load`. The pinned PostGIS, Elasticsearch and
+   MongoDB images are named by digest in `compose.yaml`, and a tarball saved from this machine's image store loads without
+   that digest (untagged): on the server pull those three by their digest instead (`docker pull <image>@sha256:...`, the exact
+   bytes the digest pins; no build). Check `SHA256SUMS` of the data too. Delete the image tarballs after loading.
 5. **Secrets, names only.** Generated on the server straight into the files, never printed: in `<deploy-root>/spot-demo/.env` `PG_PASSWORD`,
    `ES_PASSWORD`, `SERVICE_TOKEN_SECRET`, `NEXTAUTH_SECRET`, `APP_SALT`, `HEALTH_TOKEN`, `ANALYTICS_INTERNAL_AUTH`
    (`analytics:<random>`), in `<deploy-root>/spot-monitor/monitor.env` `MONITOR_DASHBOARD_PASSWORD`; `openssl rand -hex 32`. Given by the
    user: `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` (the run's own hub key), the mail settings `MAIL_ACCOUNT`, `MAIL_IMAP`,
-   `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` (copied from the front door's server settings, never printed), and the two visitors'
-   passwords (step 9). `chmod 600` both files. There is no MapTiler key and no other outside key: the places come from the
+   `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` (copied from the front door's server settings, never printed: the front door's `SMTP_FROM`,
+   `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`; port 587 means STARTTLS), and the two visitors' passwords (step 9). `chmod 600` both files. There is no MapTiler key and no other outside key: the places come from the
    public Nominatim (paced to one call a second by the app), the basemap is the demo's own file.
 6. **Data.** `demo/load-data.sh <folder with the tarballs>` unpacks the PostGIS and Elasticsearch data, the model and the
    basemap into the named volumes (`spot-demo-pgdata`, `-esdata`, `-hfmodel`, `-tiles`; MongoDB's volume is created empty). Then `demo/set-passwords.sh`.
 7. **Start the demo.** `cd <deploy-root>/spot-demo && docker compose --env-file .env --env-file images.env up -d`; wait for all healthy.
    Check from inside the front door before any site block: `docker exec <front-door-container> wget -qO- http://spot-frontend:3000/api/health`.
-8. **Start the monitor.** `demo/mint-monitor-token.sh --write ../monitor/monitor.env` (90 days), then in `<deploy-root>/spot-monitor`
-   `docker compose --env-file images.env up -d`. `MONITOR_NIGHTLY_OFFLINE=off` (the image holds no repositories).
+8. **Start the monitor.** `<deploy-root>/spot-demo/mint-monitor-token.sh --write <deploy-root>/spot-monitor/monitor.env` (90 days), then in
+   `<deploy-root>/spot-monitor` `docker compose --env-file images.env --env-file .env up -d` (`.env` names `FRONT_NETWORK`). It runs one
+   canary at start. `MONITOR_NIGHTLY_OFFLINE=off` (the image holds no repositories).
 9. **The front door.** `caddy/set-spot-password.sh --caddy-dir <front-door-caddy-dir> --container <front-door-container>
    --monitor-env <deploy-root>/spot-monitor/monitor.env --demo-env <deploy-root>/spot-demo/.env` asks for the two passwords twice and writes the
    hashes into the untracked `spot.caddy` (to set random passwords without prompts, put them in `SPOT_PASSWORD` and `STATUS_PASSWORD`
-   of the environment and hand them to the user in the report only); add one line `import spot.caddy` at the end of the front door's Caddyfile; the script validates and
-   reloads Caddy (a reload, never a restart) and restores the old file if it does not validate.
+   of the environment and hand them to the user in the report only); the script validates and reloads Caddy (a reload, never a
+   restart) and restores the old file if it does not validate. Only then add one line `import spot.caddy` at the end of the front door's
+   Caddyfile (an import of a file that does not exist yet would not validate), `docker exec <front-door-container> caddy validate
+   --config /etc/caddy/Caddyfile`, then `caddy reload` the same way; on a failed validation put the backup back. The Caddyfile
+   is tracked in the front door's repository: the line stays uncommitted on the server (the front door's `git pull` would stop on it if the
+   Caddyfile changes upstream; commit the line there and ignore `spot.caddy` to settle it).
 10. **Demo data for the analytics tab.** `docker exec spot-demo-spot-analytics-1 node demo/demoData.mjs generate`.
-11. **Check again** the first step's list; the other sites' sites must answer as before.
+11. **Start page.** Where the front door's start page lists the sites (the front door's `site/index.html`, served as files), back it
+   up and add a card for each new site in the style of the others (the app's mark as an SVG beside it, the app's colours);
+   it is tracked in the front door's repository too, so it stays uncommitted on the server like the `import` line.
+12. **Check again** the first step's list; the other sites' sites must answer as before.
 
 **Update.** Build here, copy the new image, set its tag in `images.env`, `docker compose up -d` (only changed services restart).
 **Roll back.** Put the previous tag back and `up -d`; for the front door remove the `import spot.caddy` line and reload Caddy.
