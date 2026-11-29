@@ -49,9 +49,9 @@ is_bcrypt() { [[ "$1" =~ ^\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}$ ]]; }
 secrets_dir="$GATE_DIR/secrets"; secrets="$secrets_dir/gate.secrets"
 if [[ -n "$HASHES_FROM" ]]; then
   [[ -r "$HASHES_FROM" ]] || { echo "cannot read $HASHES_FROM" >&2; exit 1; }
-  if grep -q 'basic_auth' "$HASHES_FROM"; then
+  if grep -Eq '^[[:space:]]*basic_auth[[:space:]]*\{' "$HASHES_FROM"; then
     # an earlier spot.caddy: the hash in the first basic_auth is the demo's, the one in the second the status page's
-    mapfile -t found < <(awk '/basic_auth/ {getline; print $2}' "$HASHES_FROM")
+    mapfile -t found < <(awk '/^[[:space:]]*basic_auth[[:space:]]*\{/ {getline; print $2}' "$HASHES_FROM")
   else
     # the gate's secrets file: one `site hash` line per site
     mapfile -t found < <(awk '$1 == "spot" {print $2}' "$HASHES_FROM"; awk '$1 == "status" {print $2}' "$HASHES_FROM")
