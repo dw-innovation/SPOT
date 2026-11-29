@@ -1,0 +1,118 @@
+# The SPOT demo: build, test locally, deploy
+
+The demo is the whole SPOT pipeline (PostGIS with the small extracts, the tag search with Elasticsearch, MongoDB, the query
+API, the central NLP API, the chat API, the frontend), the analytics app with clearly labelled demo data, and a monitor with a
+status page, as separate Compose projects on a small server next to other sites. It is production code with settings only:
+nothing here changes a pushed branch. Nothing in this folder names a server, a domain or a secret: those are settings in
+git-ignored files (`.env`, `monitor.env`, `spot.caddy`).
+
+```
+deploy/
+  build.sh                 builds every image from the `lodestar` checkouts, tags spot-demo/<service>:<sha>, writes images.env
+  save-images.sh           writes the images as .tar.gz files, with SHA256SUMS, for `docker load` on the server
+  demo/                    Compose project spot-demo: compose.yaml, .env.example, data scripts, the two Dockerfiles
+  monitor/                 Compose project spot-monitor: compose.yaml, monitor.env.example, the monitor's Dockerfile
+  caddy/                   the two site blocks (spot.caddy.example) and the script that writes them with the passwords
+```
+
+## What runs where
+
+| Name | What | Memory limit | Network |
+|---|---|---|---|
+| `db` | PostGIS 16, `osm_full` (all tags, speed, name and opening-hours objects) | 0.9 GB | demo |
+| `es` | Elasticsearch 8.6.2, heap 512m, security on | 0.9 GB | demo |
+| `mongo` | MongoDB 7, WiredTiger cache 0.25 GB | 0.4 GB | demo |
+| `tagsearch` | tag search (sentence model, CPU) | 1.2 GB | demo |
+| `osmquery` | query API, 2 workers | 0.6 GB | demo |
+| `nlp`, `chat` | central NLP API, chat API | 0.3 GB each | demo |
+| `spot-frontend` | the frontend, `next build` standalone | 0.5 GB | demo and front |
+| `spot-analytics` | the analytics app under `/analytics` | 0.25 GB | demo and front |
+| `spot-tiles` | the basemap (a PMTiles file), a static Caddy | 0.05 GB | demo and front |
+| `spot-status` | the monitor and the status page (project spot-monitor) | 0.3 GB | demo and front |
+
+"front" is the network of the shared front door (the front door's Caddy, `front-door_default`). Only the four `spot-*` services join
+it, under names no other project there uses (the other site's `other-app` and the front door's `app`, `db`, `frontend` are not touched). No
+port is published by any of them.
+
+**Passwords.** Caddy asks the visitor for one password per site: `spot.<domain>` (the demo) and `status.<domain>` (status and
+analytics). Behind it the demo behaves like production, including the email login code. The monitor's page and the analytics
+app refuse to serve without a password of their own; Caddy passes an internal login on to them after its own screen
+(`header_up Authorization`). The visitor's password is stored as a hash only.
+
+**One address for status and analytics** (decision O). The analytics app can run under a base path through a setting
+(`ANALYTICS_BASE_PATH=/analytics`, a build-time setting of the app, unset = the root as before), so `status.<domain>` serves the
+status page at `/` and the analytics app at `/analytics`, two tabs linking to each other, with one password. The second name
+(`analytics.<domain>`) is not needed. Two separate processes: the monitor survives a crash of the demo, and the analytics app
+(personal data) has its own database, `SPOTDemoAnalytics`, apart from the frontend's real records.
+
+## On this machine (before the server)
+
+```bash
+cd deploy
+./build.sh                                   # images; tags in images.env (the checkouts must be committed)
+demo/tiles.sh 20261128 data/                 # once: the basemap of the demo region (Protomaps' daily build, ~270 MB)
+demo/prepare-data.sh                         # once: the PostGIS and Elasticsearch data directories (needs ./bench stack up)
+./save-images.sh                             # the images as files
+```
+
+The data is made here, never on the server: `prepare-data.sh` restores `osm_full` of the Lodestar stack into a PostGIS of the
+demo's settings, indexes the tag search into an Elasticsearch of the demo's settings (the committed index file, both the bundle
+and the colour index), and packs the two data directories (`pgdata.tar.gz`, `esdata.tar.gz`), the sentence model
+(`hfmodel.tar.gz`) and a `SHA256SUMS`. The server unpacks them (`load-data.sh`) and sets its own passwords
+(`set-passwords.sh`): the prepared data carries throw-away passwords.
+
+The local test is `demo/make-local-env.sh` (random secrets, the hub settings read from the chat's `.env`), the data loaded with
+`demo/load-data.sh`, `docker compose` of the demo with `compose.local.yaml` as a second file (it pins every container to four
+cores), the monitor, and a stand-in for the front door (`caddy/compose.local-test.yaml`, plain HTTP).
+
+## On the server (session 36b; what to do, in order)
+
+Everything here is done over `ssh`, as the user's decision H allows, and nowhere else. The folders are `<deploy-root>/spot-demo` and
+`<deploy-root>/spot-monitor`; nothing is cloned there (nothing is on GitHub).
+
+1. **Record before.** The HTTP status of the other sites' sites (`curl -sS -o /dev/null -w '%{http_code}'`), `docker ps`,
+   `free -h`, `df -h`; back up the front door's `docker/caddy/Caddyfile` (`cp -p Caddyfile Caddyfile.before-spot`).
+2. **Swap.** `fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile`, and one line in
+   `/etc/fstab` (`/swapfile none swap sw 0 0`). `vm.max_map_count` is already enough for Elasticsearch.
+3. **Names.** `spot.<domain>` and `status.<domain>` resolve through the server's wildcard record; for any other name an A
+   record is added first and `dig +short` must show the server before step 9 (the certificate authority limits failed
+   attempts).
+4. **Copy.** `rsync` the folders `demo/` and `monitor/` (the two `compose.yaml` files, `.env.example`, `monitor.env.example`,
+   `tiles.Caddyfile`, the scripts) and the images' `images.env`; `scp` the tarballs; `docker save | gzip | ssh <server>
+   'gunzip | docker load'` for each image of `save-images.sh` (the pinned PostGIS, Elasticsearch and MongoDB images too; the
+   Caddy image of the front door's version is already there). Check `SHA256SUMS`.
+5. **Secrets, names only.** Generated on the server straight into the files, never printed: in `<deploy-root>/spot-demo/.env` `PG_PASSWORD`,
+   `ES_PASSWORD`, `SERVICE_TOKEN_SECRET`, `NEXTAUTH_SECRET`, `APP_SALT`, `HEALTH_TOKEN`, `ANALYTICS_INTERNAL_AUTH`
+   (`analytics:<random>`), in `<deploy-root>/spot-monitor/monitor.env` `MONITOR_DASHBOARD_PASSWORD`; `openssl rand -hex 32`. Given by the
+   user: `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` (the run's own hub key), the mail settings `MAIL_ACCOUNT`, `MAIL_IMAP`,
+   `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` (copied from the front door's server settings, never printed), and the two visitors'
+   passwords (step 9). `chmod 600` both files. There is no MapTiler key and no other outside key: the places come from the
+   public Nominatim (paced to one call a second by the app), the basemap is the demo's own file.
+6. **Data.** `demo/load-data.sh <folder with the tarballs>` unpacks the PostGIS and Elasticsearch data, the model and the
+   basemap into the named volumes (`spot-demo-pgdata`, `-esdata`, `-hfmodel`, `-tiles`). Then `demo/set-passwords.sh`.
+7. **Start the demo.** `cd <deploy-root>/spot-demo && docker compose --env-file .env --env-file images.env up -d`; wait for all healthy.
+   Check from inside the front door before any site block: `docker exec <front-door-container> wget -qO- http://spot-frontend:3000/api/health`.
+8. **Start the monitor.** `demo/mint-monitor-token.sh --write ../monitor/monitor.env` (90 days), then in `<deploy-root>/spot-monitor`
+   `docker compose --env-file images.env up -d`. `MONITOR_NIGHTLY_OFFLINE=off` (the image holds no repositories).
+9. **The front door.** `caddy/set-spot-password.sh --caddy-dir <front-door-caddy-dir> --container <front-door-container>
+   --monitor-env <deploy-root>/spot-monitor/monitor.env --demo-env <deploy-root>/spot-demo/.env` asks for the two passwords twice and writes the
+   hashes into the untracked `spot.caddy`; add one line `import spot.caddy` at the end of the front door's Caddyfile; the script validates and
+   reloads Caddy (a reload, never a restart) and restores the old file if it does not validate.
+10. **Demo data for the analytics tab.** `docker exec spot-demo-spot-analytics-1 node demo/demoData.mjs generate`.
+11. **Check again** the first step's list; the other sites' sites must answer as before.
+
+**Update.** Build here, copy the new image, set its tag in `images.env`, `docker compose up -d` (only changed services restart).
+**Roll back.** Put the previous tag back and `up -d`; for the front door remove the `import spot.caddy` line and reload Caddy.
+**Clear the demo data.** `docker exec spot-demo-spot-analytics-1 node demo/demoData.mjs remove`: deletes exactly the records marked
+`demo: true`, nothing else (`status` counts both). **Change a password.** Run `caddy/set-spot-password.sh` again.
+
+**Never on the shared server:** `docker system|image|builder|volume prune`, `down -v` of another project, a Caddy restart
+instead of a reload, publishing a port.
+
+## The monitor
+
+`deploy/monitor/` is session 23b's monitor pointed at the demo: availability every 5 minutes, the canary hourly (six cases on
+both paths; the sixth, a Cyrillic one, is "known weak" and not counted), alerts off, `./bench quick` off, the nightly offline run
+off. The hub cost of the canary as configured: about USD 0.025 a run, 0.6 a day, 17.7 a month at list prices; every second hour
+halves it (`MONITOR_CANARY_INTERVAL=7200`). The status page also shows the weekly counts of refused messages per category and of
+self-harm flags per rule (counts only; a spike means over-flagging), read from the frontend's request records.

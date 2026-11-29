@@ -16,7 +16,7 @@ spot.{$ROOT_DOMAIN} {
 		spot __SPOT_HASH__
 	}
 	# the basemap (a PMTiles file, range requests), the demo's own: no outside tile service
-	handle /tiles/* {
+	handle_path /tiles/* {
 		reverse_proxy spot-tiles:8080 {
 			header_up -Authorization
 		}

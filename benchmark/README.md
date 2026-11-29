@@ -186,6 +186,14 @@ month**. `MONITOR_CANARY_INTERVAL` scales it (every 2 hours: about 8.9 USD); the
 40 cases on both paths per night (about 0.16 USD each night). The dashboard shows the estimate for the settings in
 force (`MONITOR_COST_ONESHOT_USD`, `MONITOR_COST_CHAT_USD`).
 
+## The demo (`deploy/`)
+
+`deploy/` builds, tests and ships a trimmed copy of the whole pipeline, the analytics app with labelled demo data and this
+monitor as separate Compose projects for a small private server: `deploy/README.md` is the guide (build, data, local test, the
+server steps, update, rollback). The monitor's status page there has a second tab to the analytics app and shows weekly counts of
+refused messages per category and of self-harm flags per rule (`MONITOR_MONGO_URI`, `MONITOR_MONGO_DB`, `MONITOR_ANALYTICS_URL`;
+counts only, off when unset).
+
 ## CI
 
 `.github/workflows/bench-offline.yml` runs `./bench offline --no-repos` (the layers without the
