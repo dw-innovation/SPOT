@@ -145,8 +145,10 @@ def is_page_view(method: str, path: str, fetch_mode: str = "") -> bool:
     return not any(part in ("api", "_next") for part in path.split("?", 1)[0].split("/"))
 
 
-SPOT_LOGO = (HERE / "spot-logo.svg").read_text()
-ICON = (HERE / "spot-icon.svg").read_bytes()
+# The demo's mark and wordmark; the status page has a variant of each with the same shape in teal (spot-status-*.svg), so
+# the two password pages, like the two cards on the start page, tell apart. The demo's own files are unchanged.
+LOGO = {"spot": (HERE / "spot-logo.svg").read_text(), "status": (HERE / "spot-status-logo.svg").read_text()}
+ICON = {"spot": (HERE / "spot-icon.svg").read_bytes(), "status": (HERE / "spot-status-icon.svg").read_bytes()}
 FONT = (HERE / "inter-latin.woff2").read_bytes()
 
 
@@ -200,7 +202,7 @@ button:disabled {{ opacity: .5; pointer-events: none; }}
 </head>
 <body>
 <main id="main-content">
-<span class="logo" aria-hidden="true">{SPOT_LOGO}</span>
+<span class="logo" aria-hidden="true">{LOGO[site]}</span>
 <h1 class="sr-only">{html.escape(text["title"])}</h1>
 <form id="gate" method="post" action="{PREFIX}/login" novalidate>
 <input type="hidden" name="next" value="{html.escape(next_path)}">
@@ -309,7 +311,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == f"{PREFIX}/inter-latin.woff2":
             return self.send(200, FONT, "font/woff2", {"Cache-Control": "public, max-age=604800"})
         if path in (f"{PREFIX}/icon.svg", "/favicon.ico"):
-            return self.send(200, ICON, "image/svg+xml", {"Cache-Control": "public, max-age=604800"})
+            return self.send(200, ICON[self.site() or "spot"], "image/svg+xml", {"Cache-Control": "public, max-age=604800"})
         if path == "/check":
             # forward_auth asks with GET; a body it may still carry is never read, so the connection is not reused
             if self.headers.get("Content-Length") not in (None, "0") or self.headers.get("Transfer-Encoding"):

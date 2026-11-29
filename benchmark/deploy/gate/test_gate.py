@@ -62,3 +62,10 @@ def test_page_escapes_and_has_the_form():
     assert "Open the demo" in body and 'nonce="n0nce"' in body
     assert "That is not the password." in body
     assert '"><script>' not in body
+
+
+def test_each_site_has_its_own_mark():
+    spot, status = gate.page("spot", "n").decode(), gate.page("status", "n").decode()
+    assert "#5A2ED7" in spot and "#0f766e" not in spot
+    assert "#0f766e" in status and "#5A2ED7" not in status
+    assert b"#8100bf" in gate.ICON["spot"] and b"#0f766e" in gate.ICON["status"]

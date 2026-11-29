@@ -3,7 +3,7 @@
 # Build from this folder: docker build -t spot-demo/gate:<sha> deploy/gate (../build.sh does it).
 FROM python:3.12-slim
 WORKDIR /app
-COPY gate.py spot-logo.svg spot-icon.svg inter-latin.woff2 OFL-Inter.txt ./
+COPY gate.py spot-logo.svg spot-icon.svg spot-status-logo.svg spot-status-icon.svg inter-latin.woff2 OFL-Inter.txt ./
 USER 10001:10001
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 EXPOSE 8080
