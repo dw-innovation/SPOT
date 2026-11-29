@@ -68,8 +68,12 @@ class BenchSettings:
         return self.bench_dir / name
 
     @property
+    def nlp_dir(self) -> Path:
+        return self.root / "kid2-spot-central-nlp-api"
+
+    @property
     def nlp_prompt(self) -> Path:
-        return self.root / "kid2-spot-central-nlp-api" / "data" / "prompt.txt"
+        return self.nlp_dir / "data" / "prompt.txt"
 
 
 BASELINE_FILE = REPO / "baseline.json"

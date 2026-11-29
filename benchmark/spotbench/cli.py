@@ -3,6 +3,11 @@
     ./bench quick                  start the stack, the quick set on both paths (1 run), the summary
     ./bench full                   dev, held-out and dialogues (3 runs), the official benchmark (3 runs, both paths)
     ./bench full --real            ... and 300 logged prompts (layer 7, private: counts and seconds only)
+    ./bench official [--path oneshot|chat|both] [--runs 3] [--name X] [--nlp DIR]
+                                   the official benchmark alone (layer 3), its mean, range, dev and held-out;
+                                   --nlp: the central NLP checkout (or ab-export folder) the one-shot is run on
+    ./bench ab-export <ref> [--out DIR]   the central NLP's app/ and data/ at a commit, read-only, for
+                                   `official --nlp` (a same-hour before/after; no worktree, no checkout)
     ./bench offline [--stack]      no hub, free: the tests of every layer's code, the contract copies, the
                                    checks of layers 1, 2 and 4 (with the stack up; --stack starts it) and
                                    every fixed bug's regression case, named by its ID when it comes back
@@ -243,6 +248,86 @@ def cmd_full(args, settings: BenchSettings) -> int:
     report = publish(settings, record)
     say("the stack stays up: ./bench stack down")
     return 1 if any(s == "fail" for s, _ in report.layer_status().values()) else 0
+
+
+OFFICIAL_PATHS = {"oneshot": ("oneshot",), "chat": ("chat",), "both": ("chat", "oneshot")}
+
+
+def official_lines(result: dict) -> list[str]:
+    """One line per path: perfect match mean (range), dev and held-out, and the spend."""
+    lines = []
+    for path, report in (result.get("paths") or {}).items():
+        parts = report.get("parts") or {}
+        pm = {part: (parts.get(part) or {}).get("perfect match") or {} for part in ("all", "dev", "holdout")}
+        if not pm["all"]:
+            continue
+        lines.append(f"official {path}: {pm['all']['mean']:.1f} ({pm['all']['min']:.1f}-{pm['all']['max']:.1f}; "
+                     f"dev {pm['dev'].get('mean', float('nan')):.1f}, held-out {pm['holdout'].get('mean', float('nan')):.1f}),"
+                     f" {report.get('runs')} runs")
+    spend = result.get("spend") or {}
+    if spend:
+        per_run = result.get("usd_per_oneshot_run")
+        lines.append(f"spend USD {spend.get('usd', 0):.2f} (list prices)"
+                     + (f"; one-shot per run {', '.join(f'{u:.2f}' for u in per_run)}" if per_run else ""))
+    if result.get("nlp"):
+        lines.append(f"one-shot NLP: {result['nlp']}")
+    return lines
+
+
+def cmd_official(args, settings: BenchSettings) -> int:
+    name = args.name or default_name("official")
+    paths = OFFICIAL_PATHS[args.path]
+    nlp = Path(args.nlp).resolve() if args.nlp else None
+    if nlp is not None and not (nlp / "data" / "prompt.txt").exists():
+        raise SystemExit(f"--nlp {nlp}: no data/prompt.txt there (a central NLP checkout or a ./bench ab-export folder)")
+    if "chat" in paths and not stack_healthy():
+        raise SystemExit("the official chat needs the stack's tag search: ./bench stack up (or --path oneshot)")
+    folder = settings.run_dir(name) / "official"
+    result = official.run_layer(settings, folder, args.runs, paths=paths, log=say, nlp=nlp)
+    result["usd_per_oneshot_run"] = official.usd_per_oneshot_run(folder)
+    (folder / "official.json").write_text(json.dumps(result, ensure_ascii=False, indent=1))
+    record = {"name": name, "kind": "official", "db": None, "started": now(), "sets": {},
+              "official": str(folder.relative_to(settings.work)), "official_spend": result.get("spend"),
+              "nlp": result.get("nlp"), "finished": now()}
+    write_record(settings, record)
+    for line in official_lines(result):
+        print(line)
+    say(f"written to {folder}")
+    return 0
+
+
+def ab_export(nlp: Path, ref: str, out: Path) -> str:
+    """`git archive <ref> app data | tar -x -C <out>` of the central NLP checkout: its code and prompt at
+    that commit, without a worktree or a checkout. Returns the full commit id (written to
+    `<out>/EXPORTED_FROM`). An existing folder is used again only when it holds the same commit."""
+    import io
+    import tarfile
+    sha = subprocess.run(["git", "-C", str(nlp), "rev-parse", "--verify", f"{ref}^{{commit}}"],
+                         capture_output=True, text=True)
+    if sha.returncode != 0:
+        raise SystemExit(f"ab-export: {ref!r} is no commit of {nlp}: {sha.stderr.strip()}")
+    sha = sha.stdout.strip()
+    stamp = out / "EXPORTED_FROM"
+    if out.exists() and any(out.iterdir()):
+        if stamp.exists() and stamp.read_text().split()[0] == sha:
+            return sha
+        raise SystemExit(f"ab-export: {out} is not empty and not an export of {sha[:12]}")
+    archive = subprocess.run(["git", "-C", str(nlp), "archive", sha, "app", "data"], capture_output=True)
+    if archive.returncode != 0:
+        raise SystemExit(f"ab-export: git archive failed: {archive.stderr.decode(errors='replace').strip()}")
+    out.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
+        tar.extractall(out, filter="data")
+    stamp.write_text(f"{sha} {ref} {nlp}\n")
+    return sha
+
+
+def cmd_ab_export(args, settings: BenchSettings) -> int:
+    nlp = Path(args.nlp).resolve() if args.nlp else settings.nlp_dir
+    out = Path(args.out) if args.out else settings.work / "oneshot" / "ab" / args.ref.replace("/", "_")
+    sha = ab_export(nlp, args.ref, out.resolve())
+    print(f"{out}: {nlp.name} at {sha[:12]} (app/, data/); ./bench official --path oneshot --nlp {out}")
+    return 0
 
 
 def _has_docker() -> bool:
@@ -491,6 +576,15 @@ def main(argv: list[str] | None = None) -> int:
     full.add_argument("--runs", type=int, default=3)
     full.add_argument("--no-official", action="store_true", help="leave out layer 3")
     full.add_argument("--real", action="store_true", help="also layer 7: 300 logged prompts, privately")
+    off = sub.add_parser("official", help="the official benchmark alone (layer 3), 3 runs")
+    off.add_argument("--path", choices=sorted(OFFICIAL_PATHS), default="oneshot")
+    off.add_argument("--runs", type=int, default=3)
+    off.add_argument("--name", help="the bench run's name (default: time and kind)")
+    off.add_argument("--nlp", help="the central NLP checkout or ab-export folder the one-shot runs on")
+    abx = sub.add_parser("ab-export", help="the central NLP's app/ and data/ at a commit, for official --nlp")
+    abx.add_argument("ref", help="a commit, branch or tag of the central NLP checkout")
+    abx.add_argument("--out", help="the folder (default: $LODESTAR_WORK/oneshot/ab/<ref>)")
+    abx.add_argument("--nlp", help="the central NLP checkout (default: the one next to this repository)")
     offline = sub.add_parser("offline", help="no hub, free: tests, contract copies, layers 1, 2 and 4, regression cases")
     offline.add_argument("--name")
     offline.add_argument("--stack", action="store_true", help="start the stack first (layers 1, 2 and 4 need it)")
@@ -523,4 +617,5 @@ def main(argv: list[str] | None = None) -> int:
     settings = BenchSettings()
     return {"quick": cmd_quick, "full": cmd_full, "offline": cmd_offline, "compare": cmd_compare,
             "summary": cmd_summary, "baseline": cmd_baseline, "stack": cmd_stack,
-            "cases": cmd_cases, "monitor": cmd_monitor}[args.command](args, settings)
+            "cases": cmd_cases, "monitor": cmd_monitor, "official": cmd_official,
+            "ab-export": cmd_ab_export}[args.command](args, settings)

@@ -4,9 +4,10 @@ paths, scored by `benchmarking/evaluate_results.py` as before the move.
 - chat: the chat API's own `evaluate.py --jsonl` in the chat repository (every sentence as the first
   message of a fresh chat, the stack's tag search on 127.0.0.1:5810), counted by its
   `bundle_lab.hub_usage`;
-- one-shot: `benchmarking.run_hub_predictions` with the central NLP's prompt (the NLP checkout next to
-  this one) and its production model, the answers read through the NLP's own parser
-  (`benchmarking.through_nlp_parser`), as the one-shot path reads them.
+- one-shot: `benchmarking.run_hub_predictions --nlp <checkout>` with the central NLP's prompt and user
+  message (its `app/hints.py`; the NLP checkout next to this one, or the folder `./bench official
+  --nlp` names, e.g. an export of `./bench ab-export`) and its production model, the answers read
+  through that checkout's own parser (`benchmarking.through_nlp_parser`), as the one-shot path reads them.
 
 Every step writes its file under `<bench run>/official/` and is skipped when that file exists, so an
 interrupted run carries on where it stopped.
@@ -79,10 +80,11 @@ def chat_env() -> dict:
             "PYTHONDONTWRITEBYTECODE": "1"}
 
 
-def predict_oneshot(settings: BenchSettings, folder: Path, index: int) -> Path:
+def predict_oneshot(settings: BenchSettings, folder: Path, index: int, nlp: Path | None = None) -> Path:
     out = folder / f"oneshot{index}.jsonl"
     if out.exists():
         return out
+    nlp = Path(nlp or settings.nlp_dir)
     raw = folder / f"oneshot{index}.raw.jsonl"
     llm = llm_env(settings)
     if not raw.exists():
@@ -90,14 +92,13 @@ def predict_oneshot(settings: BenchSettings, folder: Path, index: int) -> Path:
                "LLMHUB_MODEL": settings.oneshot_model, "PYTHONDONTWRITEBYTECODE": "1"}
         tmp = folder / f"oneshot{index}.raw.partial.jsonl"
         cmd = settings.scorer + ["-m", "benchmarking.run_hub_predictions", "--gold_file_path", str(settings.gold),
-                                 "--gold_sheet_name", settings.gold_sheet, "--prompt_file", str(settings.nlp_prompt),
+                                 "--gold_sheet_name", settings.gold_sheet, "--nlp", str(nlp),
                                  "--out_file_path", str(tmp), "--workers", str(settings.workers), "--ipv4"]
         code = _run(cmd, REPO, env, folder / f"oneshot{index}.log")
         for attempt in range(2):   # rows that failed on the network are asked again, the others kept
             if code == 0 or not tmp.exists():
                 break
-            code = _run(settings.scorer + ["-m", "benchmarking.reask_failed", str(tmp), "--prompt_file",
-                                           str(settings.nlp_prompt), "--ipv4"],
+            code = _run(settings.scorer + ["-m", "benchmarking.reask_failed", str(tmp), "--nlp", str(nlp), "--ipv4"],
                         REPO, env, folder / f"oneshot{index}.reask{attempt + 1}.log")
         if code != 0 or not tmp.exists():
             raise RuntimeError(f"run_hub_predictions failed (exit {code}), see {folder / f'oneshot{index}.log'}; "
@@ -107,7 +108,7 @@ def predict_oneshot(settings: BenchSettings, folder: Path, index: int) -> Path:
         if summary.exists():
             summary.rename(folder / f"oneshot{index}.summary.json")
     code = _run(settings.scorer + ["-m", "benchmarking.through_nlp_parser", str(raw), str(out),
-                                   "--nlp", str(settings.root / "kid2-spot-central-nlp-api")],
+                                   "--nlp", str(nlp)],
                 REPO, {"PYTHONDONTWRITEBYTECODE": "1"}, folder / f"oneshot{index}.parse.log")
     if code != 0:
         raise RuntimeError(f"reading the answers through the NLP's parser failed, see {folder}")
@@ -146,6 +147,15 @@ def summarise(settings: BenchSettings, evals: list[Path], failures: str | None =
     return json.loads(done.stdout)
 
 
+def usd_per_oneshot_run(folder: Path) -> list[float]:
+    """The list-price USD of each one-shot run in this folder (its runner's summary)."""
+    out = []
+    for summary in sorted(folder.glob("oneshot*.summary.json")):
+        data = json.loads(summary.read_text())
+        out.append(round((data.get("prompt_tokens", 0) * 0.15 + data.get("completion_tokens", 0) * 0.60) / 1e6, 3))
+    return out
+
+
 def spend(folder: Path) -> dict:
     """USD and tokens of the official runs in this folder (chat: hub_usage; one-shot: the runner's summary
     at the list price hub_usage uses for gpt-oss-120b, USD 0.15 / 0.60 per million tokens)."""
@@ -165,8 +175,10 @@ def spend(folder: Path) -> dict:
     return {"usd": round(usd, 2), "prompt_tokens": tokens[0], "completion_tokens": tokens[1]}
 
 
-def run_layer(settings: BenchSettings, folder: Path, runs: int, paths=PATHS, log=print) -> dict:
-    """Predict, score and summarise; {path: report of benchmarking.report} plus the spend."""
+def run_layer(settings: BenchSettings, folder: Path, runs: int, paths=PATHS, log=print,
+              nlp: Path | None = None) -> dict:
+    """Predict, score and summarise; {path: report of benchmarking.report} plus the spend. `nlp` is the
+    central NLP checkout the one-shot is measured on (default: the one next to this repository)."""
     folder.mkdir(parents=True, exist_ok=True)
     for needed in (settings.gold, settings.key_table):
         if not needed.exists():
@@ -176,10 +188,15 @@ def run_layer(settings: BenchSettings, folder: Path, runs: int, paths=PATHS, log
         evals = []
         for index in range(1, runs + 1):
             log(f"[official] {path} run {index}/{runs} ...")
-            predictions = (predict_chat if path == "chat" else predict_oneshot)(settings, folder, index)
+            if path == "chat":
+                predictions = predict_chat(settings, folder, index)
+            else:
+                predictions = predict_oneshot(settings, folder, index, nlp=nlp)
             evals.append(score(settings, predictions))
         result["paths"][path] = summarise(settings, evals, failures="dev")
     result["spend"] = spend(folder)
+    if "oneshot" in paths:
+        result["nlp"] = str(Path(nlp or settings.nlp_dir))
     (folder / "official.json").write_text(json.dumps(result, ensure_ascii=False, indent=1))
     return result
 

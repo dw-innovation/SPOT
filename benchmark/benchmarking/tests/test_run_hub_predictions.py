@@ -132,3 +132,123 @@ class TestRemotePredictionsPrompt(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+# One-shot plan, session 1: the runner sends the user message of the NLP checkout it measures.
+NLP_CHECKOUT = Path(os.getenv('LODESTAR_ROOT', Path(__file__).resolve().parents[3])) / 'kid2-spot-central-nlp-api'
+INVENTED = ['chemists in Lisbon', 'bars or pubs in Graz', 'either a kiosk or a newsagent by the harbour',
+            'about 20 benches or so on the promenade', 'more or less 1 km from the market square',
+            'tram stops within 300 m of a museum', 'a cafe between the library and the town hall',
+            'houses between 2 and 4 floors high in Turku', 'bridges over the canal in Leiden',
+            'dentists in Porto and Braga', 'parks larger than 3 hectares in Uppsala',
+            'a school with no playground within 200 m', 'the nearest pharmacy to the hotel',
+            'Ресторани во Битола', 'カフェ in 札幌', 'quotes "double" and \'single\'', 'a tab\there',
+            'line one\nline two', 'emoji 🍕 near 🚉', 'skate parks in Lyon or Nantes']
+
+
+@unittest.skipUnless((NLP_CHECKOUT / 'app' / 'hints.py').exists(), 'no central NLP checkout with app/hints.py')
+class TestMessageOfTheNlp(unittest.TestCase):
+    def setUp(self):
+        self.user_message = hub.nlp_user_message(NLP_CHECKOUT)
+        self.module = importlib.import_module(self.user_message.__module__)
+        self.saved = self.module.DETECTORS
+        self.env = mock.patch.dict(os.environ, {}, clear=False)
+        self.env.start()
+        os.environ.pop('NLP_HINTS', None)
+
+    def tearDown(self):
+        self.module.DETECTORS = self.saved
+        self.env.stop()
+
+    def test_twenty_invented_sentences(self):
+        self.assertEqual(len(INVENTED), 20)
+
+    def test_the_message_is_the_nlps_without_a_detector(self):
+        for sentence in INVENTED:
+            messages = hub.build_messages('P', sentence, user_message=self.user_message)
+            self.assertEqual(messages[1]['content'], self.module.user_message(sentence))
+            self.assertEqual(messages[1]['content'], hub.plain_message(sentence))
+
+    def test_the_message_is_the_nlps_with_a_test_detector(self):
+        import re
+        self.module.DETECTORS = (self.module.Detector('test-or', re.compile(r'\bor\b'), 'Invented test note.',
+                                                      unless=re.compile(r'\bor so\b|\bmore or less\b')),)
+        noted = 0
+        for sentence in INVENTED:
+            content = hub.build_messages('P', sentence, user_message=self.user_message)[1]['content']
+            self.assertEqual(content, self.module.user_message(sentence))
+            noted += content != hub.plain_message(sentence)
+        self.assertEqual(noted, 3)   # "bars or pubs", "either ... or", "Lyon or Nantes"; not the twins
+        body = hub.build_body('m', 'P', 'bars or pubs in Graz', user_message=self.user_message)
+        self.assertEqual(body['messages'][1]['content'],
+                         'SENTENCE: bars or pubs in Graz\n\nNOTE: Invented test note.\n\nOUTPUT:')
+
+    def test_nlp_hints_off_is_read_as_the_service_reads_it(self):
+        import re
+        self.module.DETECTORS = (self.module.Detector('test-or', re.compile(r'\bor\b'), 'Invented test note.'),)
+        os.environ['NLP_HINTS'] = 'off'
+        self.assertEqual(hub.build_messages('P', 'bars or pubs', user_message=self.user_message)[1]['content'],
+                         hub.plain_message('bars or pubs'))
+
+
+class TestNlpOption(unittest.TestCase):
+    def test_a_checkout_without_hints_gets_the_plain_message(self):
+        with TemporaryDirectory() as tmp:
+            self.assertIs(hub.nlp_user_message(tmp), hub.plain_message)
+
+    def test_the_checkouts_own_file_is_loaded(self):
+        with TemporaryDirectory() as tmp:
+            (Path(tmp) / 'app').mkdir()
+            (Path(tmp) / 'app' / 'hints.py').write_text(
+                'def user_message(sentence):\n    return "OWN " + sentence\n')
+            self.assertEqual(hub.build_messages('P', 'x', user_message=hub.nlp_user_message(tmp))[1]['content'],
+                             'OWN x')
+
+    def test_main_with_nlp_reads_its_prompt_and_message(self):
+        with TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            (tmp / 'nlp' / 'app').mkdir(parents=True)
+            (tmp / 'nlp' / 'data').mkdir()
+            (tmp / 'nlp' / 'data' / 'prompt.txt').write_text('NLP PROMPT')
+            (tmp / 'nlp' / 'app' / 'hints.py').write_text(
+                'def user_message(sentence):\n    return "NOTED " + sentence\n')
+            pd.DataFrame({'sentence': ['Cafes in Bonn'], 'YAML': ['a']}).to_excel(
+                tmp / 'gold.xlsx', sheet_name='s1', index=False)
+            sent = []
+
+            def post(url, headers, json, timeout):
+                sent.append(json['messages'])
+                return answer('area: null\n')
+
+            env = {'LLMHUB_KEY': 'k'}
+            with mock.patch.dict(os.environ, env), mock.patch.object(hub.requests, 'post', post):
+                code = hub.main(['--gold_file_path', str(tmp / 'gold.xlsx'), '--gold_sheet_name', 's1',
+                                 '--nlp', str(tmp / 'nlp'), '--model', 'm', '--endpoint', 'https://hub.invalid',
+                                 '--out_file_path', str(tmp / 'pred.jsonl')])
+            self.assertEqual(code, 0)
+            self.assertEqual(sent[0], [{'role': 'system', 'content': 'NLP PROMPT'},
+                                       {'role': 'user', 'content': 'NOTED Cafes in Bonn'}])
+
+
+class TestAbExportFolder(unittest.TestCase):
+    def test_an_ab_export_is_what_the_runner_reads(self):
+        import subprocess
+        from spotbench import cli
+        with TemporaryDirectory() as tmp:
+            repo = Path(tmp) / 'nlp'
+            (repo / 'app').mkdir(parents=True)
+            (repo / 'data').mkdir()
+            (repo / 'app' / 'hints.py').write_text("def user_message(s):\n    return 'v1 ' + s\n")
+            (repo / 'data' / 'prompt.txt').write_text('PROMPT v1')
+            git = ['git', '-C', str(repo), '-c', 'user.name=t', '-c', 'user.email=t@invalid']
+            subprocess.run(git + ['init', '-q'], check=True)
+            subprocess.run(git + ['add', '.'], check=True)
+            subprocess.run(git + ['commit', '-q', '-m', 'v1'], check=True)
+            (repo / 'app' / 'hints.py').write_text("def user_message(s):\n    return 'v2 ' + s\n")
+            out = Path(tmp) / 'before'
+            cli.ab_export(repo, 'HEAD', out)
+            messages = hub.build_messages(hub.nlp_prompt_file(out).read_text(), 'cafes',
+                                          user_message=hub.nlp_user_message(out))
+            self.assertEqual(messages, [{'role': 'system', 'content': 'PROMPT v1'},
+                                        {'role': 'user', 'content': 'v1 cafes'}])
+            self.assertEqual(hub.nlp_user_message(repo)('cafes'), 'v2 cafes')

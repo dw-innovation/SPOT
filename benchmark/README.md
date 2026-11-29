@@ -10,6 +10,11 @@ OpenStreetMap data) and the official benchmark (the language model's structured 
 ./bench quick                  # starts the stack, the quick set on both paths (1 run), prints the summary
 ./bench full                   # dev, held-out and dialogues (3 runs each), the official benchmark (3 runs, both paths)
 ./bench full --real            # ... and 300 logged prompts (private: counts and seconds only)
+./bench official [--path oneshot|chat|both] [--runs 3] [--name X] [--nlp DIR]
+                               # the official benchmark alone (nothing else on the hub meanwhile): mean, range,
+                               # dev, held-out, USD per run; --nlp: the central NLP checkout the one-shot runs on
+./bench ab-export <ref>        # the central NLP's app/ and data/ at a commit (git archive, read-only) for --nlp:
+                               # a same-hour before/after without a worktree or a checkout
 ./bench offline [--stack]      # no LLM hub, free: every layer's tests, the contract copies, layers 1, 2 and 4
                                # (with the stack up; --stack starts it) and every fixed bug's regression case
 ./bench offline --repo <repo>  # only one repository's part: its fixes and the contract copies (its CI job)
@@ -239,6 +244,19 @@ a distance is right when both sides are the same length in metres; a term with a
 matches only the same direction; relations the gold does not have count as errors;
 `--strict_spatial_terms` lets a wrong or missing spatial term fail the relations. The model's
 answers vary by one to two points of perfect match from run to run: compare three runs with three.
+
+The one-shot runner sends what the central NLP sends: `run_hub_predictions --nlp <checkout>` reads
+that checkout's `data/prompt.txt` and builds each user message with that checkout's own
+`app/hints.py` (the notes some sentences get; `NLP_HINTS` as in the service; a checkout without the
+file gets the plain `SENTENCE: ...\n\nOUTPUT:`). `through_nlp_parser` leaves out an entity's `size`
+and `top`, as the chat's `evaluate.benchmark_yaml` does (the scorer cannot read them; the gold has
+none), so both paths reach the scorer alike. A same-hour A/B of a prompt or note change:
+
+```
+./bench ab-export <commit before the change>      # -> $LODESTAR_WORK/oneshot/ab/<commit>/
+./bench official --path oneshot --runs 3 --name X-before --nlp $LODESTAR_WORK/oneshot/ab/<commit>
+./bench official --path oneshot --runs 3 --name X-after                # the checkout next to this one
+```
 
 ## Tests
 
