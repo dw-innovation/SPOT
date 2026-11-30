@@ -272,3 +272,6 @@
 {"id": "g262", "split": "dev", "quick": false}
 {"id": "g263", "split": "heldout", "quick": false}
 {"id": "g264", "split": "dev", "quick": false}
+{"id": "g295", "split": "dev", "quick": false}
+{"id": "g296", "split": "heldout", "quick": false}
+{"id": "d22", "split": "dev", "quick": false}
