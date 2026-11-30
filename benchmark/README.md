@@ -1,4 +1,7 @@
-# kid2-spot-benchmark
+# SPOT-benchmark
+
+On GitHub: `dw-innovation/SPOT-benchmark` (`git@github.com:dw-innovation/SPOT-benchmark.git`). The local checkout
+keeps the folder name `kid2-spot-benchmark`, which the scripts and the other repositories' CI jobs expect next to them.
 
 The benchmark of SPOT in one place and behind one command: the end-to-end benchmark (a sentence
 through the whole pipeline to the features on the map, on a local copy of every service with frozen
@@ -206,7 +209,7 @@ counts only, off when unset).
 `.github/workflows/bench-offline.yml` runs `./bench offline --no-repos` (the layers without the
 stack) once this repository is on GitHub. The SPOT repositories that have CI got a job `Bench`
 (`.github/workflows/bench.yml`) that checks out this repository next to theirs and runs `./bench
-offline --repo <name>`; it waits (a notice, and passes) until `dw-innovation/kid2-spot-benchmark`
+offline --repo <name>`; it waits (a notice, and passes) until `dw-innovation/SPOT-benchmark`
 can be read.
 
 The baseline is `baseline.json` (a bench run's name and its e2e runs and official files under
