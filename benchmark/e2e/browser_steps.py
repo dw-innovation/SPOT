@@ -37,21 +37,21 @@ def mongo_json(script: str):
 
 
 def note_before_sign_in(page, report) -> None:
-    """35a: the note above the chat is on the start page before sign-in, short, with its three
-    links, and a link opens its draft page."""
+    """35a and DF6: the note under the input box is on the start page before sign-in, one short line with
+    the link to the chat assistant's page, and the link opens that draft page."""
     page.goto(FRONTEND)
-    note_box = page.get_by_test_id("ai-note")
+    note_box = page.get_by_test_id("ai-note").first
     note_box.wait_for(timeout=60_000)
     text = note_box.inner_text()
-    links = [l for l in ("How it works", "Usage rules", "Privacy") if note_box.get_by_role("link", name=l).count()]
-    report.check("35a the note is on the start page before sign-in, with its three links",
-                 "can make mistakes" in text and len(links) == 3 and len(text) < 160, f"{text!r}")
-    note_box.get_by_role("link", name="Usage rules").click()
-    dialog = page.get_by_role("dialog")
+    links = [l for l in ("About the chat assistant", "How it works") if note_box.get_by_role("link", name=l).count()]
+    report.check("35a/DF6 the note is under the input before sign-in, with the one link",
+                 "can make mistakes" in text and links == ["About the chat assistant"] and len(text) < 160, f"{text!r}")
+    note_box.get_by_role("link", name="About the chat assistant").click()
+    dialog = page.get_by_role("dialog", name="How the chat assistant works")
     dialog.wait_for(timeout=30_000)
     body = dialog.inner_text()
-    report.check("35a 'Usage rules' opens the draft page, marked as a draft",
-                 "Usage rules" in body and "Draft, pending" in body and "switched off for your account" not in body,
+    report.check("35a the link opens the chat assistant's draft page, marked as a draft",
+                 "How the chat assistant works" in body and "Draft, pending" in body,
                  body[:100].replace("\n", " "))
     shot(page, report, "00-note-usage")
     page.keyboard.press("Escape")
@@ -63,7 +63,7 @@ def note_before_sign_in(page, report) -> None:
                                timeout=20_000)
     except Exception:
         pass
-    shown = page.get_by_test_id("ai-note").inner_text()
+    shown = page.get_by_test_id("ai-note").first.inner_text()
     report.check("36 the note names the model before sign-in and before any answer", "Model:" in shown, shown[-60:])
 
 
@@ -81,7 +81,7 @@ def consent(page, context, report) -> None:
     until it is answered; the run declines (the logging decision of 27 Nov 2026)."""
     question = page.get_by_text("May SPOT store what you type?").first
     question.wait_for(timeout=60_000)
-    notice = page.get_by_test_id("ai-note").is_visible()
+    notice = page.get_by_test_id("ai-note").first.is_visible()
     blocked = page.get_by_role("button", name="Search").first.is_disabled()
     report.check("AI notice and the storing question before the first message", notice and blocked,
                  f"notice {notice}, search blocked {blocked}")
@@ -258,9 +258,9 @@ def self_harm_button(page, report) -> None:
     box.press("Enter")
     page.get_by_text("You do not have to face this alone").first.wait_for(timeout=120_000)
     shot(page, report, "06-help-card")
-    model_shown = "Model:" in page.get_by_test_id("ai-note").inner_text()
+    model_shown = "Model:" in page.get_by_test_id("ai-note").first.inner_text()
     report.check("35a the note names the model once the chat has answered", model_shown,
-                 page.get_by_test_id("ai-note").inner_text()[-60:])
+                 page.get_by_test_id("ai-note").first.inner_text()[-60:])
     count = lambda: mongo_json("print(JSON.stringify(db.flag_reports.countDocuments({})))")  # noqa: E731
     button = page.get_by_role("button", name="Flagged by mistake?")
     report.check("35a the help card offers 'flagged by mistake?'", button.count() == 1, f"{button.count()} buttons")
