@@ -1,4 +1,4 @@
-# The password page of the demo and its status page: Compose project `spot-gate` (<deploy-root>/spot-gate on the server), a process
+# The password page of the demo and its status page: Compose project `spot-gate` (the folder spot-gate on the server), a process
 # of its own so it stands whatever happens to the demo or the monitor. Caddy asks it about every request (forward_auth in
 # ../caddy/spot.caddy.example); it joins only the front door's network, as `spot-gate`, and publishes no port.
 #   docker compose --env-file images.env --env-file .env up -d        (.env names FRONT_NETWORK)

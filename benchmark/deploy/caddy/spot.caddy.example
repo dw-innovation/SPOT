@@ -1,12 +1,12 @@
-# The two site blocks of the demo, in the style of the other site's in the front door's docker/caddy/Caddyfile. set-spot-password.sh fills the
+# The two site blocks of the demo, for a shared front door's Caddyfile. set-spot-password.sh fills the
 # two __PLACEHOLDERS__ and writes the result to an untracked `spot.caddy` next to the front door's Caddyfile, which loads it with one
-# line at its end (`import spot.caddy`). `hsts` is the snippet the front door's Caddyfile defines; ROOT_DOMAIN is the variable it
+# line at its end (`import spot.caddy`). `hsts` is a snippet the front door's Caddyfile defines; ROOT_DOMAIN is the variable it
 # already has.
 #
-# One password page for each site, the same kind the other sites show (their app's own page, not the browser's box): here
-# it is the small gate in front (../gate, the container spot-gate), because the demo's apps have no such page. Caddy asks
-# the gate about every request (forward_auth); without the gate's cookie a page view gets the password page (401) and
-# anything else a bare 401. The gate's own paths (/_spot-gate/*: the login, the page's font and icon) go to it directly.
+# One password page for each site (a page of its own, not the browser's box): here it is the small gate in front (../gate,
+# the container spot-gate), because the demo's apps have no such page. Caddy asks the gate
+# about every request (forward_auth); without the gate's cookie a page view gets the password page (401) and anything
+# else a bare 401. The gate's own paths (/_spot-gate/*: the login, the page's font and icon) go to it directly.
 # The password hashes are in the gate's secrets file, not here. The apps behind it keep their own checks closed and get an
 # internal login from this file instead (header_up Authorization): the dashboard of the monitor and the analytics app
 # refuse to serve without a password, so the proxy answers it for them after the gate let the visitor in. The frontend

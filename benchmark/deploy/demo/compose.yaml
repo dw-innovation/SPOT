@@ -253,7 +253,7 @@ volumes:
 networks:
   default:
     name: spot-demo_default
-  # the shared network of the front door (the front door's Caddy): only the three services above join it
+  # the shared network of the front door's Caddy: only the three services above join it
   front:
     name: ${FRONT_NETWORK:?set FRONT_NETWORK}
     external: true

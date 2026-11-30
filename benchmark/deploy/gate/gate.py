@@ -1,12 +1,12 @@
-"""The demo's password page: the same curtain the other sites have (their `src/lib/demo-gate.ts`), in front of apps that
-have none of their own. It is a deploy piece only: the demo's code is unchanged.
+"""The demo's password page: a small curtain in front of apps that have none of their own. It is a deploy
+piece only: the demo's code is unchanged.
 
 Caddy asks this service about every request first (`forward_auth`, see ../caddy/spot.caddy.example). A request with a
 valid cookie gets 200 and goes on to the app. A page view without one gets the password page with status 401, at the
 address asked for, so a reload after the right password shows that page; anything else (API calls, the build's files)
 gets a bare 401. The page sends the password to POST /_spot-gate/login, which sets the cookie (30 days, per site,
 HttpOnly, Secure, SameSite=Lax). Every attempt counts against a limit per client address (8 in 10 minutes), right or
-wrong, as the front door's does. A curtain in front of a demo, not access control: the apps' own checks behind it are unchanged.
+wrong. A curtain in front of a demo, not access control: the apps' own checks behind it are unchanged.
 
 The passwords are stored as bcrypt hashes (Caddy's `hash-password`, so the hashes of the earlier `basic_auth` screen stay
 valid) in a secrets file, one `key value` per line: `secret` (the cookie key), `spot` and `status` (one hash per site).
@@ -135,7 +135,7 @@ def attempt_allowed(site: str, address: str, now: float | None = None) -> tuple[
 
 
 def is_page_view(method: str, path: str, fetch_mode: str = "") -> bool:
-    """the front door's rule: a GET or HEAD outside the API and the build's files is a page view. Also any address the browser
+    """A GET or HEAD outside the API and the build's files is a page view. Also any address the browser
     opens as a page (Sec-Fetch-Mode: navigate), so a sign-in link from an email (/api/auth/callback/...) opened in a new
     browser shows the password page and, after the password, goes on at the same address."""
     if method not in ("GET", "HEAD"):
@@ -177,7 +177,7 @@ def page(site: str, nonce: str, error: str | None = None, next_path: str = "/") 
 html, body {{ height: 100%; margin: 0; }}
 body {{ display: flex; flex-direction: column; background: var(--background); color: var(--foreground);
   font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }}
-/* the front door's layout of the page: one narrow column in the middle, the mark above the form */
+/* the page: one narrow column in the middle, the mark above the form */
 main {{ margin: 0 auto; display: flex; width: 100%; max-width: 20rem; flex: 1; flex-direction: column; align-items: center;
   justify-content: center; gap: 2rem; padding: 2.5rem 1rem; }}
 .logo svg {{ display: block; width: 80px; height: auto; }}

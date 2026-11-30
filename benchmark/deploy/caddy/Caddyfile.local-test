@@ -1,4 +1,4 @@
-# A stand-in for the front door's front door, for the local test only: the same snippet name, certificates from Caddy's own internal
+# A stand-in for the shared front door, for the local test only: the same snippet name, certificates from Caddy's own internal
 # CA (local_certs), no outside certificate authority.
 {
 	local_certs

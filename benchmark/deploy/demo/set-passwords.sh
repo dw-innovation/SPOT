@@ -7,7 +7,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$HERE"
 set -a; . ./.env; set +a
-# images.env beside this script (the server's <deploy-root>/spot-demo) or one folder up (deploy/ on the build machine)
+# images.env beside this script (the server's spot-demo folder) or one folder up (deploy/ on the build machine)
 IMAGES_ENV=images.env; [[ -f "$IMAGES_ENV" ]] || IMAGES_ENV=../images.env
 DC=(docker compose --env-file .env --env-file "$IMAGES_ENV" -f compose.yaml)
 "${DC[@]}" up -d --no-deps db
