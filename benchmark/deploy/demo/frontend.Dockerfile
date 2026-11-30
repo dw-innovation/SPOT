@@ -11,7 +11,9 @@ RUN pnpm install --frozen-lockfile
 COPY . .
 ARG NEXT_PUBLIC_PMTILES_URL=/tiles/demo.pmtiles
 ARG NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:3000
-ARG NEXT_PUBLIC_ENVIRONMENT=production
+# DF5: the frontend's only use of this value hides the header's "Query" button (the query editor) when it is
+# "production"; the demo shows the editor, so it is built as "demo". Nothing else reads it.
+ARG NEXT_PUBLIC_ENVIRONMENT=demo
 ARG NEXT_PUBLIC_VERSION=demo
 ARG NEXT_PUBLIC_PROTOMAPS_FLAVOR=light
 ARG NEXT_PUBLIC_PROTOMAPS_LANG=en

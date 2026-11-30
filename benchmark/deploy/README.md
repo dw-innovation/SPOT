@@ -132,6 +132,11 @@ The scripts find `images.env` beside them (the server) or one folder up (`deploy
    it is tracked in the front door's repository too (committed there with the `import` line).
 12. **Check again** the first step's list; the other sites' sites must answer as before.
 
+**The query editor.** The frontend hides the header's "Query" button (the editor of the search as JSON) when
+`NEXT_PUBLIC_ENVIRONMENT` is `production`, and that value does nothing else; production has never shown it. The demo's
+image is built with `demo` (`demo/frontend.Dockerfile`), so the demo shows the editor; `--build-arg
+NEXT_PUBLIC_ENVIRONMENT=production` hides it again.
+
 **Update.** Build here, copy the new image, set its tag in `images.env`, `docker compose up -d` (only changed services restart).
 **Roll back.** Put the previous tag back and `up -d`; for the front door remove the `import spot.caddy` line and reload Caddy.
 The gate in particular: put back the `spot.caddy` saved before it (`basic_auth`, the browser's box) and reload Caddy; the
