@@ -48,7 +48,7 @@ from .summary import Report
 
 STACK = REPO / "e2e" / "stack.sh"
 HEALTH = {"tagsearch": "http://127.0.0.1:5810/health", "osmquery": "http://127.0.0.1:5811/health",
-          "nlp": "http://127.0.0.1:5812/docs", "chat": "http://127.0.0.1:5813/health"}
+          "nlp": "http://127.0.0.1:5812/health", "chat": "http://127.0.0.1:5813/health"}
 FULL_SETS = (("dev", "both"), ("heldout", "both"), ("dialogues", "chat"))
 
 
