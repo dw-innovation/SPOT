@@ -385,7 +385,7 @@ def demo_feedback(page, report) -> None:
     box.fill("Show me where 50.935173, 6.953101 is at")
     box.press("Enter")
     page.wait_for_function("() => document.querySelectorAll('[role=log] div').length > 1", timeout=120_000)
-    page.wait_for_timeout(2500)
+    page.wait_for_timeout(5000)       # the map flies to the point; the marker shows once it has landed
     text = page.inner_text("body")
     markers = page.locator(".leaflet-overlay-pane path.leaflet-interactive[stroke='#dc2626']").count()
     report.check("DF1 coordinates only: the place is marked, no error, no search",
