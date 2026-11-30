@@ -47,11 +47,18 @@ status.{$ROOT_DOMAIN} {
 	import hsts
 	header X-Robots-Tag "noindex, nofollow"
 	encode zstd gzip
-	@locked not path /_spot-gate/*
+	@locked not path /_spot-gate/* /favicon.ico
 	forward_auth @locked spot-gate:8080 {
 		uri /check
 		header_up X-Gate-Site status
 		header_up -Authorization
+	}
+	# the browser tab's icon (the teal SPOT status icon), also before the password page: the gate answers it
+	handle /favicon.ico {
+		reverse_proxy spot-gate:8080 {
+			header_up X-Gate-Site status
+			header_up -Authorization
+		}
 	}
 	handle /_spot-gate/* {
 		reverse_proxy spot-gate:8080 {
