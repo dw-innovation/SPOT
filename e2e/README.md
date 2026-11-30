@@ -2,7 +2,8 @@
 
 The end-to-end benchmark that lived here (the local stack `stack.sh`, `compose.lodestar.yml`, the
 harness `python -m e2e`, the gold set, the cases and their tests) moved, with its history, to its own
-repository, `kid2-spot-benchmark` (one command: `./bench quick | full | offline | compare`). Its
+repository, `SPOT-benchmark` (`git@github.com:dw-innovation/SPOT-benchmark.git`, cloned as the folder
+`kid2-spot-benchmark` next to this one; one command: `./bench quick | full | offline | compare`). Its
 `e2e/` folder keeps the same layout, so the commands of the old README work from there:
 
 ```
