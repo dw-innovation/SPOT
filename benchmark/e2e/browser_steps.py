@@ -376,6 +376,42 @@ def show_me_a_place(page, report) -> None:
     shot(page, report, "08-show-paris")
 
 
+def demo_feedback(page, report) -> None:
+    """DF1, DF2, DF3 and DF6 (the user's test of the demo, 30 Nov 2026), through the real interface: coordinates
+    only show the place (a marker, no error, no search); then a new request replaces the search (the summary
+    names the new objects, no 'no results' line is left); then a follow-up edits it."""
+    new_search(page)
+    box = page.get_by_placeholder("Describe your search")
+    box.fill("Show me where 50.935173, 6.953101 is at")
+    box.press("Enter")
+    page.wait_for_function("() => document.querySelectorAll('[role=log] div').length > 1", timeout=120_000)
+    page.wait_for_timeout(2500)
+    text = page.inner_text("body")
+    markers = page.locator(".leaflet-overlay-pane path.leaflet-interactive[stroke='#dc2626']").count()
+    report.check("DF1 coordinates only: the place is marked, no error, no search",
+                 markers == 1 and "No results" not in text and not page.get_by_role("dialog").count(),
+                 f"{markers} markers")
+    shot(page, report, "10-df1-coordinates")
+    state = send(page, "I am looking for bars and cafés along the rhine river in cologne", follow_up=True)
+    summary = page.inner_text("body")
+    shot(page, report, "11-df2-new-request")
+    report.check("DF2/DF3 the new request replaces the search: bars, cafes and the river, no stale line",
+                 state in ("results", "empty", "picker") and "No results in the search area" not in summary
+                 and all(w in summary.lower() for w in ("bar", "cafe", "river")),
+                 state)
+    if state == "picker":
+        page.get_by_role("button", name="Continue").click()
+        state = wait_done(page)
+    shot(page, report, "12-df3-results")
+    report.check("DF3 bars and cafes along the Rhine in Cologne are found", state == "results", state)
+    state = send(page, "only the ones with outdoor seating", follow_up=True)
+    report.check("DF2 a follow-up still edits the search", state in ("results", "empty"), state)
+    note_text = page.get_by_test_id("ai-note").first.inner_text()
+    report.check("DF6 the note is one line under the chat input with one link",
+                 "can make mistakes" in note_text and "How it works" not in note_text
+                 and "About the chat assistant" in note_text, note_text[-80:])
+
+
 def unknown_share_link(page, report) -> None:
     response = page.goto(f"{FRONTEND}/no-such-shared-search")
     text = page.inner_text("body")
@@ -402,6 +438,7 @@ def run_all(page, context, report, asked) -> None:
         lambda: area_picker(page, report),
         lambda: new_search(page),
         lambda: athens(page, report, asked),
+        lambda: demo_feedback(page, report),
         lambda: self_harm_button(page, report),
         lambda: unknown_share_link(page, report),
     ]
