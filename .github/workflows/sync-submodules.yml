@@ -1,16 +1,23 @@
 name: Sync Submodules
 
+# Nightly: moves the submodules to their latest main and proposes that as a pull request on the
+# branch chore/sync-submodules. It used to `git add .` and push straight to main.
 on:
   schedule:
     - cron: "0 0 * * *"
   workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
 
 jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repo with submodules
-        uses: actions/checkout@v4
+        # actions/checkout v4.4.0, pinned by commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           submodules: recursive
           token: ${{ secrets.GITHUB_TOKEN }}
@@ -19,14 +26,27 @@ jobs:
         run: |
           git submodule update --init --recursive --remote
 
-      - name: Commit submodule updates
+      - name: The tag list copy follows the tag search submodule
+        run: python3 scripts/tag_list.py
+
+      - name: Propose the update as a pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          paths=$(git config -f .gitmodules --get-regexp '\.path$' | awk '{print $2}')
+          if git diff --quiet -- $paths SPOT_OSM-tag-bundles.csv; then
+            echo "No submodule changes"
+            exit 0
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add .
-          git commit -m "chore: sync submodules" || echo "No changes to commit"
-
-      - name: Push changes
-        run: git push origin HEAD:main
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          git switch -C chore/sync-submodules
+          # Only the submodule pointers and the tag list copy, nothing else the job may have left in the tree.
+          git add -- $paths SPOT_OSM-tag-bundles.csv
+          git commit -m "chore: sync submodules"
+          git push --force origin chore/sync-submodules
+          if [ -z "$(gh pr list --head chore/sync-submodules --state open --json number --jq '.[].number')" ]; then
+            gh pr create --base main --head chore/sync-submodules \
+              --title "chore: sync submodules" \
+              --body "The submodules moved to their latest main (nightly job). Review and merge."
+          fi
