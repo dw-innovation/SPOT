@@ -1,2 +1,6 @@
 volumes/
 .env
+__pycache__/
+
+# Secrets per service (INF22): env/<service>.env, never committed; env/*.env.example are the samples
+env/*.env

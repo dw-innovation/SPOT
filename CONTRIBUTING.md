@@ -12,7 +12,7 @@ We welcome help from developers, designers, journalists, mappers, and curious hu
 - Read this file and the [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
 - One feature that requires the most community support is the tag bundle list that defines what OSM tags are usable in the application.
-  → To help improve the list, please check [SPOT_OSM-tag-bundles.csv](../SPOT_OSM-tag-bundles.csv) and comment in the [pinned issue](https://github.com/dw-innovation/kid2-spot/issues/XXX)
+  → To help improve the list, please check [SPOT_OSM-tag-bundles.csv](https://github.com/dw-innovation/kid2-spot-osm-tag-search-api/blob/main/datasets/SPOT_OSM-tag-bundles.csv) (kept in `kid2-spot-osm-tag-search-api`; its README says how to edit it through a pull request) and comment in the [pinned issue](https://github.com/dw-innovation/kid2-spot/issues/XXX)
 
 ---
 
@@ -36,7 +36,7 @@ Each submodule also contains a `.env.example` you may need to configure.
 - 🎨 Improve the frontend UI
 - 🌐 Translate content / improve accessibility
 - 🧠 Suggest or curate new **OSM tag bundles**
-  → Check [SPOT_OSM-tag-bundles.csv](../SPOT_OSM-tag-bundles.csv)  
+  → Check [SPOT_OSM-tag-bundles.csv](https://github.com/dw-innovation/kid2-spot-osm-tag-search-api/blob/main/datasets/SPOT_OSM-tag-bundles.csv) (kept in `kid2-spot-osm-tag-search-api`; its README says how to edit it through a pull request)  
   → Comment in the [pinned issue](https://github.com/dw-innovation/kid2-spot/issues/XXX)
 
 ---
