@@ -1,17 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import React, { useEffect } from "react";
+import { useEffect } from "react";
 
-import LoadingSpinner from "@/components/LoadingSpinner";
 import {
   fetchNLToSpotQueryTransformation,
   validateSpotQuery,
 } from "@/lib/apiServices";
+import useChatStore from "@/stores/useChatStore";
 import useGlobalStore from "@/stores/useGlobalStore";
 import useMapStore from "@/stores/useMapStore";
 import useSpotQueryStore from "@/stores/useSpotQueryStore";
-
-import AnalyzeAnimation from "../Animation";
-import InputContainer from "../InputContainer";
 
 const NaturalLanguageTransformationStep = () => {
   const nextStep = useGlobalStore((state) => state.nextStep);
@@ -24,9 +21,12 @@ const NaturalLanguageTransformationStep = () => {
   );
   const setErrorType = useGlobalStore((state) => state.setError);
   const toggleDialog = useGlobalStore((state) => state.toggleDialog);
+  const setSearchActive = useGlobalStore((state) => state.setSearchActive);
   const bounds = useMapStore((state) => state.bounds);
+  const setChat = useChatStore((state) => state.setChat);
+  const resetChat = useChatStore((state) => state.reset);
 
-  const { data, error, isSuccess, isError, isFetching } = useQuery({
+  const { data, error, isSuccess, isError } = useQuery({
     queryKey: ["transformNLToSpotQuery", naturalLanguageSentence],
     queryFn: () => fetchNLToSpotQueryTransformation(naturalLanguageSentence),
     enabled: !!naturalLanguageSentence,
@@ -42,6 +42,12 @@ const NaturalLanguageTransformationStep = () => {
       validateSpotQuery(spotQuery)
         .then(() => {
           setSpotQuery(spotQuery);
+          // Only the chat API returns a history; it starts a new chat.
+          if (data.history) {
+            setChat(data.history, data.query);
+          } else {
+            resetChat();
+          }
           if (spotQuery.area.type === "bbox") {
             setSearchAreaBBox([
               bounds[0][1],
@@ -56,7 +62,7 @@ const NaturalLanguageTransformationStep = () => {
           setErrorType(validationError.message, {
             stack: validationError.stack,
           });
-          toggleDialog("inputStepper", false);
+          setSearchActive(false);
           toggleDialog("error");
         });
     }
@@ -64,10 +70,13 @@ const NaturalLanguageTransformationStep = () => {
     isSuccess,
     data,
     setSpotQuery,
+    setChat,
+    resetChat,
     bounds,
     nextStep,
     setErrorType,
     toggleDialog,
+    setSearchActive,
   ]);
 
   useEffect(() => {
@@ -79,25 +88,13 @@ const NaturalLanguageTransformationStep = () => {
         setErrorType("An unexpected error occurred");
       }
 
-      toggleDialog("inputStepper", false);
+      setSearchActive(false);
       toggleDialog("error");
     }
-  }, [isError, error, setErrorType, toggleDialog]);
+  }, [isError, error, setErrorType, toggleDialog, setSearchActive]);
 
-  return (
-    <InputContainer shouldUnmount={isSuccess} title="Analyzing your input">
-      <AnalyzeAnimation
-        sentences={[
-          "Identifying the area in your query",
-          "Determining all objects in your prompt",
-          "Analyzing the connections between the objects",
-          "Hang on, we're almost there!",
-        ]}
-        duration={2500}
-      />
-      {isFetching && <LoadingSpinner size="2.5rem" />}
-    </InputContainer>
-  );
+  // Progress is shown by the status bar above the input.
+  return null;
 };
 
 export default NaturalLanguageTransformationStep;

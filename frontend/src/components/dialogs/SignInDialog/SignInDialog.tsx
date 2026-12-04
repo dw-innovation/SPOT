@@ -5,35 +5,21 @@ import SpotLogo from "@/assets/icons/SpotLogo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import useGlobalStore from "@/stores/useGlobalStore";
 
 import Dialog from "../Dialog";
 
 const DIALOG_NAME = "signIn";
 
-interface Provider {
-  id: string;
-  label: string;
-}
-
-const PROVIDERS: Provider[] = [
-  {
-    id: "github",
-    label: "GitHub",
-  },
-  {
-    id: "google",
-    label: "Google",
-  },
-  {
-    id: "azure-ad",
-    label: "Microsoft SSO (DW)",
-  },
-];
-//const PROVIDERS: Provider[] = [];
-
 const SignInDialog: React.FC = () => {
   const [userName, setUserName] = useState<string>("");
   const [password, setPassword] = useState<string>("");
+  const [email, setEmail] = useState<string>("");
+  const toggleDialog = useGlobalStore((state) => state.toggleDialog);
+  const setDialogData = useGlobalStore((state) => state.setDialogData);
+  const [linkStatus, setLinkStatus] = useState<
+    "idle" | "sending" | "error" | "denied"
+  >("idle");
 
   const handleUserNameChange = (e: ChangeEvent<HTMLInputElement>): void => {
     setUserName(e.target.value);
@@ -52,6 +38,24 @@ const SignInDialog: React.FC = () => {
     });
   };
 
+  const handleSendCode = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!email.trim()) return;
+    setLinkStatus("sending");
+    const result = await signIn("email", {
+      email: email.trim(),
+      redirect: false,
+    });
+    if (!result?.error) {
+      setLinkStatus("idle");
+      setDialogData("signInCode", email.trim());
+      toggleDialog(DIALOG_NAME, false);
+      toggleDialog("signInCode", true);
+      return;
+    }
+    setLinkStatus(result.error === "AccessDenied" ? "denied" : "error");
+  };
+
   return (
     <Dialog
       dialogName={DIALOG_NAME}
@@ -65,25 +69,41 @@ const SignInDialog: React.FC = () => {
             Geospatial search for OpenStreetMap
           </h2>
         </div>
-        {PROVIDERS.length > 0 && (
-          <>
-            {PROVIDERS.map((provider) => (
-              <Button
-                onClick={() => signIn(provider.id)}
-                className="w-full"
-                key={provider.id}
-                variant={"secondary"}
-              >
-                Sign in with {provider.label}
-              </Button>
-            ))}
-            <div className="flex items-center justify-center my-6 w-full">
-              <div className="flex-grow border-t border-[1px] border-gray-300"></div>
-              <span className="mx-4 text-gray-500 font-bold">or</span>
-              <div className="flex-grow border-t border-[1px] border-gray-300"></div>
-            </div>
-          </>
-        )}
+        <form onSubmit={handleSendCode} className="flex w-full flex-col gap-2">
+          <Label className="text-gray-500 font-bold">Email</Label>
+          <Input
+            type="email"
+            name="email"
+            placeholder="you@example.com"
+            onChange={(e) => {
+              setEmail(e.target.value);
+              setLinkStatus("idle");
+            }}
+            value={email}
+          />
+          <Button
+            type="submit"
+            disabled={linkStatus === "sending" || !email.trim()}
+          >
+            Send me a sign-in code
+          </Button>
+          {linkStatus === "denied" && (
+            <p className="text-sm text-red-600">
+              Sign-in codes are not available for this email address yet.
+            </p>
+          )}
+          {linkStatus === "error" && (
+            <p className="text-sm text-red-600">
+              The code could not be sent. Please try again.
+            </p>
+          )}
+        </form>
+
+        <div className="flex items-center justify-center my-4 w-full">
+          <div className="grow border-t border border-gray-300"></div>
+          <span className="mx-4 text-gray-500 font-bold">or</span>
+          <div className="grow border-t border border-gray-300"></div>
+        </div>
 
         <form onSubmit={handleSubmit} className="flex w-full flex-col gap-4">
           <div className="flex w-full flex-col gap-2">
