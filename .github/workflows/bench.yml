@@ -1,0 +1,55 @@
+name: Bench
+
+# The SPOT benchmark's offline check of this repository (SPOT-benchmark, `./bench offline
+# --repo kid2-spot`): the regression cases of the bugs fixed here, each named by its ID when it comes
+# back, and the copies of the IMR schema and the length vectors. It needs SPOT-benchmark on
+# GitHub (readable by this job): until it is there, the job says so and passes.
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  bench-offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      LODESTAR_ROOT: ${{ github.workspace }}
+      LODESTAR_WORK: ${{ runner.temp }}/work
+      SPOT_CHATBOT_DIR: ${{ github.workspace }}/Spot-Chatbot
+    steps:
+      - name: Is SPOT-benchmark on GitHub yet?
+        id: bench
+        run: |
+          if git ls-remote --exit-code https://github.com/dw-innovation/SPOT-benchmark.git HEAD > /dev/null 2>&1; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::This job waits for SPOT-benchmark to be on GitHub (dw-innovation/SPOT-benchmark); until then it checks nothing."
+          fi
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4, pinned by commit
+        if: steps.bench.outputs.ready == 'true'
+        with:
+          path: kid2-spot
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4, pinned by commit
+        if: steps.bench.outputs.ready == 'true'
+        with:
+          repository: dw-innovation/SPOT-benchmark
+          path: kid2-spot-benchmark
+
+      - name: uv (builds the test environments)
+        if: steps.bench.outputs.ready == 'true'
+        run: pipx install uv==0.9.5   # the runner's python3 runs ./bench; uv fetches the Pythons the tests need
+
+      - name: ./bench offline --repo kid2-spot
+        if: steps.bench.outputs.ready == 'true'
+        working-directory: kid2-spot-benchmark
+        run: ./bench offline --repo kid2-spot --name ci
+
+      - name: The summary
+        if: always() && steps.bench.outputs.ready == 'true'
+        run: cat "$LODESTAR_WORK/bench/ci/summary.md" >> "$GITHUB_STEP_SUMMARY" || true
