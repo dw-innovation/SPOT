@@ -3,29 +3,45 @@ import { Session } from "next-auth";
 
 import { anonymizeUser } from "@/lib/anonymizeUser";
 import { persistErrorReport } from "@/lib/errorReporting.server";
+import { REQUEST_ID_HEADER } from "@/lib/requestContext";
+import { serviceAuthHeaders } from "@/lib/serviceToken.server";
 
 type ProxyArgs = {
   route: string;
   url: string;
-  token: string | null;
   body: unknown;
   session: Session | null;
   // Surfaced in the error document to make failures reproducible.
   prompt?: string;
   spotQuery?: unknown;
+  /** Joins this route's error record with the client's and the service's logs. */
+  requestId?: string;
+  /** More headers for the service (the user's agreement, lib/consent.ts). */
+  headers?: Record<string, string>;
+  /** The user's answer, already read: the error record keeps text only with it. */
+  consent?: { agreed: boolean; version?: string };
 };
 
+// 4xx answers that are not about the user's input: the NLP's model wrote a
+// search that does not fit the IMR schema (422 `imrInvalid`), or this app
+// asked for a model the NLP does not have (400 `unknownModel`). Recorded like
+// a 5xx, as model and setup faults.
+export const RECORDED_CLIENT_ERRORS = new Set(["imrInvalid", "unknownModel"]);
+
 // Forward a JSON POST to a backend service and normalise its errors.
-// Upstream 5xx and network failures are persisted server-side; 4xx are
-// user-facing and already reported by the client via setError().
+// Upstream 5xx, network failures and the faults above are persisted
+// server-side; other 4xx are user-facing and reported by the client via
+// setError().
 export const proxyUpstream = async ({
   route,
   url,
-  token,
   body,
   session,
   prompt,
   spotQuery,
+  requestId,
+  headers,
+  consent,
 }: ProxyArgs): Promise<NextResponse> => {
   const report = (
     errorType: string,
@@ -51,7 +67,9 @@ export const proxyUpstream = async ({
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
+        ...serviceAuthHeaders(),
+        ...(requestId ? { [REQUEST_ID_HEADER]: requestId } : {}),
+        ...headers,
       },
       body: JSON.stringify(body),
     });
@@ -59,9 +77,15 @@ export const proxyUpstream = async ({
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
       const message = errorData.message || "Unknown error occurred";
+      // The service's own name for the error ("queryTimeout", "imrInvalid"):
+      // the client shows and records by it.
+      const errorType =
+        typeof errorData.errorType === "string" ? errorData.errorType : undefined;
 
       if (response.status >= 500) {
         await report("upstreamError", message, response.status);
+      } else if (errorType && RECORDED_CLIENT_ERRORS.has(errorType)) {
+        await report(errorType, message, response.status);
       }
 
       return NextResponse.json(
