@@ -3,7 +3,10 @@ import os
 from argparse import ArgumentParser
 
 import pandas as pd
-from app.search_engine.utils import OSMTag, encode, load_model, connect_search_engine
+from app.search_engine.index_meta import meta_for
+from app.search_engine.reindex import document_id, rebuild
+from app.search_engine.search_ops import lowercase_placeholders
+from app.search_engine.utils import SETTINGS, load_model
 from dotenv import load_dotenv
 from elasticsearch import Elasticsearch
 from elasticsearch import helpers

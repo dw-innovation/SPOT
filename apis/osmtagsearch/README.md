@@ -9,11 +9,12 @@ It maps natural language descriptors to relevant **OSM tag bundles**, using a hy
 
 ## 🚀 Quickstart
 
-### Start the virtual environment:
+### Start the service
 
 ```bash
+cp .env.example .env          # every setting has a default; edit what differs
 docker build -t op_semantic_engine:latest .
-docker run -dit -v $(pwd)/model:/app/model -p 80:8080 --env-file .env op_semantic_engine:latest
+docker run -dit -v $(pwd)/model:/app/model -p 8080:8080 --env-file .env op_semantic_engine:latest
 ```
 
 ### Indexing
@@ -47,9 +48,10 @@ python -m tests.validation.osm_tag_validation \
 It is important that tag-imr file should not contain duplicate entries. Run the following code to check the duplicates:
 
 ```bash
-python -m app.search_engine.check_duplicates \
---input_file {e.g. imr-tag-db_v2.jsonl} \
+python -m tests.validation.check_duplicates \
+--input_file datasets/imr-tag-search-indices.jsonl \
 --output_file duplicates.txt
+```
 
 If duplicates.txt is not empty, contact with the data providers at the team.
 
@@ -65,16 +67,52 @@ A sample `docker-compose.yml` with an embedded Elasticsearch service is provided
 
 ## ⚙️ Environment Variables
 
-| Variable | Description |
-|----------|-------------|
-| `ELASTICSEARCH_URL` | URL of the Elasticsearch service (e.g. `http://localhost:9200`). |
-| `ELASTICSEARCH_INDEX` | Name of the index for tag bundle search. |
-| `SENT_TRANSFORMER` | Name of the sentence transformer model used for semantic vector search (e.g. `all-MiniLM-L6-v2`). |
-| `MANUAL_MAPPING` | Path to a static JSON file for manual OSM tag bundle mapping. |
-| `COLOR_MAPPING` | Path to a color-to-tag bundle mapping file (optional). |
-| `PORT` | Port the API will be served on (default: `5000`). |
+All are read once at start by `app/search_engine/settings.py`; each has a default, and a value
+that cannot be read stops the start with a message naming the variable.
 
-> **Note:** These values can be adjusted in the `.env` file. Be sure to define them before running the service.
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `SEARCH_ENGINE_HOST` | `http://localhost:9200` | Elasticsearch URL (`ELASTICSEARCH_URL` is read when this is unset). |
+| `MANUAL_MAPPING` | `manual_mapping_v5` | Index (or alias) of the tag bundles. |
+| `COLOR_MAPPING` | `color_mappings` | Index (or alias) of the colours. |
+| `SEARCH_FUSION_WEIGHT` | `0.2` | How the keyword match (BM25) and the meaning (the cosine of the embeddings) combine (the fused search): per bundle, `w * (its best BM25 / the word's best BM25) + (1 - w) * (its best cosine)`, a score from 0 to 1, each bundle once, ties to the higher cosine; this is `w`. See "How a word is scored". |
+| `SEARCH_NO_MATCH` | `0.425` | A bundle scoring below it is no match, so an invented word answers `[]`; `0` turns it off. Calibrated for the default model; `0.51` for the multilingual one. |
+| `SENT_TRANSFORMER` | `sentence-transformers/all-mpnet-base-v2` | Sentence transformer, a Hugging Face name or a local folder (e.g. `/app/model/all-mpnet-base-v2`); it must give 768 numbers per text, as `es_configs/manual_mapping/mappings.json` expects. |
+| `HEALTH_TIMEOUT_SECONDS` | `5` | Deadline of each `/health` check. |
+| `PORT` | `8080` | Port inside the container (the Dockerfile's command reads it). |
+
+Service token and Elasticsearch sign-in (read where they are used, not by `settings.py`'s defaults table):
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `SERVICE_TOKEN_SECRET` | none | **Secret**, at least 16 characters, shared by the SPOT services. Every route but `/health` needs `Authorization: Bearer <service token>` signed with it; the service does not start without it. `python app/service_auth.py mint --sub monitor --scope monitor --days 90` makes a read-only token for a monitor. |
+| `SERVICE_AUTH` | on | `off` switches the token check off (local development only). |
+| `SEARCH_ENGINE_USER` / `SEARCH_ENGINE_PASSWORD` | `elastic` / none | Sign-in to Elasticsearch, which runs with security on. No password means no sign-in. |
+| `BUNDLE_LIST` | the repository's `datasets/SPOT_OSM-tag-bundles.csv` (`/app/datasets/…` in the image) | The tag list `GET /bundles` serves; read again when the file changes. |
+
+> **Note:** Put them in `.env` (see `.env.example`) or in the container's environment.
+
+### How a word is scored
+
+The index holds one document per descriptor (its name, its embedding, its bundle). One
+`msearch` sends three searches: BM25 on the name (top 200),
+the cosine of the same hits, and the exact cosine of every descriptor (top 100; a script score,
+since the index holds about 10,000 vectors). Each bundle takes its best BM25 and its best cosine,
+and scores `0.2 * BM25 / the word's best BM25 + 0.8 * cosine`; the bundle answers with its best
+descriptor. Measured on the bundle lab's retrieval test with the 932-bundle list (hit@1, before ->
+after): phrases users wrote 0.762 -> 0.778 (held-out 0.734 -> 0.762), iD preset terms 0.439 ->
+0.483, every descriptor still finds its own bundle. A word below `SEARCH_NO_MATCH` is no match:
+the 0.425 keeps 99% of the right first answers and drops about three quarters of invented words.
+
+**The multilingual model.** `SENT_TRANSFORMER=sentence-transformers/paraphrase-multilingual-mpnet-base-v2`
+(768 numbers too, so the mapping stays) with `SEARCH_NO_MATCH=0.51`, then fill the index again with
+that model: non-English words users wrote find their bundle first 0.15 -> 0.45 of the time, English a
+little less often (0.778 -> 0.766). The index records the model it was filled with (`_meta`), and
+`/health` is a 503 naming the mismatch when the service runs another one.
+
+**The analyzer** stays: putting the word splitter first, or adding the word pairs written
+together ("street light" / "streetlight") as a second field, changed nothing measurable on the same
+test (the meaning already joins such pairs), so the index is not rebuilt for it.
 
 ---
 

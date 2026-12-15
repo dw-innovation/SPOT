@@ -248,6 +248,9 @@ def search_color_mapping(word, client, index_name, limit=1):
     """
     Search for color descriptor mappings in the color index using BM25.
 
+    The colour is normalised first (`normalise_colour`); a colour of several words that the
+    index does not know is tried by its last word ("dark blue" finds "blue").
+
     Args:
         word (str): The input color descriptor to search for.
         client (Elasticsearch): Elasticsearch client instance.
@@ -256,20 +259,21 @@ def search_color_mapping(word, client, index_name, limit=1):
 
     Returns:
         dict or None: A dictionary with the matched 'name' and its corresponding 'color_values',
-                      or None if no match is found.
+                      or None if no match is found (the HTTP answer is then null; callers use
+                      the colour as written).
     """
-    resp = client.search(index=index_name,
-                         query=construct_bm25_query(query=word),
-                         source=["name", "color_values"],
-                         request_timeout=30)
+    for candidate in colour_candidates(word):
+        resp = client.search(index=index_name,
+                             query=construct_bm25_query(query=candidate),
+                             source=["name", "color_values"],
+                             request_timeout=30)
 
-    num_docs = resp['hits']['total']['value']
-    if num_docs == 0:
-        print("No document is matched")
-        return None
-    else:
+        if resp['hits']['total']['value'] == 0 or not resp['hits']['hits']:
+            continue
         result = resp['hits']['hits'][:limit][0]
         return {
             "name":  result['_source']['name'],
             "color_values": result['_source']["color_values"],
         }
+    logger.info("search_color_mapping: no colour matched")
+    return None
