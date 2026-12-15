@@ -452,16 +452,16 @@ LIMITS: dict[str, Limit] = {limit.name: limit for limit in [
               r"newest|cheapest|best|most|fewest)\b")),
     Limit(
         "unsupported_attribute",
-        "opening hours, ratings, prices, travel time, views, vehicles and their colours, boats, text "
-        "on walls or signs: \"open after 10 pm\", \"well rated\", \"10 minutes on foot\", \"a red "
+        "how long something is open, ratings, prices, travel time, views, vehicles and their colours, boats, text "
+        "on walls or signs: \"open until midnight\", \"well rated\", \"10 minutes on foot\", \"a red "
         "tram\", \"restaurants on boats\", \"a wall that says ...\"",
-        "Opening hours, ratings, prices, travel times, views, vehicles, boats and text written on "
+        "Opening until a time or late, ratings, prices, travel times, views, vehicles, boats and text written on "
         "walls are not part of SPOT searches.",
         "Leave the detail out and build the rest. A walking or driving time is not a distance; "
         "ask for a distance instead of inventing one. For a vehicle, search where it runs (tram "
         "tracks, a bus stop) without its colour; for a boat, search near the water; for text on a "
         "wall, suggest murals or artworks in the area.",
-        _scan(r"\bopen(?:ing|s)? (?:hours|times|now|late|until|till|after|before|24|on)\b"
+        _scan(r"\bopen(?:ing|s)? (?:late|until|till|before|for)\b"
               r"|\b(?:ratings?|rated|reviews?|prices?|cheap|expensive|affordable)\b"
               r"|\b(?:minutes?|mins?|hours?) (?:walk|drive|away|by|on foot|from)\b|\bwith a view\b"
               r"|\b(?:trams?|buses|bus|trains?|cars?|vans?|trucks?|boats?|ships?)\b(?= in (?:red|white|blue|green|yellow|black|orange|grey|gray|silver|brown|purple)\b)"

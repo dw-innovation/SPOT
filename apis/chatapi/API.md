@@ -178,21 +178,21 @@ field in the `history` you send back. So:
 ### Limits (`limitations`)
 
 Some things cannot be put into a SPOT query, for example a direction ("west of"), a minimum
-distance ("at least 500 m from") or opening hours. The assistant then builds the part it can,
+distance ("at least 500 m from") or how long something is open ("open until midnight"). The assistant then builds the part it can,
 says so in `reply`, and lists what was lost:
 
 ```jsonc
 "limitations": [
   {"category": "superlative", "detail": "the nearest",
    "message": "SPOT returns all matches and cannot rank them (nearest, biggest, most)."},
-  {"category": "unsupported_attribute", "detail": "open after 10 pm",
-   "message": "Opening hours, ratings, prices, travel times and views are not part of SPOT searches."}
+  {"category": "unsupported_attribute", "detail": "open until midnight",
+   "message": "Opening until a time or late, ratings, prices, travel times, views, vehicles, boats and text written on walls are not part of SPOT searches."}
 ]
 ```
 
 `detail` is the user's wording for that part, `message` a fixed English explanation for the
 category. `reply` already mentions these in the user's language, so rendering them is optional;
-a small hint under the reply ("Not included: the nearest, open after 10 pm") with `message` as a
+a small hint under the reply ("Not included: the nearest, open until midnight") with `message` as a
 tooltip works well. The list covers this turn only and is empty on most turns.
 
 | `category` | Example | What happens to the query |
@@ -204,7 +204,7 @@ tooltip works well. The list covers this turn only and is empty on most turns.
 | `min_distance` | "at least 500 m from", "no supermarket nearby" | left out |
 | `alternatives` | "a cafe or a bar" | built with the first option |
 | `superlative` | "the nearest", "the biggest" | left out |
-| `unsupported_attribute` | opening hours, ratings, prices, travel time, views; vehicles and their colours, boats, text on walls or signs | left out |
+| `unsupported_attribute` | how long something is open, ratings, prices, travel time, views; vehicles and their colours, boats, text on walls or signs | left out |
 | `too_many` | more than 5 objects, or more than 3 details on one object | built, but unreliable |
 
 New categories may be added to both tables; treat an unknown one like the generic case
