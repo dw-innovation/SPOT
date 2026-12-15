@@ -5,6 +5,7 @@ import { useSession } from "next-auth/react";
 import React, { useEffect, useState } from "react";
 
 import SpotLogo from "@/assets/icons/SpotLogo";
+import ConsentGate, { useConsentAnswer } from "@/components/Consent";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { trackAction } from "@/lib/utils";
@@ -37,9 +38,14 @@ const NaturalLanguageInputStep = ({ minimal }: Props) => {
   const toggleDialog = useGlobalStore((state) => state.toggleDialog);
   const setSearchActive = useGlobalStore((state) => state.setSearchActive);
 
+  // No message before the user has answered whether what they type is stored.
+  const { agreed } = useConsentAnswer();
+  const unanswered = agreed === null;
+
   const handleSearchTrigger = () => {
-    if (naturalLanguageSentence === "") return;
-    trackAction("inputStepper", "nlTransformation", naturalLanguageSentence);
+    if (naturalLanguageSentence === "" || unanswered) return;
+    // Never the sentence itself: Matomo gets no free text.
+    trackAction("inputStepper", "nlTransformation");
     setShouldUnmount(true);
     setTimeout(() => {
       nextStep();
@@ -155,6 +161,7 @@ const NaturalLanguageInputStep = ({ minimal }: Props) => {
             </span>
           )}
 
+          {sessionData && unanswered && <ConsentGate />}
           <form
             onSubmit={(e) => e.preventDefault()}
             className="flex flex-col gap-6"
@@ -169,11 +176,13 @@ const NaturalLanguageInputStep = ({ minimal }: Props) => {
               value={naturalLanguageSentence}
               onKeyDown={handleKeyPress}
               disabled={!sessionData}
+              maxLength={2000}
+              aria-label="Describe your search"
             />
             {sessionData ? (
               <Button
                 onClick={handleSearchTrigger}
-                disabled={naturalLanguageSentence === ""}
+                disabled={naturalLanguageSentence === "" || unanswered}
                 type="button"
               >
                 <SearchIcon />

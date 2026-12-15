@@ -27,7 +27,27 @@ export type ChatQuery = {
   relations?: ChatRelation[];
 };
 
-export type ChatMessage = { role: "user" | "assistant"; content: string };
+export type ChatMessage = {
+  role: "user" | "assistant";
+  content: string;
+  /** Set by the chat API on a declined turn; sent back unchanged (the lock). */
+  refusal?: string | null;
+  signature?: string;
+};
+
+export type Helpline = { name: string; phone: string; note?: string };
+
+/** The chat API's `refusal` (API.md, "Declined messages"). */
+export type ChatRefusal = {
+  category: string;
+  locked: boolean;
+  url?: string | null;
+  helplines?: Helpline[];
+  /** self_harm only: the minimal record of a flagged message (never its text). */
+  rule?: string | null;
+  matched?: string[];
+  language?: string | null;
+};
 
 /** What /api/transformSentence returns when it uses the chat API. */
 export type ChatTurnResponse = {
