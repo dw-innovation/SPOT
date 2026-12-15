@@ -6,6 +6,7 @@ import {
   fetchNLToSpotQueryTransformation,
   validateSpotQuery,
 } from "@/lib/apiServices";
+import { searchBox } from "@/lib/mapBounds";
 import useChatStore from "@/stores/useChatStore";
 import useGlobalStore from "@/stores/useGlobalStore";
 import useMapStore from "@/stores/useMapStore";
@@ -50,12 +51,7 @@ const NaturalLanguageTransformationStep = () => {
             resetChat();
           }
           if (spotQuery.area.type === "bbox") {
-            setSearchAreaBBox([
-              bounds[0][1],
-              bounds[0][0],
-              bounds[1][1],
-              bounds[1][0],
-            ]);
+            setSearchAreaBBox(searchBox(bounds));
           }
           nextStep();
         })

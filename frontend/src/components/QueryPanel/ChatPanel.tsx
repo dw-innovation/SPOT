@@ -9,6 +9,7 @@ import { fetchChatTurn, sendFlagReport, validateSpotQuery } from "@/lib/apiServi
 import { mergeChatTurn, needsAreaLookup, syncChatQuery } from "@/lib/chat";
 import { FLAG_TEXT } from "@/lib/consent";
 import { helpCardFor } from "@/lib/helpCard";
+import { searchBox } from "@/lib/mapBounds";
 import { trackAction } from "@/lib/utils";
 import useChatStore from "@/stores/useChatStore";
 import useGlobalStore from "@/stores/useGlobalStore";
@@ -203,7 +204,7 @@ const ChatPanel = () => {
         const { bounds } = useMapStore.getState();
         spotQuery.area = {
           type: "bbox",
-          bbox: [bounds[0][1], bounds[0][0], bounds[1][1], bounds[1][0]],
+          bbox: searchBox(bounds),
         };
       }
 

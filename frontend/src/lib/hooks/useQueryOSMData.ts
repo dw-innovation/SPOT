@@ -6,6 +6,7 @@ import useGlobalStore from "@/stores/useGlobalStore";
 import useSpotQueryStore from "@/stores/useSpotQueryStore";
 
 import { fetchOSMData } from "../apiServices";
+import { searchResultOf } from "../chatResult";
 import { setResults } from "../utils";
 
 type Props = {
@@ -63,7 +64,8 @@ const useQueryOSMData = ({
   useEffect(() => {
     if (!hasMounted.current) return;
     if (isSuccess && data) {
-      setResults(data);
+      setResults(data, spotQuery.area);
+      setSearchResult(searchResultOf(data), JSON.stringify(spotQuery));
       if (data.results.features.length === 0) {
         // Still reported through setError so it is tracked, but shown inline:
         // an empty result set is a normal answer, not a reason to interrupt.

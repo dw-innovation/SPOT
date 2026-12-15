@@ -15,8 +15,11 @@ import { twMerge } from "tailwind-merge";
 import usePersistedStore from "@/stores/usePersistedStore";
 import useResultsStore from "@/stores/useResultsStore";
 import { Node, SpotQuery } from "@/types/spotQuery";
+import { Set as ResultSet } from "@/types/stores/ResultsStore.interface";
 
-import { FILL_COLORS } from "./const/colors";
+import { summarizeResults } from "./results";
+import { searchAreaShape } from "./searchArea";
+import { assignSetColors } from "./setColors";
 
 export const cn = (...inputs: ClassValue[]) => {
   return twMerge(clsx(inputs));
@@ -128,64 +131,9 @@ export const capitalize = (str: string) =>
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join(" ");
 
-export const bboxToGeoJSON = (bbox: number[]) => {
-  const [minLon, minLat, maxLon, maxLat] = bbox;
-  return {
-    type: "Feature",
-    geometry: {
-      type: "Polygon",
-      coordinates: [
-        [
-          [minLon, minLat],
-          [maxLon, minLat],
-          [maxLon, maxLat],
-          [minLon, maxLat],
-          [minLon, minLat],
-        ],
-      ],
-    },
-    properties: {},
-  };
-};
-
-export const distanceToMeters = (distanceStr: string): number => {
-  const conversionRates: { [unit: string]: number } = {
-    m: 1,
-    km: 1000,
-    ft: 0.3048,
-    mile: 1609.34,
-    miles: 1609.34,
-    mi: 1609.34,
-    yd: 0.9144,
-    in: 0.0254,
-    cm: 0.01,
-    mm: 0.001,
-  };
-
-  const match = /([\d.]+)\s?([a-zA-Z]*)/.exec(distanceStr);
-
-  if (!match) {
-    throw new Error(`Invalid format: ${distanceStr}`);
-  }
-
-  const valueStr = match[1];
-  const unit = match[2]?.toLowerCase();
-
-  if (!unit) {
-    return parseInt(valueStr);
-  }
-
-  if (!conversionRates[unit]) {
-    throw new Error(`Unknown distance unit: ${unit}`);
-  }
-
-  const value = parseFloat(valueStr);
-  const distanceMeters = value * conversionRates[unit];
-
-  return distanceMeters;
-};
-
-export const setResults = (data: any) => {
+// `area` is the search area the query was sent with: the map draws it rather
+// than the query API's echo, which RESPONSE_AREA=summary leaves out.
+export const setResults = (data: any, area?: SpotQuery["area"]) => {
   const state = useResultsStore.getState();
   const {
     clearGeoJSON,
@@ -203,31 +151,24 @@ export const setResults = (data: any) => {
   clearSpots();
 
   const existingSets = state.sets;
-  const availableColors = FILL_COLORS.filter(
-    (color) => !existingSets.map((set) => set.fillColor).includes(color)
-  );
-  const shuffledColors = [...availableColors].sort(() => Math.random() - 0.5);
+  const names: string[] = data.sets.distinct_sets.map(String);
+  const colors = assignSetColors(names, existingSets);
 
-  const newSets = data.sets.distinct_sets.map((setName: any, index: number) => {
-    const existingSet = existingSets.find((set) => set.name === setName);
-    return {
-      id: index,
-      name: setName,
-      visible: true,
-      highlighted: false,
-      fillColor: existingSet ? existingSet.fillColor : shuffledColors[index],
-    };
-  });
+  const newSets: ResultSet[] = names.map((setName, index) => ({
+    id: String(index),
+    name: setName,
+    display_name: setName,
+    visible: true,
+    highlighted: false,
+    fillColor: colors[index],
+  }));
 
   setSets(newSets);
 
   setGeoJSON(data.results);
-  const parsedGeoJSON =
-    data.area.type === "bbox"
-      ? bboxToGeoJSON(data.area.bbox)
-      : JSON.parse(data.area.geometry);
-
-  setSearchArea(parsedGeoJSON);
+  setSummary(summarizeResults(data));
+  const shape = searchAreaShape(area, data.area);
+  if (shape) setSearchArea(shape as unknown as FeatureCollection);
   setSpots(data.spots);
 };
 
