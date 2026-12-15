@@ -1,63 +1,59 @@
-import os
-from dotenv import load_dotenv
-from tqdm import tqdm
-from loguru import logger
-from elasticsearch import Elasticsearch
+"""Fill the colour index from datasets/colour_bundles.csv (one document per colour descriptor).
+
+    python -m app.search_engine.index_colors [--csv datasets/colour_bundles.csv] [--keep 2]
+
+Each run fills a new version of the index and switches the alias COLOR_MAPPING to it
+(`reindex.rebuild`): running it again no longer appends a second copy of every colour.
+"""
+
+from argparse import ArgumentParser
+
 import pandas as pd
+from dotenv import load_dotenv
+from elasticsearch import Elasticsearch
+from loguru import logger
+
+from app.search_engine.reindex import document_id, rebuild
+from app.search_engine.settings import load_settings
 
 load_dotenv()
 
-if __name__ == '__main__':
-    # Name of the Elasticsearch index to create/populate
-    index_name = 'color_mappings'
+# Keyword type for exact matches of the descriptor
+COLOUR_MAPPINGS = {"properties": {"name": {"type": "keyword"}}}
 
-    es = Elasticsearch(
-        os.getenv("SEARCH_ENGINE_HOST"),  # Elasticsearch endpoint
-        request_timeout = 120
-    )
 
-    # Define the index mapping (structure of stored documents)
-    index_body = {
-        "mappings": {
-            "properties": {
-                "name": {
-                    "type": "keyword"  # Keyword type for exact matches
-                }
-            }
-        }
-    }
+def colour_documents(color_bundles):
+    """(fixed id, document) per colour descriptor of each row of the colour sheet.
 
-    es.indices.create(
-        index=index_name,
-        body=index_body,
-        ignore=[400, 404]
-    )
-
-    color_bundles = pd.read_csv('datasets/colour_bundles.csv')
-    color_bundles = color_bundles.to_dict(orient='records')
-
-    actions = []
-    batch_size = 500
+    A descriptor written twice in one row ("dark red", "apricot") is one document: the copy was
+    the same document twice.
+    """
+    seen = set()
     for color_bundle in color_bundles:
-        color_values = list(map(lambda x: x.strip(),color_bundle['Colour Values'].split(',')))
-        color_descriptors = list(map(lambda x: x.strip(),color_bundle['Colour Descriptors'].split(',')))
+        color_values = [value.strip() for value in color_bundle['Colour Values'].split(',')]
+        for color_descriptor in (d.strip() for d in color_bundle['Colour Descriptors'].split(',')):
+            # Id from descriptor and values: the same descriptor with other values is kept.
+            doc_id = document_id(color_descriptor, *color_values)
+            if doc_id in seen:
+                continue
+            seen.add(doc_id)
+            yield doc_id, {"name": color_descriptor, "color_values": color_values}
 
-        for color_descriptor in tqdm(color_descriptors, total=len(color_descriptors)):
-            doc = {
-                "name": color_descriptor,
-                "color_values": color_values,
-            }
 
-            action = {"index": {"_index": index_name}}
-            actions.append(action)
-            actions.append(doc)
+def index_colours(es, index_name: str, csv_path: str = 'datasets/colour_bundles.csv', keep: int = 2) -> dict:
+    color_bundles = pd.read_csv(csv_path).to_dict(orient='records')
+    result = rebuild(es, index_name, colour_documents(color_bundles), mappings=COLOUR_MAPPINGS, keep=keep)
+    logger.info(f"{result['count']} colours indexed in {result['index']}, now searched as {index_name}.")
+    return result
 
-            if len(actions) == batch_size:
-                es.bulk(index=index_name, operations=actions)
-                actions.clear()
 
-    if len(actions) > 0:
-        es.bulk(index=index_name, operations=actions)
+if __name__ == '__main__':
+    parser = ArgumentParser()
+    parser.add_argument("--csv", default='datasets/colour_bundles.csv')
+    parser.add_argument("--keep", type=int, default=2, help="versions to keep, the new one included")
+    args = parser.parse_args()
 
-    result = es.count(index=index_name)
-    logger.info(f"{result.body['count']} tags indexed.")
+    settings = load_settings()
+    es = Elasticsearch(settings.search_engine_host, request_timeout=120,
+                       **({"basic_auth": settings.basic_auth} if settings.basic_auth else {}))  # Elasticsearch endpoint
+    index_colours(es, settings.color_mapping, args.csv, keep=args.keep)
