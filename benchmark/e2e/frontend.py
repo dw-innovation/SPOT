@@ -22,6 +22,7 @@ from . import net
 from .config import E2E_DIR, Settings
 
 NODE_DIR = E2E_DIR / "node"
+_BRIDGES = itertools.count()   # several bridges in one process (the conversation suite) need distinct container names
 
 
 class BridgeError(Exception):
@@ -51,7 +52,7 @@ class FrontendBridge:
         env.update(self.extra_env)
         if self.settings.node == "docker":
             args = ["docker", "run", "--rm", "-i", "--network", "host", "--name",
-                    f"spot-lodestar-frontend-code-{os.getpid()}", "--user", f"{os.getuid()}:{os.getgid()}"]
+                    f"spot-lodestar-frontend-code-{os.getpid()}-{next(_BRIDGES)}", "--user", f"{os.getuid()}:{os.getgid()}"]
             for key in env:   # the values go through the process environment, not the command line (ps, inspect)
                 args += ["-e", key]
             args += ["-v", f"{self.settings.frontend}:/frontend:ro", "-v", f"{NODE_DIR}:/bridge:ro",

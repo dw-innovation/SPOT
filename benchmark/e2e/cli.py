@@ -29,6 +29,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import cases as case_sets
+from . import conversations
+from . import persona, realconv
 from . import gold
 from . import speed
 from . import real
@@ -295,6 +297,10 @@ def main(argv: list[str] | None = None) -> int:
     speed_cmd.add_argument("--runs", type=int, default=2)
     speed_cmd.add_argument("--limit", type=int, help="only the first N cases")
 
+    conversations.add_arguments(sub)
+    realconv.add_arguments(sub)
+    persona.add_arguments(sub)
+
     sub.add_parser("schema", help="compare every copy of the IMR schema imr.v2 and of the length vectors with the query API's")
 
     browser_cmd = sub.add_parser("browser", help="the real frontend in headless Chromium against the stack")
@@ -305,6 +311,12 @@ def main(argv: list[str] | None = None) -> int:
         from . import browser  # needs Playwright, only for this command
         return browser.main(args.rest)
     settings = load_settings()
+    if args.command == "persona":
+        return persona.command(args, settings, stack_env, commits)
+    if args.command == "real-conversations":
+        return realconv.command(args, settings, stack_env, commits)
+    if args.command == "conversations":
+        return conversations.command(args, settings, stack_env, commits)
     if args.command == "run":
         return cmd_run(args, settings)
     if args.command == "geocode":
