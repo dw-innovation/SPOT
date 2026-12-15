@@ -6,6 +6,8 @@ import OSMQueryStep from "@/components/InputStepper/OSMQueryStep";
 import useChatStore from "@/stores/useChatStore";
 import useGlobalStore from "@/stores/useGlobalStore";
 
+import ResultsNote from "./ResultsNote";
+
 /**
  * The steps of a running search, rendered inline in the query panel.
  *
@@ -26,7 +28,9 @@ const SearchFlow = () => {
       <p className="px-2 py-1.5 text-sm text-red-700 border border-red-200 rounded-md bg-red-50">
         {notice}
       </p>
-    ) : null;
+    ) : (
+      <ResultsNote />
+    );
   }
 
   switch (currentStep) {

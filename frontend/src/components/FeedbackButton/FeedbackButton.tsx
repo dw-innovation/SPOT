@@ -3,8 +3,11 @@ import { CheckIcon } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
 
 import ThumbIcon from "@/assets/icons/ThumbIcon";
+import { CONSENT_TEXT } from "@/lib/consent";
 import { saveFeedback } from "@/lib/feedback";
 import useSaveSession from "@/lib/hooks/useSaveSession";
+import { FEEDBACK_REASONS, FeedbackReason } from "@/lib/interface36";
+import useConsentStore from "@/stores/useConsentStore";
 
 import LoadingSpinner from "../LoadingSpinner";
 import { Button } from "../ui/button";
@@ -19,9 +22,16 @@ const FeedbackButton = () => {
   const [width, setWidth] = useState(0);
   const [height, setHeight] = useState(0);
   const [thumbsFeedback, setThumbsFeedback] = useState<boolean | undefined>();
+  // After a thumbs-down, what was wrong, from a fixed list (never text; kept without the agreement too).
+  const [reasons, setReasons] = useState<FeedbackReason[]>([]);
+  const [reasonsSent, setReasonsSent] = useState(false);
+  const reportUrl = process.env.NEXT_PUBLIC_REPORT_URL;
 
   const ref = useRef<HTMLDivElement>(null);
   const sessionMutation = useSaveSession({});
+  // Without the agreement the thumbs are sent alone: no share link (it holds
+  // the sentence and the search) and no comment.
+  const agreed = useConsentStore((state) => state.agreed) === true;
 
   useEffect(() => {
     if (ref.current) {
@@ -34,11 +44,16 @@ const FeedbackButton = () => {
     mutationFn: async ({
       thumbs,
       textFeedback,
+      reasonIds,
     }: {
       thumbs?: boolean;
       textFeedback?: string;
+      reasonIds?: FeedbackReason[];
     }) => {
-      thumbs && setThumbsFeedback(thumbs);
+      thumbs !== undefined && setThumbsFeedback(thumbs);
+      if (!useConsentStore.getState().agreed) {
+        return saveFeedback(undefined, thumbs, undefined, feedbackID, reasonIds);
+      }
       const link =
         sessionLink ??
         (await sessionMutation.mutateAsync().then((link) => {
@@ -48,7 +63,7 @@ const FeedbackButton = () => {
 
       if (!link) throw new Error("Session link is missing");
 
-      return saveFeedback(link, thumbs, textFeedback, feedbackID);
+      return saveFeedback(link, thumbs, textFeedback, feedbackID, reasonIds);
     },
     onSettled: (id) => {
       if (id) setFeedbackID(id);
@@ -61,6 +76,15 @@ const FeedbackButton = () => {
 
     mutate({ textFeedback: text });
     setSubmitted(true);
+  };
+
+  const toggleReason = (id: FeedbackReason) =>
+    setReasons((current) => (current.includes(id) ? current.filter((r) => r !== id) : [...current, id]));
+
+  const sendReasons = () => {
+    if (!reasons.length || reasonsSent) return;
+    mutate({ reasonIds: reasons });
+    setReasonsSent(true);
   };
 
   return (
@@ -94,6 +118,8 @@ const FeedbackButton = () => {
                 className="text-green-500 hover:text-green-700 disabled:text-gray-500"
                 onClick={() => mutate({ thumbs: true })}
                 disabled={!!feedbackID}
+                aria-label="Yes, I enjoy using SPOT"
+                title="Yes"
               >
                 <ThumbIcon />
               </button>
@@ -101,6 +127,8 @@ const FeedbackButton = () => {
                 className="text-orange-500 hover:text-orange-700 rotate-180 disabled:text-gray-500"
                 onClick={() => mutate({ thumbs: false })}
                 disabled={!!feedbackID}
+                aria-label="No, I do not enjoy using SPOT"
+                title="No"
               >
                 <ThumbIcon />
               </button>
@@ -112,16 +140,51 @@ const FeedbackButton = () => {
           className="bg-white transition-all col-start-2"
           style={{ transform: `translateX(${feedbackID ? 0 : width + 8}px)` }}
         >
+          {thumbsFeedback === false && (
+            <fieldset className="flex flex-col gap-1 p-2 text-sm" data-testid="feedback-reasons">
+              <legend className="font-semibold">What was wrong?</legend>
+              {FEEDBACK_REASONS.map((reason) => (
+                <label key={reason.id} className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={reasons.includes(reason.id)}
+                    disabled={reasonsSent}
+                    onChange={() => toggleReason(reason.id)}
+                  />
+                  {reason.label}
+                </label>
+              ))}
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={sendReasons}
+                disabled={!reasons.length || reasonsSent}
+              >
+                {reasonsSent && <CheckIcon className="mr-1 h-4 w-4" />}
+                Send
+              </Button>
+            </fieldset>
+          )}
+          {reportUrl && (
+            <p className="px-2 text-sm">
+              <a href={reportUrl} target="_blank" rel="noopener noreferrer" className="underline">
+                Report a problem
+              </a>
+            </p>
+          )}
           <form className="flex flex-col p-2 gap-2">
             <textarea
               className="border rounded-sm text-sm p-2"
               value={text}
               onChange={(e) => setText(e.target.value)}
-              disabled={submitted}
+              disabled={submitted || !agreed}
               placeholder={
-                thumbsFeedback
-                  ? "Want to share more? What did you like?"
-                  : "Want to share more? What didn’t you like?"
+                !agreed
+                  ? CONSENT_TEXT.feedbackNeedsConsent
+                  : thumbsFeedback
+                    ? "Want to share more? What did you like?"
+                    : "Want to share more? What didn’t you like?"
               }
             />
             <Button
@@ -129,6 +192,7 @@ const FeedbackButton = () => {
               variant="secondary"
               size="sm"
               onClick={handleTextSubmit}
+              disabled={!agreed}
             >
               {submitted && <CheckIcon className="mr-1 h-4 w-4" />}
               Submit

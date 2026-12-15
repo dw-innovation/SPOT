@@ -17,7 +17,7 @@ const DownloadDialog = () => {
     downloadDialogAsKMLButton,
   } = useStrings();
 
-  const handleSaveClick = (format: "geojson" | "kml") => {
+  const handleSaveClick = (format: "geojson" | "kml" | "geojson-tags") => {
     trackAction("click", "downloadResults", format);
     saveResultsToFile(format);
     toggleDialog(DIALOG_NAME);
@@ -30,12 +30,15 @@ const DownloadDialog = () => {
       dialogDescription={downloadDialogDescription()}
     >
       {downloadDialogInfo()}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button onClick={() => handleSaveClick("geojson")}>
           {downloadDialogAsGeoJSONButton()}
         </Button>
         <Button onClick={() => handleSaveClick("kml")}>
           {downloadDialogAsKMLButton()}
+        </Button>
+        <Button onClick={() => handleSaveClick("geojson-tags")}>
+          GeoJSON with raw OSM tags
         </Button>
       </div>
     </Dialog>

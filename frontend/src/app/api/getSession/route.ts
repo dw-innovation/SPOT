@@ -1,17 +1,6 @@
-import { Db, MongoClient } from "mongodb";
 import { NextRequest, NextResponse } from "next/server";
 
-let cachedDb: Db;
-
-// Function to connect to MongoDB, reusing a cached connection if available
-async function connectToDatabase(): Promise<Db> {
-  if (cachedDb) return cachedDb;
-
-  const client = await MongoClient.connect(process.env.MONGODB_URI || "");
-  const db = client.db(process.env.MONGODB_DBNAME);
-  cachedDb = db;
-  return db;
-}
+import { connectToDatabase, sessionExpired } from "@/lib/db";
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
@@ -33,12 +22,20 @@ export async function GET(req: NextRequest) {
     // Search for the session by its 'id'
     const result = await collection.findOne({ id: id });
 
-    // Send back the found session data or null if not found
+    // An unknown link is a 404 the page can explain, not an empty 200.
+    // An expired link is gone too, even before the TTL index has removed it.
+    if (!result?.settings?.data || sessionExpired(result.date)) {
+      return NextResponse.json(
+        { status: "error", errorType: "sessionNotFound", message: "sessionNotFound" },
+        { status: 404 }
+      );
+    }
+
     return NextResponse.json(
       {
         status: "success",
         message: "sessionFound",
-        data: result?.settings?.data,
+        data: result.settings.data,
       },
       { status: 200 }
     );

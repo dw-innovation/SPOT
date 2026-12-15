@@ -4,6 +4,7 @@ import useStrings from "@/lib/contexts/useStrings";
 import useDisableMapInteraction from "@/stores/useDisableMapInteraction";
 import useResultsStore from "@/stores/useResultsStore";
 
+import HeatmapLegend from "./HeatmapLegend";
 import LegendItem from "./LegendItem";
 import SearchAreaLegend from "./SearchAreaLegend";
 
@@ -27,6 +28,7 @@ const Legend = () => {
           </h4>
           <div className="flex flex-col gap-1">
             {searchArea && <SearchAreaLegend />}
+            <HeatmapLegend />
 
             {sets.map((set, index) => (
               <LegendItem set={set} index={index} key={index} />
