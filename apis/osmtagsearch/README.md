@@ -17,9 +17,61 @@ docker build -t op_semantic_engine:latest .
 docker run -dit -v $(pwd)/model:/app/model -p 8080:8080 --env-file .env op_semantic_engine:latest
 ```
 
+The service listens on `PORT` (default 8080) inside the container. `GET /health` answers 200 once
+Elasticsearch and the model are there, 503 otherwise.
+
+### The tag list (the bundle sheet) and the index file
+
+`datasets/SPOT_OSM-tag-bundles.csv` is **the one tag list of SPOT**: one row per bundle, `index` (the
+bundle id, a UUID), `descriptors` (`pub|bar|tavern`), `area/point`, `core/prop` and `tags`
+(`amenity=bar, amenity=pub`; `AND` joins tags that must all hold, `|` gives alternatives, `=`, `>`
+or `~` is the operator). Every other copy is made from it: the index file here, the umbrella
+repository's `SPOT_OSM-tag-bundles.csv` and the chat's table (generated, with a drift check), and
+the tag editor reads it from this service (`GET /bundles`). `datasets/imr-tag-search-indices.jsonl`
+is made from it, one row per descriptor with the bundle id as `cluster_id`, so search hits name the
+list's own bundles. Never edit the index file by hand.
+
+#### How to edit the tag list
+
+1. Change `datasets/SPOT_OSM-tag-bundles.csv` on a branch: in a text editor or GitHub's web editor
+   (a new bundle gets a new id: `python -c "import uuid; print(uuid.uuid4())"`), or in Excel:
+
+   ```bash
+   python -m app.search_engine.bundle_sheet --to-xlsx tag-list.xlsx     # the list as an Excel file
+   # edit tag-list.xlsx (keep the five columns; other columns are left out), then
+   python -m app.search_engine.bundle_sheet --from-xlsx tag-list.xlsx   # back into the CSV (needs openpyxl)
+   ```
+
+   Excel never goes into the repository: the CSV does, so the pull request shows the rows that
+   changed and nothing else (the rows keep their order; an Excel round trip without edits gives
+   the same file).
+2. Make the index file again and check: `python -m app.search_engine.bundle_sheet`
+   (`--check` writes nothing and exits 1 on a problem).
+3. Open a pull request with both files. Its checks (`.github/workflows/tests.yml`) name every
+   problem by its row, also as a note on that line of the diff: the five columns in their order;
+   an id on every row, a UUID, used once; no empty row and no row without descriptors; a
+   descriptor in one bundle only; every bundle with tags, each tag with an operator, a key and a
+   value; `area/point` empty, `point`, `area` or `area/point`, `core/prop` empty, `core`, `prop` or
+   `core/prop`; the file in its standard form (UTF-8, `\n` line ends, quotes only where needed:
+   `--tidy` rewrites it); and the index file not stale. The run's summary lists the bundles the
+   pull request adds, removes or alters (`--changes <old list>` prints the same locally).
+4. After the merge: reindex (below), and make the copies again (umbrella: `python3
+   scripts/tag_list.py`; chat: `python3 scripts/tag_list.py` in its repository).
+
+```bash
+python -m app.search_engine.bundle_sheet            # check the list, write the index file
+python -m app.search_engine.bundle_sheet --check    # write nothing; exit 1 on a problem or a stale index file
+python -m app.search_engine.bundle_sheet --changes <old list.csv>   # what changed, bundle by bundle
+python -m app.search_engine.bundle_sheet --sheet <other sheet .csv or .xlsx> --out <file.jsonl>
+```
+
+Another sheet given with `--sheet` (an older team sheet) is converted leniently: rows without
+descriptors are skipped; a missing or repeated bundle id, a descriptor in two bundles, or a bundle
+without tags still stops it (`--strict` holds it to all the checks).
+
 ### Indexing
 
-To index manual mappings (e.g. synonym_json_test.json), execute the following command.
+To index the bundles of `datasets/imr-tag-search-indices.jsonl`, execute the following command.
 
 ```bash
 bash scripts/index_manual_mapping.sh        # the bundles (MANUAL_MAPPING, manual_mapping_v5)
@@ -46,7 +98,7 @@ To validate indexing, run the following command by changing the index_name and s
 ```bash
 python -m tests.validation.index_validation \
 --index_name manual_mapping_v4 \
---synonyms tests/search_data/imr-tag-search-indices.jsonl \
+--synonyms datasets/imr-tag-search-indices.jsonl \
 --validate singular
 ```
 
@@ -54,7 +106,7 @@ To check osm tags whether they are correctly defined.
 
 ```bash
 python -m tests.validation.osm_tag_validation \
---input_file {e.g. imr-tag-db_v2.jsonl} >> incorrectly_defined_osm_tags.txt
+--input_file datasets/imr-tag-search-indices.jsonl >> incorrectly_defined_osm_tags.txt
 ```
 
 ### Checking Duplicates
@@ -123,6 +175,27 @@ together ("street light" / "streetlight") as a second field, changed nothing mea
 test (the meaning already joins such pairs), so the index is not rebuilt for it.
 
 ---
+
+## 🔎 Endpoints
+
+- `GET /search_osm_tag_v2?word=<text>&limit=<1–50, default 1>`: the best bundles for a word, each
+  with `imr`, `cluster_id` (the bundle id), `name`, `score` and `descriptors`. A blank word is no
+  match (`[]`); a word over 200 characters or a limit outside 1–50 is a 422.
+- `GET /bundles`: the whole tag list, read-only: `version` (the first 16 hex digits of the list
+  file's sha256, also the `ETag`; `If-None-Match` with it gives a 304), `count` and `bundles`, each
+  with `id`, `name` (its first descriptor), `descriptors`, `tags` (as the list writes them), `imr`
+  (the filters a search hit carries), `area_point`, `core_prop` and `row` (its line in the list).
+  `GET /bundles/<id>`: one bundle (404 `bundleNotFound`). A list that fails its checks is a 503
+  `bundleListUnavailable`, never a partial list.
+- `GET /color_mapping?color=<text>`: the OSM values of a colour, or `null`.
+- `GET /health`: 200 when Elasticsearch and the model answer and the index was filled with the
+  running model, else 503.
+
+Every route but `/health` needs the service token (a `monitor` token too: every route only
+reads). Errors are JSON: `{"status": "error", "errorType": "invalidInput" | "searchUnavailable" |
+"bundleListUnavailable" | "bundleNotFound" | "internalError", "message": "<errorType>: …"}` (422,
+503, 404, 500). The log names the hits and their
+scores for each search; the word itself is logged only at DEBUG level.
 
 ## 🔑 Features
 
