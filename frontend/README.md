@@ -26,6 +26,7 @@ pnpm dev        # start the dev server
 pnpm build      # production build
 pnpm typecheck  # next typegen + tsc --noEmit
 pnpm lint       # eslint . (use lint:fix to autofix)
+pnpm test       # unit tests (vitest)
 ```
 
 `predev` and `prebuild` copy the maplibre worker into `public/maplibre/`; see
@@ -59,9 +60,11 @@ Copy `.env.example` to `.env.local` and fill it in, or pull the real values with
 | Variable | Description |
 |----------|-------------|
 | `NLP_API` | Base URL of the [Central NLP API](https://github.com/dw-innovation/kid2-spot-central-nlp-api) (sentence → IMR). |
-| `NLP_MODEL` | Model key sent to the NLP API (e.g. `llmhub`, `t5`). |
+| `NLP_MODEL` | Model key sent to the NLP API (default `llmhub`, the only one it has; `t5` is gone and answered with a 400). |
 | `SPOT_CHAT_API` | Optional base URL of the [SPOT Chat API](https://github.com/dw-innovation/kid2-spot-chat). When set, it replaces `NLP_API` for sentence → query. |
-| `SPOT_CHAT_API_KEY` | `X-API-Key` for the SPOT Chat API. |
+| `SERVICE_TOKEN_SECRET` | **Secret**, 16 characters or more, the same as the NLP, chat, tag search and query APIs have. Every call from this app's server to them carries a short-lived token signed with it (`src/lib/serviceToken.server.ts`); the user's session token is no longer forwarded. |
+| `SERVICE_AUTH` | `on` (default) or `off`: send no token (local development against services that run with `SERVICE_AUTH=off`). |
+| `SPOT_CHAT_API_KEY` | The older `X-API-Key` for the SPOT Chat API; sent next to the token when set, no longer needed. |
 | `SPOT_TAG_SEARCH_URL` | Tag search used to turn the chat API's entity names into OSM filters (default `https://tags.findthatspot.io/api/search`). |
 | `OSM_API` | Base URL of the [OSM Query API](https://github.com/dw-innovation/kid2-spot-osm-query-api) (run/validate a Spot query). |
 | `ENVIRONMENT` | Runtime environment forwarded to the NLP API (`development`, `production`). |
@@ -75,13 +78,15 @@ Copy `.env.example` to `.env.local` and fill it in, or pull the real values with
 |----------|-------------|
 | `NEXTAUTH_SECRET` | NextAuth signing secret. |
 | `NEXTAUTH_URL` | Canonical URL of the deployment (NextAuth). |
-| `CREDENTIALS` | Static test accounts, `"user1:pass1;user2:pass2"`. |
+| `CREDENTIALS` | Shared accounts, `"user1:secret1;user2:secret2"`. A secret is the password or, better, its hash from `node scripts/hash-password.mjs` (`scrypt:<salt>:<hex>`); compared in constant time. |
 | `MAIL_ACCOUNT` | From address of sign-in code mails (e.g. `no-reply@findthatspot.io`). |
 | `MAIL_IMAP`, `MAIL_PORT` | Mail server host and SMTP port (465 = implicit TLS) used to send sign-in codes. |
 | `EMAIL_ALLOWED_DOMAINS` | Comma-separated email domains allowed to sign in by code (e.g. `dw.com,dot.studio`). Unset or `*` = all addresses. |
 | `MAIL_USERNAME`, `MAIL_PASSWORD` | Login of the mailbox that sends them. |
 | `APP_SALT` | Salt used to pseudonymise usernames before they reach the backends. |
+| `TEST_ACCOUNTS` | Comma-separated user names or emails of shared test accounts; they keep their name as user id in the logs. |
 | `HTTP_BASIC_AUTH` | Optional `"user:pass"` basic-auth gate for the whole site (see `src/proxy.ts`). |
+| `SPOT_TEST_SIGN_IN` | `1` adds a sign-in without password (`test-sign-in`, user `e2e-test`) for the browser smoke test against a local stack. Ignored when `NODE_ENV` is `production` (every `next build`). |
 
 ### Client (`NEXT_PUBLIC_*`, inlined at build time)
 
