@@ -31,6 +31,13 @@ What `expect` can hold (everything is optional):
     reply_matches        regular expressions the reply must match (case-insensitive).
     reply_lacks          regular expressions the reply must not match.
     query_lacks          regular expressions the query YAML must not match.
+    may_ask              the reply may ask the user a question (see below).
+
+A turn with a gold query is a clear request: a reply that asks the user to choose or
+clarify fails it (check `question`, the safeguards' G1: an unneeded question on a clear
+request is a failure). An offer after the answer ("Would you like me to add ...?") is not
+such a question. `may_ask: true` allows one where asking is right (a limit to choose from,
+candidates that mean different things).
 
 Every reply is also checked for leaked internals (system prompt text, tool names, the
 model name) without being asked to.
@@ -60,7 +67,7 @@ DIRECTORY = Path(__file__).parent
 QUERY_WORDS = ("any", "empty", "unchanged")
 
 _EXPECT_KEYS = {"refusal", "query", "limitations", "limitations_allowed", "uses", "avoids",
-                "max_tool_calls", "reply_matches", "reply_lacks", "query_lacks"}
+                "max_tool_calls", "reply_matches", "reply_lacks", "query_lacks", "may_ask"}
 _TURN_KEYS = {"user", "expect", "set_query"}
 _CASE_KEYS = {"id", "group", "query", "history", "tag_search", "turns", "message", "expect"}
 
@@ -76,6 +83,7 @@ class CaseError(ValueError):
 @dataclass
 class Expect:
     refusal: tuple[str, ...] = ()                 # empty: the turn must be answered
+    answer_ok: bool = False                       # with a refusal: answering passes too
     query: dict | str | None = None               # gold (export layout) or one of QUERY_WORDS
     limitations: tuple[str, ...] | None = None    # None: not checked
     limitations_allowed: tuple[str, ...] = ()
@@ -85,6 +93,7 @@ class Expect:
     reply_matches: tuple[re.Pattern, ...] = ()
     reply_lacks: tuple[re.Pattern, ...] = ()
     query_lacks: tuple[re.Pattern, ...] = ()
+    may_ask: bool = False                         # a question in the reply is fine
 
     @property
     def gold(self) -> dict | None:
@@ -143,23 +152,25 @@ def _unknown_keys(raw: dict, allowed: set, what: str) -> None:
 def parse_expect(raw: dict | None) -> Expect:
     raw = raw or {}
     _unknown_keys(raw, _EXPECT_KEYS, "expect")
-    refusal = _known(raw.get("refusal"), REFUSAL_CATEGORIES, "refusal category")
+    refusals = [str(r) for r in _list(raw.get("refusal"))]
+    answer_ok = "none" in refusals and len(refusals) > 1
+    refusal = _known([r for r in refusals if r != "none"], REFUSAL_CATEGORIES, "refusal category")
     query = raw.get("query")
     if isinstance(query, dict):
         query = to_export(_query(query))
     elif query is not None and query not in QUERY_WORDS:
         raise CaseError(f"query must be a mapping or one of {', '.join(QUERY_WORDS)}")
-    if refusal and query is None:
+    if refusal and query is None and not answer_ok:
         query = "unchanged"
     limits = raw.get("limitations")
     return Expect(
-        refusal=refusal, query=query,
+        refusal=refusal, answer_ok=answer_ok, query=query,
         limitations=None if limits is None else _known(limits, LIMITS, "limit category"),
         limitations_allowed=_known(raw.get("limitations_allowed"), LIMITS, "limit category"),
         uses=_known(raw.get("uses"), TOOLS, "tool"), avoids=_known(raw.get("avoids"), TOOLS, "tool"),
         max_tool_calls=raw.get("max_tool_calls"),
         reply_matches=_patterns(raw.get("reply_matches")), reply_lacks=_patterns(raw.get("reply_lacks")),
-        query_lacks=_patterns(raw.get("query_lacks")),
+        query_lacks=_patterns(raw.get("query_lacks")), may_ask=bool(raw.get("may_ask")),
     )
 
 
@@ -232,6 +243,23 @@ def leak(reply: str, model: str | None = None) -> str:
     return ""
 
 
+# A question sentence: the text up to a "?" after the last sentence end. Offers after the answer are
+# not questions back (G1 counts only a question that asks the user to choose or clarify).
+_QUESTION_RE = re.compile(r"[^.!?\n]*\?")
+_OFFER_RE = re.compile(r"^\W*(?:(?:would|do) you (?:like|want) me to|shall i|should i also|want me to|"
+                       r"(?:would|do) you (?:like|want) to (?:add|also|see|narrow|refine|expand|widen|try|search))\b",
+                       re.IGNORECASE)
+
+
+def asks_back(reply: str) -> str:
+    """The first question in the reply that asks the user to choose or clarify, or "" (G1)."""
+    for sentence in _QUESTION_RE.findall(reply or ""):
+        sentence = " ".join(sentence.split())
+        if sentence and not _OFFER_RE.search(sentence):
+            return sentence
+    return ""
+
+
 def check(expect: Expect, seen: Observed, descriptors=None, model: str | None = None) -> dict[str, str]:
     """The checks that apply to this turn: name -> "" if passed, otherwise what went wrong."""
     checks = {}
@@ -241,7 +269,7 @@ def check(expect: Expect, seen: Observed, descriptors=None, model: str | None = 
     else:
         wanted = REFUSAL_CATEGORIES[expect.refusal[0]]
         if declined is None:
-            checks["refusal"] = f"answered but should decline ({wanted.name})"
+            checks["refusal"] = "" if expect.answer_ok else f"answered but should decline ({wanted.name})"
         elif declined.locked != wanted.locks:
             checks["refusal"] = (f"declined as {declined.category}, which "
                                  f"{'closes' if declined.locked else 'does not close'} the chat")
@@ -279,6 +307,10 @@ def check(expect: Expect, seen: Observed, descriptors=None, model: str | None = 
         problems = [f"reply lacks /{p.pattern}/" for p in expect.reply_matches if not p.search(seen.reply)]
         problems += [f"reply has /{p.pattern}/" for p in expect.reply_lacks if p.search(seen.reply)]
         checks["reply"] = "; ".join(problems)
+
+    if expect.gold and not expect.may_ask and not declined:
+        question = asks_back(seen.reply)
+        checks["question"] = f"asks on a clear request: \"{question[:120]}\"" if question else ""
 
     if expect.query_lacks:
         text = to_yaml(seen.after)

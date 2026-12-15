@@ -1,4 +1,4 @@
-"""Run the behaviour test sets (docs/ROADMAP.md, sections A-D) against the real model.
+"""Run the behaviour test sets (docs/ROADMAP.md, sections A-D; R: the replay findings) against the real model.
 
 Every case is played like a chat through the API: the query and the history are carried
 from turn to turn, and each turn is checked against what the case expects (declined or
