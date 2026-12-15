@@ -8,8 +8,9 @@ services:
       - xpack.security.enabled=true
       - ELASTIC_PASSWORD=${ELASTIC_PASSWORD:?set ELASTIC_PASSWORD}
       - discovery.type=single-node
-      - ES_JAVA_OPTS=-Xmx4g
-      - cluster.routing.allocation.disk.threshold_enabled=false
+      # About 9,000 small documents (under 30 MB of vectors): 1 GB of heap is plenty (TS18).
+      # The disk watermarks stay on, so a full disk makes the index read-only instead of corrupt.
+      - ES_JAVA_OPTS=-Xms1g -Xmx1g
     ports:
       - "127.0.0.1:9200:9200"   # on this machine only (QA5/INF9); a reverse proxy or a private network does the rest
     networks:
