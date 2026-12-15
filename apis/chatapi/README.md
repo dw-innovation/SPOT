@@ -110,7 +110,7 @@ Copy `.env.example` to `.env` and fill it in.
 | `LLM_MAX_TOOL_ROUNDS` | Tool-call rounds per message (default `8`). |
 | `LLM_TIMEOUT` | Request timeout in seconds (default `120`). |
 | `LLM_NO_CACHE` | `1` asks a LiteLLM proxy for a fresh answer instead of a stored one (also `--no-cache` on `evaluate.py` and `run_testsets.py`). Use it for test runs: with the cache, a repeated run returns the first run's answers. Leave unset for servers that reject unknown fields. |
-| `LLM_TURN_TIMEOUT` | Limit in seconds for a whole chat turn, all tool rounds together (default off). The API answers 504 when it is reached. While it is set, failed model calls are not retried automatically. |
+| `LLM_TURN_TIMEOUT` | Limit in seconds for a whole chat turn, all tool rounds together. The API default is 45 (below the frontend's 50 s abort), `0` switches it off; the command-line tools have no limit unless set. The tools' own time counts too (a turn ends between two tool calls when nothing is left). The API answers 504 when it is reached. A negative or junk value, like a junk `LLM_TIMEOUT`, `LLM_MAX_TOOL_ROUNDS`, `SPOT_RATE_LIMIT` or `SPOT_GUARD_TIMEOUT`, stops the start with a message naming it. While it is set, failed model calls are not retried automatically. |
 
 ### SPOT tables & services
 
@@ -144,6 +144,7 @@ Copy `.env.example` to `.env` and fill it in.
 | `SPOT_HISTORY_SECRET` | Key for signing the assistant turns in `history`. Unset: derived from `SPOT_API_KEY`; with neither, histories are not signed. |
 | `SPOT_CHAT_ENABLED` | `false` switches `/chat` off (503); the kill switch. Default `true`. |
 | `SPOT_GUARD_MODEL` | A second model that checks every turn after the response and logs whether it agrees. Log-only; off when unset. |
+| `SPOT_GUARD_MODE` | `log` (default): the guard only logs. `block` (not decided yet): the guard reads the turn before the response and declines it with its category (violence, targeting people, crime, hate, self-harm; never off-topic) when the chat model answered; a guard that fails or takes longer than `SPOT_GUARD_TIMEOUT` (default 10 s, and never past what is left of the 49 s of the turn) never blocks. Any other value stops the start. |
 
 Requests are capped (message 2,000 characters, 200 history messages, 256 kB), `history` takes
 only `user` and `assistant` turns, and `model` must be one of `LLM_MODELS`. See "Going public"

@@ -58,7 +58,7 @@ CORS_ORIGINS = [o.strip() for o in os.getenv("SPOT_CORS_ORIGINS", "*").split(","
 # Debug mode shows what a public deployment keeps to itself: /docs, the tool calls of a turn
 # and the configuration in /health.
 DEBUG = os.getenv("SPOT_DEBUG", "").strip().lower() in ("1", "true", "yes")
-RATE_LIMIT = int(os.getenv("SPOT_RATE_LIMIT", "30"))     # /chat calls per minute and user; 0 = off
+RATE_LIMIT = int(number_setting("SPOT_RATE_LIMIT", "30", int, 0, allow_zero=True))     # /chat calls per minute and user; 0 = off
 # The kill switch: false turns /chat off (503) after a restart; /validate and /health stay on.
 CHAT_ENABLED = os.getenv("SPOT_CHAT_ENABLED", "true").strip().lower() not in ("0", "false", "no", "off")
 CHAT_OFF = "The chat assistant is switched off for the moment. You can still build searches in SPOT."

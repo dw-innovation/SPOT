@@ -28,7 +28,7 @@ Interactive docs are at `http://localhost:8000/docs` when `SPOT_DEBUG=1` is set.
 | `SPOT_API_KEY` | the older way: a request may carry the header `X-API-Key: <value>` instead of the token |
 | `SPOT_CORS_ORIGINS` | comma-separated origins for browser calls, default `*` |
 | `SPOT_RATE_LIMIT` | `/chat` calls per minute, default `30`; `0` turns it off. Counted per user if the caller sends the key and an `X-Spot-User` header, otherwise per client address |
-| `LLM_TURN_TIMEOUT` | seconds one `/chat` call may take before it ends with 504; default off. Set it below the timeout of whatever calls this API (`50` for the SPOT frontend). While it is set, failed model calls are not retried automatically |
+| `LLM_TURN_TIMEOUT` | seconds one `/chat` call may take before it ends with 504; default 45 (below the SPOT frontend's 50 s abort; `0` = off). While it is set, failed model calls are not retried automatically |
 | `SPOT_DEBUG` | `1` enables `/docs`, fills `tool_calls` and makes `/health` detailed; off by default |
 
 See "Going public" at the end for what to set on a public server, and "Inside the SPOT
@@ -308,8 +308,8 @@ On 429, 502 and 504, keep the user's message in the input field and let them sen
 ## Notes
 
 - A turn takes a few seconds, since the model may call several tools. Allow at least 60 seconds
-  of client timeout and show a typing indicator. Without `LLM_TURN_TIMEOUT` a turn has no upper
-  limit of its own (up to 8 model calls of up to 120 seconds each).
+  of client timeout and show a typing indicator. A turn ends with a 504 after `LLM_TURN_TIMEOUT` (45 s by default; with `0`
+  a turn has no upper limit of its own: up to 8 model calls of up to 120 seconds each).
 - `query.entities[].id` is stable inside one query, and relations refer to those ids. After a
   deletion, entities are renumbered, so always redraw from the returned query.
 - Cluster entities have `type: "cluster"` with `minPoints` and `maxDistance`.
@@ -355,8 +355,8 @@ otherwise forwards the sentence to the Central NLP API as before. So:
   frontend already has the right value: `anonymizeUser(session)`, the pseudonym it sends to the
   NLP API as `username`. Without the header all users share one limit of 30 messages a minute.
 - The route may run for 60 seconds (`maxDuration`); after that the platform ends it and the
-  user sees "UnknownError". Run this API with `LLM_TURN_TIMEOUT=50` so that a slow turn ends
-  with a 504 and a sentence instead.
+  user sees "UnknownError". The API's default `LLM_TURN_TIMEOUT` of 45 makes a slow turn end
+  with a 504 and a sentence instead, before the frontend's own abort at 50 s.
 - The frontend does not send `model`; the server's `LLM_MODEL` decides.
 
 **From `query` to the query that is run.** `/chat` returns objects and properties by name. The
@@ -421,7 +421,7 @@ matters if real conversations are to be labelled later.
 **Deployment.** The three backend services run from the `docker-compose.yml` of
 `dw-innovation/SPOT` (OSM query on port 3000, NLP on 4000, tag search on 5000); this API
 is not in that file yet and would be a fourth service. Settings for it: `SPOT_API_KEY` (the
-same value as `SPOT_CHAT_API_KEY` in the frontend), `LLM_TURN_TIMEOUT=50`,
+same value as `SPOT_CHAT_API_KEY` in the frontend), `LLM_TURN_TIMEOUT` (45 unless set),
 `SPOT_CORS_ORIGINS` set to the frontend's address (any value other than `*` closes it, since
 no browser calls this API), `SPOT_DEBUG` unset.
 

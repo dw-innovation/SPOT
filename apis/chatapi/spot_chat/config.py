@@ -9,6 +9,7 @@ LLM_REASONING_EFFORT  optional, "low" / "medium" / "high" for reasoning models (
 LLM_MAX_TOOL_ROUNDS   optional, default 8
 LLM_TIMEOUT           optional request timeout in seconds, default 120
 LLM_TURN_TIMEOUT      optional limit in seconds for a whole chat turn (all tool rounds), default off
+                      (0 = off; the API sets 45 when it is unset); a negative value or junk stops the start
 LLM_NO_CACHE          optional, 1 asks a LiteLLM proxy for a fresh answer instead of a cached one
 """
 
@@ -89,9 +90,9 @@ def load_settings() -> Settings:
         models=models,
         temperature=float(temperature) if temperature not in (None, "") else None,
         reasoning_effort=os.getenv("LLM_REASONING_EFFORT") or None,
-        max_tool_rounds=int(os.getenv("LLM_MAX_TOOL_ROUNDS", "8")),
-        timeout=float(os.getenv("LLM_TIMEOUT", "120")),
-        turn_timeout=float(os.getenv("LLM_TURN_TIMEOUT") or 0),
+        max_tool_rounds=number_setting("LLM_MAX_TOOL_ROUNDS", "8", int, 1),
+        timeout=number_setting("LLM_TIMEOUT", "120", float, 0),
+        turn_timeout=number_setting("LLM_TURN_TIMEOUT", "0", float, 0, allow_zero=True),
         no_cache=os.getenv("LLM_NO_CACHE", "").strip().lower() in ("1", "true", "yes"),
     )
 
