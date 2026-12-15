@@ -32,7 +32,7 @@ from .query import (
     warnings_for,
 )
 from .descriptors import get_descriptors, norm, notes_for
-from .policy import LIMITS, REFUSAL_CATEGORIES, Refusal, code_limits, limitation, refusal_for
+from .policy import LIMITS, model_limits, REFUSAL_CATEGORIES, Refusal, code_limits, limitation, refusal_for
 from .schema import OPERATORS, UNITS, as_written
 
 # --------------------------------------------------------------------------- #
@@ -72,8 +72,13 @@ PROPERTY_SCHEMA = {
         },
         "value": {
             "type": "string",
-            "description": "Only if the feature has a value, e.g. 'red', 'glass', '20 m', 'Esso'. "
-                           "Leave out for plain features like 'outdoor seating'.",
+            "description": "Only if the feature has a value, e.g. 'red', 'glass', '20 m', 'Aral'. "
+                           "Leave out for plain features like 'outdoor seating'. For a name, brand or "
+                           "street name that the user says starts with / ends with some letters, write "
+                           "them with one '*' at that end ('Lo*' starts with Lo, '*bahnhof' ends with "
+                           "bahnhof); otherwise only the letters, no '*'. A name is also read in the "
+                           "object's other names and languages, and 'ae'/'ä', 'oe'/'ö', 'ue'/'ü', "
+                           "'ss'/'ß' are the same: give it as the user wrote it.",
         },
     },
     "required": ["name"],
@@ -475,7 +480,7 @@ def _not_a_limit(item: dict) -> bool:
                 "detail": {
                     "type": "string",
                     "description": "The user's words for that part, e.g. 'at least 500 m from', "
-                                   "'open after 10 pm', 'the nearest'.",
+                                   "'at least 500 m from', 'the nearest'.",
                 },
             },
             "required": ["category", "detail"],

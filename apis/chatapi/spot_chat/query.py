@@ -11,7 +11,7 @@ import re
 
 import yaml
 
-from .descriptors import get_descriptors
+from .descriptors import get_descriptors, norm
 from .schema import (
     DEFAULT_CLUSTER_DISTANCE,
     INCLUDE_SPATIAL_TERM,
@@ -128,7 +128,7 @@ def normalize_property(raw) -> dict:
         return {"name": name}
     if key in TEXT_PROPERTIES:
         operator = "~"
-        value = value.strip("*").strip()          # "starts with Zren*" -> "Zren"
+        value = text_value(value)                 # "Zren*" starts with, "*Zren" ends with, "*Zren*" -> "Zren"
     elif operator is None:
         operator = "="
     if operator not in OPERATORS:
@@ -140,9 +140,96 @@ def normalize_property(raw) -> dict:
     return {"name": name, "operator": operator, "value": value}
 
 
+def text_value(value: str) -> str:
+    """A text value as SPOT's query API reads it: one "*" at the end means "starts with", one at the
+    start "ends with"; a "*" on both sides, or in the middle, is just "contains" the letters, so "*Zren*" is
+    "Zren". Only the letters stay otherwise."""
+    text = value.strip()
+    core = text.strip("*").strip()
+    if not core:
+        return text
+    starts, ends = text.endswith("*"), text.startswith("*")
+    if starts and not ends:
+        return core + "*"
+    if ends and not starts:
+        return "*" + core
+    return core
+
+
+def plain_text_values(query: dict) -> dict:
+    """A copy of the query with every text value as the letters alone ("Zren*" -> "Zren"): the official
+    benchmark's gold writes "starts with" and "ends with" as the plain value, so its scorer reads this form."""
+    out = copy.deepcopy(query)
+    for entity in out.get("entities", []):
+        for prop in entity.get("properties", []):
+            if prop.get("operator") == "~" and isinstance(prop.get("value"), str):
+                prop["value"] = prop["value"].strip("*").strip() or prop["value"]
+    return out
+
+
+_DAY_NAMES = {0: ("monday", "mon", "mo"), 1: ("tuesday", "tues", "tue", "tu"), 2: ("wednesday", "wed", "we"),
+              3: ("thursday", "thurs", "thur", "thu", "th"), 4: ("friday", "fri", "fr"),
+              5: ("saturday", "sat", "sa"), 6: ("sunday", "sun", "su")}
+_DAY_OF = {word: number for number, words in _DAY_NAMES.items() for word in words}
+_CLOCK_RE = re.compile(r"^(\d{1,2})(?::(\d{2}))?(am|pm)?$")
+
+
+def opening_need(value: str) -> str:
+    """The opening-hours need of a value, in the form the query API reads: "open now", "open sunday",
+    "open 14:30", "open sunday 14:30" (a day name, English, and a 24-hour time; "3 pm" is read). Raises QueryError
+    for anything else, with the forms that work."""
+    words = [w for w in " ".join(str(value).lower().replace(",", " ").split()).split()
+             if w not in ("open", "on", "at", "is", "from")]
+    tokens, index = [], 0
+    while index < len(words):
+        if index + 1 < len(words) and words[index + 1] in ("am", "pm") and words[index].isdigit():
+            tokens.append(words[index] + words[index + 1])
+            index += 2
+        else:
+            tokens.append(words[index])
+            index += 1
+    day = clock = None
+    is_now = False
+    for token in tokens:
+        match = _CLOCK_RE.match(token)
+        if token == "now":
+            is_now = True
+        elif token in _DAY_OF and day is None:
+            day = _DAY_OF[token]
+        elif match and (match.group(2) or match.group(3)) and clock is None:
+            hour, minute, suffix = int(match.group(1)), int(match.group(2) or 0), match.group(3)
+            if suffix:
+                # 12 am is 00:00, 12 pm is 12:00; an am/pm hour outside 1-12 becomes 99, which fails the
+                # range check below.
+                hour = hour % 12 + (12 if suffix == "pm" else 0) if 1 <= hour <= 12 else 99
+            if hour > 24 or minute > 59:
+                # False: a time out of range (None: no time given); it raises after the loop.
+                clock = False
+            else:
+                clock = f"{hour:02d}:{minute:02d}"
+        else:
+            raise QueryError(f"'{value}' is not an opening-hours need: use 'open now', 'open 14:30', "
+                             "'open sunday' or 'open sunday 14:30' (a weekday name and a time; other dates cannot "
+                             "be searched, report them as a limit)")
+    if clock is False or (not is_now and day is None and clock is None) or (is_now and (day is not None or clock)):
+        raise QueryError(f"'{value}' is not an opening-hours need: use 'open now', 'open 14:30', "
+                         "'open sunday' or 'open sunday 14:30'")
+    if is_now:
+        return "open now"
+    return " ".join(["open", *([_DAY_NAMES[day][0]] if day is not None else []), *([clock] if clock else [])])
+
+
+def _is_opening_hours(spec) -> bool:
+    return any(norm(n) == "opening hours" for n in spec.names)
+
+
 def _apply_property_spec(spec, name: str, operator, value) -> dict:
     """Enforce the value type SPOT's tag table defines for this property."""
     if spec.kind == "flag":                       # fixed value, e.g. "outdoor seating"
+        if value is not None and _is_opening_hours(spec):      # "open now", "open sunday 14:30" (CAP-c4)
+            if re.search(r"24\s*/\s*7|24 hours|around the clock|always", str(value).lower()):
+                return {"name": "open 24/7"}
+            return {"name": name, "operator": "=", "value": opening_need(value)}
         return {"name": name}
     if value is None:
         example = "'20 m' or '3'" if spec.kind == "numeric" else "'red'" if spec.is_colour else "'italian'"
@@ -157,7 +244,7 @@ def _apply_property_spec(spec, name: str, operator, value) -> dict:
             value = normalize_distance(value)     # "20 meters" -> "20 m"
         return {"name": name, "operator": operator, "value": value}
     if spec.operator == "~":
-        value = value.strip("*").strip()          # "starts with Zren*" -> "Zren"
+        value = text_value(value)                 # "Zren*" starts with, "*Zren" ends with, "*Zren*" -> "Zren"
     if spec.is_colour:
         value = value.lower()
     return {"name": name, "operator": spec.operator, "value": value}

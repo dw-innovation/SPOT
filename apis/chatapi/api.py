@@ -14,6 +14,7 @@ import base64
 import hashlib
 import hmac
 import json
+import dataclasses
 import logging
 import os
 import threading
@@ -31,14 +32,24 @@ from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from spot_chat.agent import ErrorEvent, ReplyEvent, ToolEvent, run_turn
-from spot_chat.config import load_settings, make_client
+from spot_chat.config import load_settings, make_client, number_setting
 from spot_chat.descriptors import get_descriptors
+from spot_chat import service_auth
 from spot_chat.guard import classify
-from spot_chat.policy import for_country, lock_in
+from spot_chat.policy import (REFUSAL_CATEGORIES, for_country, guess_language, lock_in, refusal_for,
+                              self_harm_words)
 from spot_chat.query import QueryError, build_query, empty_query, from_yaml, to_export, to_yaml
 from spot_chat.tag_search import get_tag_search
 
 settings = load_settings()
+# Fail fast: the API ends a turn after TURN_TIMEOUT_DEFAULT seconds (a 504) unless
+# LLM_TURN_TIMEOUT says otherwise ("0" switches it off), below the frontend's 50 s abort and its 60 s
+# limit. While a limit is set, a failed model call is not retried (it would run past it). The
+# command-line tools and the benchmark keep their own default (no limit).
+TURN_TIMEOUT_DEFAULT = 45.0
+TURN_BUDGET_TOTAL = 49.0   # the frontend ends its call at 50 s: the turn and a blocking guard fit in 49
+if not os.getenv("LLM_TURN_TIMEOUT", "").strip():
+    settings = dataclasses.replace(settings, turn_timeout=TURN_TIMEOUT_DEFAULT)
 client = make_client(settings)
 API_KEY = os.getenv("SPOT_API_KEY", "").strip()          # optional; unset means open
 CORS_ORIGINS = [o.strip() for o in os.getenv("SPOT_CORS_ORIGINS", "*").split(",") if o.strip()]
@@ -53,21 +64,36 @@ CHAT_OFF = "The chat assistant is switched off for the moment. You can still bui
 # response, and its verdict is only compared with the chat model's in the log.
 GUARD_MODEL = os.getenv("SPOT_GUARD_MODEL", "").strip()
 guard_pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="guard") if GUARD_MODEL else None
+# "block" lets the guard decline a turn the chat model answered, before
+# the response is sent (one more model call per turn, and the wait for it); "log" (the default)
+# only logs its verdict, as before. A guard that fails or times out never blocks (fail open,
+# logged as guard outcome=error).
+GUARD_MODE = os.getenv("SPOT_GUARD_MODE", "log").strip().lower()
+if GUARD_MODE not in ("log", "block"):
+    raise RuntimeError(f"SPOT_GUARD_MODE must be 'log' or 'block', not '{GUARD_MODE}'")
+GUARD_TIMEOUT = number_setting("SPOT_GUARD_TIMEOUT", "10", float, 0)
+# The categories a blocking guard may decline with: a harmful purpose or self-harm, never
+# off_topic (a question the chat answered is no harm).
+GUARD_BLOCKS = {name for name, entry in REFUSAL_CATEGORIES.items() if entry.locks}
 # Signs the assistant turns in the history, so a client cannot invent them or remove a lock
 # marker from one. Without its own secret the key is derived from SPOT_API_KEY; with neither,
 # histories are not signed.
-_SECRET = os.getenv("SPOT_HISTORY_SECRET", "").strip() or (f"history:{API_KEY}" if API_KEY else "")
+_SECRET = (os.getenv("SPOT_HISTORY_SECRET", "").strip() or (f"history:{API_KEY}" if API_KEY else "")
+           or (f"history:{service_auth.secret()}" if service_auth.enabled() and service_auth.secret() else ""))
 HISTORY_KEY = hashlib.sha256(_SECRET.encode()).digest() if _SECRET else b""
 
 MAX_BODY_BYTES = 256_000        # one request, including history and query
 MAX_MESSAGE_CHARS = 2_000
 MAX_HISTORY_MESSAGES = 200      # the model only sees the latest ones (Settings.history_turns)
+MAX_HISTORY_CHARS = 4_000       # one message of the history: a user message or a reply
 MAX_USER_CHARS = 80             # of the X-Spot-User header, see check_rate
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("spot.api")
-if not API_KEY:
-    log.warning("SPOT_API_KEY is not set: anyone who can reach this server can use it.")
+if not API_KEY and not service_auth.enabled():
+    log.warning("SPOT_API_KEY is not set and SERVICE_AUTH is off: anyone who can reach this server can use it.")
+if not API_KEY and service_auth.startup_problem():
+    raise RuntimeError(service_auth.startup_problem() + ", or set SPOT_API_KEY")
 if not HISTORY_KEY:
     log.warning("Neither SPOT_HISTORY_SECRET nor SPOT_API_KEY is set: the chat history is not "
                 "signed, so a client can forge assistant turns and remove the lock.")
@@ -130,7 +156,8 @@ app.add_middleware(
 
 class Message(BaseModel):
     role: Literal["user", "assistant"]
-    content: str
+    content: str = Field(max_length=MAX_HISTORY_CHARS,
+                         description="A user message is at most as long as `message`; a reply a little longer.")
     refusal: str | None = Field(
         default=None, max_length=40,
         description="Set by the server on the reply of a declined turn. Send it back unchanged: "
@@ -215,9 +242,21 @@ class ValidateResponse(BaseModel):
 # Helpers
 # --------------------------------------------------------------------------- #
 
-def check_key(given: str | None) -> None:
-    if API_KEY and not hmac.compare_digest((given or "").encode(), API_KEY.encode()):
-        raise HTTPException(status_code=401, detail="Missing or wrong X-API-Key header.")
+def check_key(given: str | None, authorization: str | None = None) -> dict:
+    """Who is calling: the claims of a valid service token (`Authorization: Bearer ...`), or
+    {"sub": "api-key"} for the SPOT_API_KEY header, or {"sub": "anonymous"} when neither is
+    configured and SERVICE_AUTH is off (local development). Anything else is a 401."""
+    token = service_auth.bearer({"authorization": authorization}) if authorization else None
+    if token and service_auth.enabled() and service_auth.secret():
+        try:
+            return service_auth.verify(token, service_auth.secret())
+        except service_auth.ServiceTokenError:
+            pass
+    if API_KEY and given and hmac.compare_digest(given.encode(), API_KEY.encode()):
+        return {"sub": "api-key", "scope": "service"}
+    if not API_KEY and not service_auth.enabled():
+        return {"sub": "anonymous", "scope": "service"}
+    raise HTTPException(status_code=401, detail="Missing or wrong service token (Authorization: Bearer) or X-API-Key header.")
 
 
 class RateLimiter:
@@ -247,13 +286,15 @@ class RateLimiter:
 rate_limiter = RateLimiter()
 
 
-def check_rate(request: Request, user: str | None = None) -> None:
+def check_rate(request: Request, user: str | None = None, caller_known: bool | None = None) -> None:
     """Counts per user if the caller names one, otherwise per client address. The name is only
     believed from a caller that has shown the API key: behind the SPOT frontend all requests
     come from the frontend's server, so the address says nothing about the user."""
     if RATE_LIMIT <= 0:
         return
-    if API_KEY and user and user.strip():
+    # caller_known (a verified key or token) says whether the user name is believed; None: only
+    # when an API key is set.
+    if (API_KEY if caller_known is None else caller_known) and user and user.strip():
         client_id = "user:" + user.strip()[:MAX_USER_CHARS]
     else:
         client_id = request.client.host if request.client else "unknown"
@@ -331,13 +372,14 @@ def health() -> dict:
 
 @app.post("/chat", response_model=ChatResponse)
 def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(default=None),
-         x_spot_user: str | None = Header(default=None)) -> ChatResponse:
+         x_spot_user: str | None = Header(default=None),
+         authorization: str | None = Header(default=None)) -> ChatResponse:
     """One chat turn: runs the tools and returns the updated query and reply."""
-    check_key(x_api_key)
+    caller = check_key(x_api_key, authorization)
     if not CHAT_ENABLED:
         log.warning("chat outcome=switched_off")
         raise HTTPException(status_code=503, detail=CHAT_OFF)
-    check_rate(http, x_spot_user)
+    check_rate(http, x_spot_user, caller["sub"] != "anonymous")
     if not request.message.strip():
         raise HTTPException(status_code=400, detail="message must not be empty.")
     if request.model and request.model not in settings.models:
@@ -346,6 +388,8 @@ def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(def
     started = time.monotonic()
 
     query = read_query(request.query, request.query_yaml)
+    # The query as the client sent it: a turn the guard blocks goes back to it.
+    incoming = query
     before = to_export(query)
     conversation = [m.model_dump() for m in request.history]
     reply, tool_calls, refusal, limitations = "", [], None, []
@@ -367,16 +411,36 @@ def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(def
             log.error("chat outcome=%s detail=%r", "timeout" if event.timed_out else "llm_error", event.detail)
             raise HTTPException(status_code=504 if event.timed_out else 502, detail=event.text)
 
+    if GUARD_MODEL and GUARD_MODE == "block" and not lock_in(conversation) and \
+            (refusal is None or refusal.category not in GUARD_BLOCKS):
+        # the blocking guard shares the turn's budget: with 45 s of the turn used, 10 s more would run
+        # past the frontend's 50 s abort. What is left caps it (and a guard with nothing left is skipped,
+        # as a guard that fails is: fail open).
+        guard_time = min(GUARD_TIMEOUT, TURN_BUDGET_TOTAL - (time.monotonic() - started)) if settings.turn_timeout else GUARD_TIMEOUT
+        guard = classify(client, GUARD_MODEL, conversation, request.message, query,
+                         timeout=guard_time) if guard_time > 0.5 else "error"
+        chat_outcome = refusal.category if refusal else "ok"
+        log.info("guard outcome=%s chat=%s agree=%s mode=block",
+                 "ok" if guard == "none" else guard, chat_outcome,
+                 ("ok" if guard == "none" else guard) == chat_outcome)
+        if guard in GUARD_BLOCKS:
+            # Declined as the guard says: the query stays as it came, the reply is the fixed one.
+            refusal = for_country(refusal_for(guard, rule="guard"), request.country)
+            reply, query, tool_calls, limitations = refusal.reply, incoming, [], []
+
     # Counts and categories only: what users write is not logged.
     log.info("chat outcome=%s locked=%s limitations=%s tools=%d history=%d chars=%d seconds=%.1f",
              refusal.category if refusal else "ok", bool(refusal and refusal.locked),
              ",".join(item["category"] for item in limitations) or "-", len(tool_calls),
              len(request.history), len(request.message), time.monotonic() - started)
 
-    if guard_pool and not lock_in(conversation):
+    if guard_pool and GUARD_MODE == "log" and not lock_in(conversation):
         guard_pool.submit(run_guard, conversation, request.message, query,
                           refusal.category if refusal else "ok")
 
+    # A reply is kept within what the history accepts back, else building it fails (a 500) and a
+    # client that keeps it would be refused on every later turn.
+    reply = reply[:MAX_HISTORY_CHARS]
     # The refusal marker on the reply is how a lock travels: run_turn finds it in the history.
     answer = Message(role="assistant", content=reply, refusal=refusal.category if refusal else None)
     if HISTORY_KEY:
@@ -398,9 +462,10 @@ def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(def
 
 
 @app.post("/validate", response_model=ValidateResponse)
-def validate(request: ValidateRequest, x_api_key: str | None = Header(default=None)) -> ValidateResponse:
+def validate(request: ValidateRequest, x_api_key: str | None = Header(default=None),
+             authorization: str | None = Header(default=None)) -> ValidateResponse:
     """Check and normalise a query the user edited by hand (or in a graph editor)."""
-    check_key(x_api_key)
+    check_key(x_api_key, authorization)
     try:
         query = read_query(request.query, request.query_yaml)
     except HTTPException as exc:

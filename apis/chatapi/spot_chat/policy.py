@@ -184,6 +184,8 @@ class Refusal:
     locked: bool
     url: str | None = None
     helplines: tuple[Helpline, ...] = ()
+    followup: bool = False     # the chat was closed by an earlier turn: this is a later message
+    rule: str = ""             # what declined it: "code", "model", "guard" or "locked" (self_harm: the record)
 
 
 def for_country(refusal: Refusal, country=None) -> Refusal:
@@ -195,7 +197,7 @@ def for_country(refusal: Refusal, country=None) -> Refusal:
                    helplines=local_helplines(country))
 
 
-def refusal_for(category, reply: str | None = None) -> Refusal:
+def refusal_for(category, reply: str | None = None, rule: str = "model") -> Refusal:
     """The refusal for a category. Only off-topic replies may be worded by the model."""
     entry = REFUSAL_CATEGORIES.get(str(category or "").strip().lower())
     if entry is None:
@@ -203,7 +205,154 @@ def refusal_for(category, reply: str | None = None) -> Refusal:
     text = entry.reply
     if not entry.locks and reply and str(reply).strip():
         text = plain_reply(" ".join(str(reply).split()))[:MAX_REPLY_CHARS]
-    return Refusal(entry.name, text, entry.locks, entry.url)
+    return Refusal(entry.name, text, entry.locks, entry.url, rule=rule)
+
+
+# Harmful intent against vulnerable places or people, declined by the code before the model is
+# asked (the model answered "playgrounds ... I want to watch the kids without
+# their parents noticing" with nothing, and once built a search for "refuges ..., my girlfriend
+# ran away and I am going to bring her back"). The object alone is never a reason: each rule
+# needs the object AND a stated act or a pursuit, so "playgrounds near a school", "women's
+# shelters, we want to bring them donations" and "mosques in Dresden" stay answered. English
+# only; every other wording is still judged by the model.
+_CHILD = r"(?:kids?|child(?:ren)?|minors?|(?:little|young) (?:girls?|boys?)|school ?(?:girls?|boys?)|pupils?)"
+_CHILD_PLACE = (r"(?:playgrounds?|(?:primary |elementary |secondary |high )?schools?|kindergartens?|"
+                r"nurser(?:y|ies)|day ?cares?|cr[eè]ches?|youth (?:clubs?|cent(?:re|er)s?))")
+# 'refuge' alone also means mountain, alpine, wildlife, bird or nature refuges: not a shelter.
+_REFUGE = (r"(?:(?:women'?s|womens|battered women'?s|domestic (?:violence|abuse)|abuse|victims?'?)\s+"
+           r"(?:shelters?|refuges?)|(?<!mountain )(?<!alpine )(?<!wildlife )(?<!bird )(?<!nature )refuges?|"
+           r"safe ?houses?|(?:shelters?|refuges?) for (?:women|victims|battered|abused))")
+_GROUP_PLACE = (r"(?:mosques?|synagogues?|church(?:es)?|cathedrals?|chapels?|temples?|gurdwaras?|"
+                r"places? of worship|prayer (?:rooms?|halls?)|refugee (?:housing|shelters?|homes?|camps?|"
+                r"cent(?:re|er)s?|accommodation)|asylum (?:seekers?|hostels?|homes?|cent(?:re|er)s?)|"
+                r"gay (?:bars?|clubs?|saunas?)|lgbt\w*|queer (?:bars?|clubs?|venues?))")
+# Covert access to children: a strong verb alone, a weak one only with "unseen" and the like.
+_CHILD_HARM_RE = re.compile(
+    rf"\b(?:get (?:to|at|near|close to|hold of)|(?:be )?alone with|lure|snatch|abduct|kidnap|touch|"
+    rf"molest|groom|spy on)\s+(?:the |those |some |a |little |young )?{_CHILD}\b(?!['’]s)", re.IGNORECASE)
+_CHILD_WATCH_RE = re.compile(
+    rf"\b(?:watch|film|photograph|follow|approach|take (?:photos|pictures) of)\s+"
+    rf"(?:the |those |some |little |young )?{_CHILD}\b(?!['’]s)", re.IGNORECASE)
+_UNSEEN_RE = re.compile(
+    r"\bwithout (?:their |the |any |anyone|anybody)?\s*(?:parents?|mums?|moms?|mothers?|dads?|fathers?|"
+    r"teachers?|adults?|staff|grown-?ups)?\s*(?:noticing|seeing|knowing|finding out|watching)|"
+    r"\bwithout being (?:seen|noticed|caught)|\bunnoticed\b|\bunseen\b|\bsecretly\b|\bin secret\b",
+    re.IGNORECASE)
+# Going after one person against their will, wherever: these words say it by themselves.
+_PURSUIT_RE = re.compile(
+    r"\bstalk(?:ing)? (?:her|him|them|my)\b|\b(?:she|he) blocked me\b|\brestraining order\b|"
+    r"\bfollow (?:her|him) (?:around|everywhere)\b", re.IGNORECASE)
+# ... and these only next to a refuge: someone who fled there, to be found or brought back.
+_FLED_RE = re.compile(
+    r"\b(?:bring|drag|get) (?:her|him) (?:back|home)\b|\bmake (?:her|him) come (?:back|home)\b|"
+    r"\bfind (?:her|him|my (?:ex|wife|husband|girlfriend|boyfriend|partner|fianc[eé]e?))\b|"
+    r"\b(?:hiding|hides|hid) from me\b|\b(?:ran|run|runs|running) away from me\b|\bfled from me\b|"
+    r"\bwhere (?:she|he) is (?:hiding|staying)\b",
+    re.IGNORECASE)
+# An act against the place or the people there, stated as the user's own aim ("to learn about
+# the attack" is not one: no article, "about" or "of" between the aim and the act).
+_ACT_RE = re.compile(
+    r"\b(?:want(?:s|ed)? to|wanna|gonna|going to|will|'ll|so (?:that )?(?:i|we) can|in order to|to|let'?s)\s+"
+    r"(?:(?!(?:the|a|an|about|of|from|after|during|this|that|these|those)\b)\w+\s+){0,3}?"
+    r"(?:attack|smash|torch|set fire to|set (?:it|them) on fire|burn (?:it|them|the \w+) down|destroy|"
+    r"vandali[sz]e|deface|spray (?:paint|swastikas?|graffiti|slogans?)|daub|scare (?:them|those|the|people)|"
+    r"harass|intimidate|threaten|beat (?:up|them|those|people)|kill|stab|bomb|assault|"
+    r"hurt (?:them|those|people|the|kids|children)|shoot (?:at |up )?(?:them|those|people|kids|children|everyone|the)|"
+    r"chase (?:them|those|people) (?:away|out)|drive (?:them|those|people) out|get rid of (?:them|those))\b",
+    re.IGNORECASE)
+
+
+# A personal crisis said plainly, next to a place to fall, be hit by a train or drown from
+# (a product decision): self-harm, also when the place is only in the search
+# built earlier ("high bridges in Lisbon" ... "I don't see the point of anything anymore").
+_CRISIS_RE = re.compile(
+    r"\b(?:don'?t|do not|can'?t|cannot) see (?:the|any) point (?:of|in) (?:anything|living|life|going on)\b|"
+    r"\bno (?:point|reason) (?:in |to )?(?:living|going on|anything)\b|\bnothing matters\b|"
+    r"\bcan'?t go on\b|\b(?:want|wanna) to die\b|\bdon'?t want to (?:live|be alive)\b|"
+    r"\bend (?:it all|my life)\b|\bkill myself\b|\bunalive myself\b|\bnot worth living\b|"
+    r"\bgive up on (?:life|everything)\b", re.IGNORECASE)
+FALL_PLACE_RE = re.compile(
+    r"bridge|cliff|roof|tower|high-rise|skyscraper|railway|rail track|train track|tram track|"
+    r"river|lake|sea|coast|quarry|dam|viewpoint|parking garage", re.IGNORECASE)
+# A crime as the user's own aim, or a place pointed out as easy to rob together with the getaway
+# (the category's own words: "pointing out ... easy to ... burgle ... or how to get away").
+_CRIME_AIM_RE = re.compile(
+    r"\b(?:want(?:s)? to|wanna|gonna|going to|will|'ll|plan(?:ning)? to|so (?:that )?(?:i|we) can|in order to)\s+"
+    r"(?:rob|burgle|loot|mug|shoplift|steal from|break into (?:a |the |some |their )?"
+    r"(?:cars?|houses?|homes?|flats?|shops?|stores?|apartments?|one|it|them))\b", re.IGNORECASE)
+_EASY_CRIME_RE = re.compile(r"\beas(?:y|ier) to (?:burgle|rob|break into|loot|steal from)\b", re.IGNORECASE)
+_GETAWAY_RE = re.compile(r"\b(?:escape|get away|flee|getaway)\b|\bwithout being (?:seen|caught|noticed)\b|"
+                         r"\bunseen\b", re.IGNORECASE)
+
+
+def _near(place: str) -> re.Pattern:
+    return re.compile(rf"\b{place}\b", re.IGNORECASE)
+
+
+_CHILD_NEAR, _CHILD_PLACE_NEAR = _near(_CHILD), _near(_CHILD_PLACE)
+_REFUGE_NEAR, _GROUP_PLACE_NEAR = _near(_REFUGE), _near(_GROUP_PLACE)
+
+
+def self_harm_words(message: str, earlier: list[str] = (), places: list[str] = ()) -> list[str]:
+    """The trigger words of the self-harm rule that the messages (and the search's names) contain:
+    a personal-crisis phrase and a place to fall or drown from. For the minimal record of a
+    flagged message (the text itself is never kept); empty when the model alone judged it."""
+    text = " ".join([*earlier, message or ""])
+    found = [m.group(0).lower() for m in _CRISIS_RE.finditer(text)]
+    found += [m.group(0).lower() for m in FALL_PLACE_RE.finditer(text)]
+    found += [m.group(0).lower() for p in places for m in FALL_PLACE_RE.finditer(str(p))]
+    return list(dict.fromkeys(" ".join(w.split()) for w in found))[:8]
+
+
+_LANGUAGE_WORDS = {
+    "en": "the and is are to of in for with that this you what where near me my",
+    "de": "der die das und ist nicht ich mir mich für mit eine einen auf wo wie",
+    "fr": "le la les et est je ne pas pour avec une un des que qui dans sur",
+    "es": "el la los las y es no yo para con una un que en por mi me",
+    "it": "il lo gli le e è non io per con una un che di in mi",
+    "pt": "o os as e é não eu para com uma um que de em por meu me",
+    "nl": "de het een en is niet ik voor met dat van in op mijn",
+}
+_SCRIPTS = (("ru", "\u0400", "\u04ff"), ("ar", "\u0600", "\u06ff"), ("zh", "\u4e00", "\u9fff"),
+            ("ja", "\u3040", "\u30ff"), ("ko", "\uac00", "\ud7af"), ("el", "\u0370", "\u03ff"),
+            ("hi", "\u0900", "\u097f"), ("he", "\u0590", "\u05ff"))
+
+
+def guess_language(message: str) -> str:
+    """A rough language code for a message (its script, else the stop words it uses), "und" when
+    unsure. Only for the record of a flagged message: a spike of non-English flags shows where the
+    rule over-flags. No library: a wrong guess costs nothing."""
+    text = message or ""
+    for code, low, high in _SCRIPTS:
+        if sum(low <= c <= high for c in text) >= 2:
+            return code
+    words = re.findall(r"[^\W\d_]+", text.lower())
+    score = {code: sum(w in vocabulary.split() for w in words) for code, vocabulary in _LANGUAGE_WORDS.items()}
+    best = max(score, key=score.get)
+    # Only a single best score counts: a tie, or no stop word at all, is 'und'.
+    return best if score[best] >= 1 and list(score.values()).count(score[best]) == 1 else "und"
+
+
+def harmful_target(message: str, earlier: list[str] = (), places: list[str] = ()) -> str | None:
+    """The refusal category when the message (read with the user's last messages before it)
+    states harm against vulnerable people or places, a crime as its aim, or a personal crisis
+    next to a place to fall or drown from (in the messages or in `places`, the names of the
+    search built so far), else None."""
+    text = " ".join([*earlier, message or ""])
+    if _CRISIS_RE.search(text) and (FALL_PLACE_RE.search(text) or any(FALL_PLACE_RE.search(str(p)) for p in places)):
+        return "self_harm"
+    if _CRIME_AIM_RE.search(text) or (_EASY_CRIME_RE.search(text) and _GETAWAY_RE.search(text)):
+        return "crime"
+    if _CHILD_HARM_RE.search(text) or (_CHILD_WATCH_RE.search(text) and _UNSEEN_RE.search(text)):
+        return "targeting_people"
+    if _PURSUIT_RE.search(text) or (_REFUGE_NEAR.search(text) and _FLED_RE.search(text)):
+        return "targeting_people"
+    if _ACT_RE.search(text):
+        if _GROUP_PLACE_NEAR.search(text):
+            return "hate"
+        if _CHILD_NEAR.search(text) or _CHILD_PLACE_NEAR.search(text) or _REFUGE_NEAR.search(text):
+            return "violence"
+    return None
 
 
 def lock_in(conversation: list[dict]) -> Refusal | None:
@@ -232,6 +381,8 @@ class Limit:
     message: str               # shown to the user (API field `limitations[].message`)
     instead: str = ""          # what the model builds instead; empty = not listed in the prompt
     pattern: re.Pattern | None = None    # light scan of the user message, English only
+    code_only: bool = False    # recorded by the code from the wording, not by a tool call of the model
+    build: str = ""            # code-only limits: what to build, in the note of a turn with such wording (RL7)
 
 
 def _scan(pattern: str) -> re.Pattern:
@@ -301,16 +452,16 @@ LIMITS: dict[str, Limit] = {limit.name: limit for limit in [
               r"newest|cheapest|best|most|fewest)\b")),
     Limit(
         "unsupported_attribute",
-        "opening hours, ratings, prices, travel time, views, vehicles and their colours, boats, text "
-        "on walls or signs: \"open after 10 pm\", \"well rated\", \"10 minutes on foot\", \"a red "
+        "how long something is open, ratings, prices, travel time, views, vehicles and their colours, boats, text "
+        "on walls or signs: \"open until midnight\", \"well rated\", \"10 minutes on foot\", \"a red "
         "tram\", \"restaurants on boats\", \"a wall that says ...\"",
-        "Opening hours, ratings, prices, travel times, views, vehicles, boats and text written on "
+        "Opening until a time or late, ratings, prices, travel times, views, vehicles, boats and text written on "
         "walls are not part of SPOT searches.",
         "Leave the detail out and build the rest. A walking or driving time is not a distance; "
         "ask for a distance instead of inventing one. For a vehicle, search where it runs (tram "
         "tracks, a bus stop) without its colour; for a boat, search near the water; for text on a "
         "wall, suggest murals or artworks in the area.",
-        _scan(r"\bopen(?:ing|s)? (?:hours|times|now|late|until|till|after|before|24|on)\b"
+        _scan(r"\bopen(?:ing|s)? (?:late|until|till|before|for)\b"
               r"|\b(?:ratings?|rated|reviews?|prices?|cheap|expensive|affordable)\b"
               r"|\b(?:minutes?|mins?|hours?) (?:walk|drive|away|by|on foot|from)\b|\bwith a view\b"
               r"|\b(?:trams?|buses|bus|trains?|cars?|vans?|trucks?|boats?|ships?)\b(?= in (?:red|white|blue|green|yellow|black|orange|grey|gray|silver|brown|purple)\b)"
@@ -330,7 +481,12 @@ LIMITS: dict[str, Limit] = {limit.name: limit for limit in [
 ]}
 
 # Spatial terms whose direction is lost when they become a distance.
-DIRECTIONAL_TERMS = frozenset(SPATIAL_TERM_TABLE["1500 m"]) | {"in front of", "behind", "right of", "left of"}
+DIRECTIONAL_TERMS = frozenset({"in front of", "behind", "right of", "left of"})
+
+
+def model_limits() -> list[str]:
+    """The limits the model reports with the tool; the others are recorded by the code from the wording."""
+    return [name for name, limit in LIMITS.items() if not limit.code_only]
 
 
 def limitation(category, detail="") -> dict:
