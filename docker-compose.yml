@@ -27,10 +27,13 @@ services:
       - "4000:8080"
     restart: "always"
     env_file:
-      - ./.env
-    volumes:
-      - ./volumes/data:/app/data
-      - ./aws_config:/root/.aws
+      - ./env/central_nlp.env
+    # No host folder over /app/data: the system prompt is the image's, so a prompt change in
+    # git deploys with the image (INF6). /health shows the prompt's sha256. To try another
+    # prompt, mount one file read-only and point PROMPT_FILE at it, e.g.
+    #   volumes: ["./prompt.txt:/app/prompt-override.txt:ro"]
+    #   environment: PROMPT_FILE: /app/prompt-override.txt
+    # The AWS config mount went with the SageMaker path (NLP25).
     environment:
       SEARCH_ENDPOINT: "http://osmtagsearch:8080/search_osm_tag_v2"
       http_proxy: "${SPOT_HTTP_PROXY:-}"
