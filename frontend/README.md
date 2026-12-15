@@ -60,6 +60,9 @@ Copy `.env.example` to `.env.local` and fill it in, or pull the real values with
 |----------|-------------|
 | `NLP_API` | Base URL of the [Central NLP API](https://github.com/dw-innovation/kid2-spot-central-nlp-api) (sentence → IMR). |
 | `NLP_MODEL` | Model key sent to the NLP API (e.g. `llmhub`, `t5`). |
+| `SPOT_CHAT_API` | Optional base URL of the [SPOT Chat API](https://github.com/dw-innovation/kid2-spot-chat). When set, it replaces `NLP_API` for sentence → query. |
+| `SPOT_CHAT_API_KEY` | `X-API-Key` for the SPOT Chat API. |
+| `SPOT_TAG_SEARCH_URL` | Tag search used to turn the chat API's entity names into OSM filters (default `https://tags.findthatspot.io/api/search`). |
 | `OSM_API` | Base URL of the [OSM Query API](https://github.com/dw-innovation/kid2-spot-osm-query-api) (run/validate a Spot query). |
 | `ENVIRONMENT` | Runtime environment forwarded to the NLP API (`development`, `production`). |
 | `MONGODB_URI` | MongoDB connection string for saved sessions and error reports. |
@@ -73,10 +76,11 @@ Copy `.env.example` to `.env.local` and fill it in, or pull the real values with
 | `NEXTAUTH_SECRET` | NextAuth signing secret. |
 | `NEXTAUTH_URL` | Canonical URL of the deployment (NextAuth). |
 | `CREDENTIALS` | Static test accounts, `"user1:pass1;user2:pass2"`. |
+| `MAIL_ACCOUNT` | From address of sign-in code mails (e.g. `no-reply@findthatspot.io`). |
+| `MAIL_IMAP`, `MAIL_PORT` | Mail server host and SMTP port (465 = implicit TLS) used to send sign-in codes. |
+| `EMAIL_ALLOWED_DOMAINS` | Comma-separated email domains allowed to sign in by code (e.g. `dw.com,dot.studio`). Unset or `*` = all addresses. |
+| `MAIL_USERNAME`, `MAIL_PASSWORD` | Login of the mailbox that sends them. |
 | `APP_SALT` | Salt used to pseudonymise usernames before they reach the backends. |
-| `AZURE_AD_CLIENT_ID`, `AZURE_AD_CLIENT_SECRET`, `AZURE_AD_TENANT_ID` | Azure AD provider. |
-| `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET` | GitHub provider. |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google provider. |
 | `HTTP_BASIC_AUTH` | Optional `"user:pass"` basic-auth gate for the whole site (see `src/proxy.ts`). |
 
 ### Client (`NEXT_PUBLIC_*`, inlined at build time)

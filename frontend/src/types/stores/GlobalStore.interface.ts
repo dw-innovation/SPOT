@@ -13,6 +13,7 @@ export const DIALOG_NAMES = [
   "info",
   "entityEditor",
   "signIn",
+  "signInCode",
   "maintenance",
 ] as const;
 
@@ -22,6 +23,8 @@ export type DialogName = (typeof DIALOG_NAMES)[number];
 type DialogDataMap = {
   entityEditor: { id: number };
   info: string;
+  /** Email address the sign-in code was sent to. */
+  signInCode: string;
 };
 
 export type DialogWithData = keyof DialogDataMap;
@@ -33,11 +36,25 @@ export type Dialogs = {
   };
 };
 
+export type StepName =
+  | "naturalLanguageInput"
+  | "naturalLanguageTransformation"
+  | "areaSelector"
+  | "mapQuery";
+
 export default interface GlobalStoreInterface {
   currentStep: number;
   nextStep: () => void;
   /** Returns the stepper to its first step. */
   resetSteps: () => void;
+  goToStep: (name: StepName) => void;
+  /**
+   * Whether a search is currently running its steps. The steps render inline
+   * in the query panel, so this replaces the inputStepper dialog's open state
+   * as the signal that the flow is in progress.
+   */
+  searchActive: boolean;
+  setSearchActive: (active: boolean) => void;
   view: "map" | "data";
   setView: (view: "map" | "data") => void;
   showSuggestions: boolean;

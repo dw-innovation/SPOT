@@ -12,11 +12,15 @@ import SearchCurrentViewButton from "@/components/SearchCurrentViewButton";
 
 const MapInterface = () => (
   <>
-    <div className="absolute top-0 left-0 z-[400] flex items-start justify-between !font-sans p-2">
+    <div className="absolute top-0 bottom-0 left-0 z-[400] flex items-stretch !font-sans p-2">
       <QueryPanel />
     </div>
 
-    <div className="absolute top-0 left-0 z-[400] flex items-center justify-center w-full p-2">
+    {/* Centred on its own rather than inside a w-full flex row: that row was
+        an invisible bar across the whole top of the map, and since it comes
+        after the query panel at the same z-index it swallowed every click in
+        that band — including the panel's "New search" button. */}
+    <div className="absolute top-0 left-1/2 -translate-x-1/2 z-[400] p-2">
       <SearchCurrentViewButton />
     </div>
 
@@ -35,14 +39,12 @@ const MapInterface = () => (
       </div>
     </div>
 
-    <div className="absolute bottom-0 left-0 z-[400] flex items-end gap-2 justify-between p-2">
-      <MapLegend />
-      <div className="flex gap-1">
-        <LayerSelector />
-      </div>
-    </div>
 
-    <div className="absolute bottom-0 right-0 z-[400] p-2">
+    {/* The legend and layer selector stack above the footer; the bottom-left
+        corner belongs to the query panel now that it spans the column. */}
+    <div className="absolute bottom-0 right-0 z-[400] flex flex-col items-end gap-2 !font-sans p-2">
+      <LayerSelector />
+      <MapLegend />
       <Footer />
     </div>
   </>
