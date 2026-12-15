@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useMap } from "react-leaflet";
 
+import { searchBox } from "@/lib/mapBounds";
 import useGlobalStore from "@/stores/useGlobalStore";
 import useMapStore from "@/stores/useMapStore";
 import useSpotQueryStore from "@/stores/useSpotQueryStore";
@@ -64,12 +65,7 @@ const MapEvents = () => {
   useEffect(() => {
     if (searchArea === "bbox") {
       try {
-        setSearchAreaBBox([
-          bounds[0][1],
-          bounds[0][0],
-          bounds[1][1],
-          bounds[1][0],
-        ]);
+        setSearchAreaBBox(searchBox(bounds));
       } catch (e) {}
     }
   }, [bounds, searchArea, setSearchAreaBBox]);

@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 
 import { trackError } from "@/lib/apiServices";
+import { crashContext } from "@/lib/errorContext";
 
 // Last-resort boundary: catches errors thrown by the root layout itself.
 // Must render its own <html>/<body> since the layout is gone.
@@ -19,6 +20,7 @@ const GlobalError = ({
       severity: "error",
       message: error.message,
       stack: error.stack ?? error.digest,
+      ...crashContext(),
     });
   }, [error]);
 

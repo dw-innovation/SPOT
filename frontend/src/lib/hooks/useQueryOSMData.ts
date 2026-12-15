@@ -6,6 +6,7 @@ import useGlobalStore from "@/stores/useGlobalStore";
 import useSpotQueryStore from "@/stores/useSpotQueryStore";
 
 import { fetchOSMData } from "../apiServices";
+import { searchResultOf } from "../chatResult";
 import { setResults } from "../utils";
 
 type Props = {
@@ -30,12 +31,19 @@ const useQueryOSMData = ({
   const setError = useGlobalStore((state) => state.setError);
   const toggleDialog = useGlobalStore((state) => state.toggleDialog);
   const setNotice = useChatStore((state) => state.setNotice);
+  const setSearchResult = useChatStore((state) => state.setSearchResult);
 
   const queryKey: QueryKey = ["osmData", JSON.stringify(spotQuery)];
 
   const queryResult = useQuery<OSMData, Error>({
     queryKey,
-    queryFn: () => fetchOSMData({ spotQuery }),
+    // The signal lets the X in the status box abort the query (searchControl.stopSearch).
+    queryFn: ({ signal }) =>
+      fetchOSMData({
+        spotQuery,
+        prompt: useSpotQueryStore.getState().naturalLanguageSentence,
+        signal,
+      }),
     enabled: false,
     retry: false,
   });
@@ -56,7 +64,8 @@ const useQueryOSMData = ({
   useEffect(() => {
     if (!hasMounted.current) return;
     if (isSuccess && data) {
-      setResults(data);
+      setResults(data, spotQuery.area);
+      setSearchResult(searchResultOf(data), JSON.stringify(spotQuery));
       if (data.results.features.length === 0) {
         // Still reported through setError so it is tracked, but shown inline:
         // an empty result set is a normal answer, not a reason to interrupt.

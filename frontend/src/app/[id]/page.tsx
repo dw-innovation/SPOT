@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import React from "react";
 
 import SessionInitializer from "@/components/SessionInitializer";
@@ -14,8 +15,9 @@ type Props = {
 const SessionPage = async ({ params }: Props) => {
   const { id } = await params;
   const {
-    props: { data },
+    props: { data, notFound: unknownLink },
   } = await getSession(id || "");
+  if (unknownLink) notFound();
 
   return (
     <>

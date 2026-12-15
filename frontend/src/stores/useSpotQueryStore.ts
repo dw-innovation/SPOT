@@ -1,10 +1,12 @@
 import { create } from "zustand";
 
 import { initialSpotQuery } from "@/lib/const/spotQuery";
+import { sendSignal } from "@/lib/signals";
 import {
   addRuleOrGroup,
   removeRuleOrGroup,
   switchOperatorAtPath,
+  updateClusterSetting,
   updateNodeDisplayName,
   updateRuleValue,
   updateSearchAreaName,
@@ -59,6 +61,12 @@ const useSpotQueryStore = create<SpotQueryInterface>((set) => ({
   updateNodeDisplayName: (nodeId, displayName) => {
     set((state) => ({
       spotQuery: updateNodeDisplayName(state.spotQuery, nodeId, displayName),
+    }));
+  },
+  updateClusterSetting: (nodeId, field, raw) => {
+    sendSignal("handEdit");
+    set((state) => ({
+      spotQuery: updateClusterSetting(state.spotQuery, nodeId, field, raw),
     }));
   },
   switchOperatorAtPath: (nodeId, pathString) => {

@@ -1,5 +1,6 @@
-from .construct_nwrs import construct_nwr_cte
-from .construct_cluster import construct_cluster_cte
+from ..errors import SpotQueryError
+from .construct_nwrs import construct_nwr_cte, construct_nwr_query
+from .construct_cluster import construct_cluster_cte, construct_cluster_query
 
 
 def construct_ctes(spot_query):
@@ -34,7 +35,7 @@ def construct_cte(node):
         to the node type ("cluster" or "nwr").
 
     Raises:
-        ValueError: If the node type is unsupported (not handled).
+        SpotQueryError: "unknownNodeType" (a ValueError) if the node type is neither.
     """
     # Get the type of the node
     type = node["type"]
@@ -45,3 +46,21 @@ def construct_cte(node):
 
     elif type == "nwr":
         return construct_nwr_cte(node)
+
+    # used to fall through and return None, which ended as an empty query (a 500)
+    raise SpotQueryError("unknownNodeType", f"'{type}' is neither 'nwr' nor 'cluster'")
+
+
+def construct_node_query(node):
+    """The query behind a node's CTE (what `construct_cte` wraps as `<id> AS (...)`), for the node
+    types "cluster" and "nwr"; the same error for any other type.
+
+    A node that takes part in a relation can be made a temporary table from it instead of a CTE
+    (`lib/constructor.py`).
+    """
+    type = node["type"]
+    if type == "cluster":
+        return construct_cluster_query(node)
+    if type == "nwr":
+        return construct_nwr_query(node)
+    raise SpotQueryError("unknownNodeType", f"'{type}' is neither 'nwr' nor 'cluster'")
