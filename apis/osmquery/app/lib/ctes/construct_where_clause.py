@@ -54,18 +54,20 @@ IGNORED_IN_NAMES_SQL = "[^[:alnum:]]"
 
 
 def sanitize_for_regex(value):
-    """
-    Cleans a string by removing all non-alphanumeric characters,
-    for safe use in SQL regex expressions.
+    """The value without the characters a "~" test ignores (`IGNORED_IN_NAMES_SQL`), in Python.
+
+    Letters and digits of every script stay: "Café" stays "Café", "Кафе Москва" becomes
+    "КафеМосква". It used to keep only A-Z and 0-9, so "Café" became "Caf" (and found "Cafe"),
+    and a Cyrillic or Greek name became "", which matched every object with the key.
 
     Args:
-        value (str or any): The string to sanitize. Non-string values are returned as-is.
+        value (str or any): The string to clean. Non-string values are returned as-is.
 
     Returns:
-        str or original type: The sanitized string or original input if not a string.
+        str or original type: The cleaned string or original input if not a string.
     """
     if isinstance(value, str):
-        return re.sub(r'[^A-Za-z0-9]', '', value)
+        return "".join(character for character in value if character.isalnum())
     return value
 
 
@@ -363,13 +365,7 @@ def construct_filter(filter, tokens=False):
         )
 
     if operator == "~":
-        value = sanitize_for_regex(value)
-        sql_template = sql.SQL(
-            "LOWER(REGEXP_REPLACE(tags->>{key}, '[^A-Za-z0-9]', '', 'g')) ~ LOWER({value})"
-        ).format(
-            key=sql.Literal(key),
-            value=sql.Literal(value)
-        )
+        sql_template = contains_text_sql(key, value)
 
     elif operator in [">", "<"]:
         # a length key compares in metres, whatever unit the tag uses; any other key compares
