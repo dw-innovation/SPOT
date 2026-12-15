@@ -13,7 +13,7 @@ const Interface = () => {
 
   return (
     <div className="relative flex flex-col h-full">
-      <div className="pb-3">
+      <div className="pb-1">
         <Header />
       </div>
 
