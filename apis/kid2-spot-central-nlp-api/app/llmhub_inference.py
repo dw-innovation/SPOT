@@ -177,7 +177,7 @@ class LLMHubInference:
         Returns:
             LLMHubResponse: Wrapper with IMROutput on success or error string on failure.
         """
-        return await query(sentence.lower(), environment)
+        return await query(sentence, environment)
 
     def get_raw_output(self, response: LLMHubResponse) -> str:
         """
