@@ -27,7 +27,10 @@ from yaml_parser import ModelOutputError
 load_dotenv()
 
 app = FastAPI()
-client = MongoClient(os.getenv("MONGO_URI"))
+# A down database is noticed after 5 s, not the driver's 30 s: a background record write holds a
+# thread that long, and /health reads the store's size (as the frontend does).
+client = MongoClient(os.getenv("MONGO_URI"),
+                     serverSelectionTimeoutMS=int(os.getenv("MONGODB_SERVER_SELECTION_TIMEOUT_MS", "5000")))
 db = client[os.getenv("MONGO_DB_NAME")]
 collection = db[os.getenv("MONGO_COLLECTION_NAME")]
 
@@ -200,6 +203,15 @@ async def health() -> JSONResponse:
     performs no inference, so it is cheap enough to poll continuously.
     """
     report, healthy = await run_health_checks(client)
+    # The disk use of the store that keeps records, read only (for the monitor); it
+    # never changes the status: a full store prunes itself.
+    try:
+        report["stores"] = [await asyncio.wait_for(asyncio.to_thread(pruner.status), timeout=health_checks.TIMEOUT_SECONDS)]
+    except asyncio.TimeoutError:
+        report["stores"] = [{"store": collection.name, "error": "the store's size did not come in time"}]
+    # Which prompt this instance answers with (the server mounted its own over the image's).
+    inference = MODEL_INFERENCES["llmhub"]
+    report["prompt"] = {"file": str(inference.prompt_file), "sha256": inference.prompt_sha256}
     return JSONResponse(
         content=report,
         status_code=status.HTTP_200_OK if healthy else status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -232,7 +244,56 @@ MODEL_INFERENCES = {
     "llmhub": LLMHubInference(),
 }
 
-MAX_RETRIES = int(os.environ.get("MAX_RETRIES", "10"))
+# Fail fast: the model is asked at most MAX_RETRIES times (3), only while it has not
+# answered, and the whole request stops after REQUEST_BUDGET_SECONDS (45), so the frontend's abort
+# at 50 s and its 60 s limit are never the first to fire. Once the model has answered, a conversion
+# error is final: it was retried 10 times with growing waits (about 8.5 minutes) for an error that
+# a retry cannot change.
+def positive_setting(name: str, default: str, kind=float, minimum: float = 0):
+    """A number setting above `minimum` (a whole number when kind is int); junk or too small stops
+    the start with a clear message (MAX_RETRIES=0 gave "failed after 0 attempts" on every
+    request, and junk ended as a bare ValueError)."""
+    raw = os.environ.get(name, "").strip() or default
+    try:
+        value = kind(raw)
+    except (ValueError, OverflowError):
+        raise ValueError(f"{name}={raw!r} is not a {'whole ' if kind is int else ''}number") from None
+    # `value != value` is the NaN test.
+    if not value > minimum or value != value or value == float("inf"):
+        raise ValueError(f"{name}={raw!r} must be above {minimum:g}" + (" (1 is one attempt)" if name == "MAX_RETRIES" else ""))
+    return value
+
+
+MAX_RETRIES = positive_setting("MAX_RETRIES", "3", int, 0)
+REQUEST_BUDGET_SECONDS = positive_setting("REQUEST_BUDGET_SECONDS", "45", float, 0)
+
+
+def hub_refused(error: Exception) -> bool:
+    """True when the hub answered with a 4xx that asking again cannot change (a rejected request, a
+    wrong key, an unknown model): not retried. 408 and 429 (too many requests) may pass."""
+    code = getattr(error, "status_code", None) or getattr(getattr(error, "response", None), "status_code", None)
+    return isinstance(code, int) and 400 <= code < 500 and code not in (408, 429)
+
+
+def failure_kind(stage: str, error: Exception) -> tuple:
+    """The status and errorType of a request that failed after its retries.
+
+    503 modelUnavailable: the LLM hub did not answer (or not with 200); 503 tagSearchUnavailable:
+    the tag search did not (it failed, answered something that is not JSON, or SEARCH_ENDPOINT is
+    not set); 502 modelOutputInvalid: the model's answer could not be read or does
+    not describe a search; 500 conversionFailed: anything else, a bug of this service. All four
+    are 5xx, so the frontend records them (it records 5xx only); they all were a 400.
+    """
+    if stage == "model":
+        return status.HTTP_503_SERVICE_UNAVAILABLE, "modelUnavailable"
+    if isinstance(error, TimeoutError):
+        # the budget ran out while the answer was being converted (tag search, distances): not a bug
+        return status.HTTP_504_GATEWAY_TIMEOUT, "conversionTimeout"
+    if isinstance(error, (httpx.HTTPError, TagSearchError)):
+        return status.HTTP_503_SERVICE_UNAVAILABLE, "tagSearchUnavailable"
+    if isinstance(error, (ModelOutputError, AdoptFuncError)):
+        return status.HTTP_502_BAD_GATEWAY, "modelOutputInvalid"
+    return status.HTTP_500_INTERNAL_SERVER_ERROR, "conversionFailed"
 
 
 async def log_to_mongodb(document: dict) -> None:

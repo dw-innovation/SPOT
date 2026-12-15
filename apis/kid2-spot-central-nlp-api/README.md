@@ -147,6 +147,7 @@ exercises the tag search, which is the call that was failing.
 
 | Variable | Description |
 |----------|-------------|
+| `MAX_RETRIES` / `REQUEST_BUDGET_SECONDS` | Fail fast: the model is asked at most `MAX_RETRIES` times (default 3, waits 1 s and 2 s) and only until it has answered: once it has, a conversion error is answered at once (it was retried 10 times, about 8.5 minutes). The whole request stops after `REQUEST_BUDGET_SECONDS` (default 45, above 0), below the frontend's 50 s abort; a budget that runs out while the answer is converted is a 504 `conversionTimeout`. `LLMHUB_TIMEOUT_SECONDS` (default 40) is one hub call, `TAG_SEARCH_TIMEOUT_SECONDS` (default 10) one tag lookup. A tag search that fails, is slow, is not JSON or has no `SEARCH_ENDPOINT` is a 503 `tagSearchUnavailable`, not a 502. `LOG_WAIT_SECONDS` (default 0.25): the answer waits at most this long for its record, which is written in the background. |
 | `HEALTH_TIMEOUT_SECONDS` | Per-check deadline, default `5`. A health check that can hang is worse than none. |
 
 ---
