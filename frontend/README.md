@@ -121,6 +121,8 @@ Copy `.env.example` to `.env.local` and fill it in, or pull the real values with
 | `NEXT_PUBLIC_ENVIRONMENT` | Environment shown in the UI; gates production-only menu items. |
 | `NEXT_PUBLIC_VERSION` | Version string displayed in the header. |
 | `NEXT_PUBLIC_MAINTENANCE` | Set to show the maintenance dialog instead of the app. |
+| `NEXT_PUBLIC_REPORT_URL` | Optional: a link "Report a problem" in the feedback panel (the team's report form); no link when unset. |
+| `NEXT_OUTPUT` | Build-time setting, not `NEXT_PUBLIC`: `standalone` makes `next build` produce a self-contained server (`.next/standalone`) for a container image; unset builds as before. |
 | `NEXT_PUBLIC_PMTILES_URL` | URL of the Protomaps `.pmtiles` basemap archive (requires CORS + range requests). |
 | `NEXT_PUBLIC_PROTOMAPS_FLAVOR` | Basemap flavor: `light`, `dark`, `white`, `grayscale`, `black`. |
 | `NEXT_PUBLIC_PROTOMAPS_LANG` | Basemap label language (e.g. `en`, `de`). |

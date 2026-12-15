@@ -1,3 +1,6 @@
+# A manual trial, not part of the test suite (pytest.ini skips tests/manual): it needs a live
+# Elasticsearch at SEARCH_ENGINE_HOST. Run it from the repository root: python -m tests.manual.<name>
+
 import json
 import os
 import pandas as pd

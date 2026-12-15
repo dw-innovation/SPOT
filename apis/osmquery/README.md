@@ -44,8 +44,18 @@ docker run -p 5000:5000 \
 | `DATABASE_PASSWORD` | **Secret**: Password for the DB. |
 | `DATABASE_HOST` | Host address of the DB server. |
 | `DATABASE_PORT` | Port for the DB connection. |
-| `JWT_SECRET` | **Secret**: Secret used for API auth via JWT. |
-| `PORT` | Port to expose the API on (default: `5000`). |
+| `SERVICE_TOKEN_SECRET` | **Secret**, 16 characters or more, shared by the SPOT services (`JWT_SECRET` is read when this is unset). Every route but `/health` needs `Authorization: Bearer <service token>` signed with it (HS256, claims `iss` `spot`, `sub`, `scope`, `exp`; `app/service_auth.py`); the service does not start without it. `python app/service_auth.py mint --sub monitor --scope monitor --days 90` makes a read-only token for a monitor. |
+| `PORT` | Not read: the image listens on port 5000 (`app/gunicorn.conf.py`); map it with `docker run -p`. |
+| `MAX_AREA` | Largest search area in km² that is searched without counting first (default: `5000`); measured on the spheroid, on the outline made valid (a bow-tie is not smaller than its two halves), for `/run-spot-query` and `/get-pg-query`. An outline that is not a Polygon or MultiPolygon is a 422 `areaInvalid`. |
+| `AREA_COUNT` | `on` (default): an area larger than `MAX_AREA` is searched when every node has at most `AREA_COUNT_LIMIT` objects in it (counted first); else the 422 `areaExceedsLimit` with `counts`, `detail` and `areaKm2`. `off`: the fixed cap of before. |
+| `AREA_COUNT_LIMIT` | Objects per node an area larger than `MAX_AREA` may hold (default: `10000`); each count stops one above it. |
+| `AREA_COUNT_TIMEOUT` | Milliseconds the counts of one search may take together (default: `5000`); a count that takes longer refuses the area (`areaExceedsLimit`). |
+| `MAX_AREA_COUNTED` | km² beyond which nothing is counted and the area is refused (default: `0`, no such limit). |
+| `TIMEOUT` | **Required.** Statement timeout of a query in ms (the code's fallback is `20000`). |
+| `SERVICE_AUTH` | `on` (default) or `off`: **no authentication**, local development only. `AUTH_ENABLED=false` is read as `off` (the old setting, which defaulted to `false`). |
+| `ENVIRONMENT` | `development` adds the generated SQL to each answer (default: `production`). |
+| `DATABASE_CONNECT_TIMEOUT` | Seconds a database connection attempt may take (default: `10`). |
+| `HEALTH_TIMEOUT_SECONDS` | Statement timeout of the `/health` check (default: `5`). |
 | `MAX_NODES_PER_SET` | Maximum number of result nodes returned per set/subquery; exceeding sets are truncated and flagged with a warning (default: `500`). |
 | `RESPONSE_AREA` | `full` (default): `/run-spot-query` echoes the area with its outline, which the frontend draws; `summary`: only its type, name, centre and bounds. The newer frontend draws its own outline and works with either; the frontend of `main` needs `full`. The local stack runs `summary`. |
 | `TAG_TOKENS` | `auto` (default), `on` or `off`: answer `=` on an ordinary key from the GIN index on `spot_tag_tokens(tags)` that `sql/speed.sql` of the import repository (`SPOT-osm2pgsql-docker`) creates. `auto` uses it when every table the view reads has that index and the index carries the stamp of `spot_tag_tokens()`'s current source (checked in the database, see `SPEED_CHECK_SECONDS`; an index built by another version of the function would miss rows, so it is not used, with a warning, until `speed.sql` has rebuilt it), `on` always (trust the migration), `off` never. The same rows come back either way; see "Speed". |
@@ -72,9 +82,10 @@ docker run -p 5000:5000 \
 
 ## 🔌 API Endpoints
 
-### POST `/run-osm-query`
+### POST `/validate-spot-query`
 
-Input: Accepts POST requests with the intermediate representation (minimized version).
+Checks a query in its draft form (the area may still be a name): the schema, then the checks the
+builder needs. 200 `{"status": "success"}` or a 400 that says what is wrong.
 
 ### POST `/run-spot-query`
 
@@ -266,7 +277,7 @@ database). The DB-backed tests include the end-to-end benchmark's 165 gold IMRs
 
 ### Authentication
 
-All endpoints require a valid JWT token for authentication. The token should be included in the `Authorization` header of each request in the following format:
+With `AUTH_ENABLED=true`, every route but `/health` requires a JWT (HS256, signed with `JWT_SECRET`) in the `Authorization` header of each request (by default authentication is off, see `AUTH_ENABLED` above):
 
 `Authorization: Bearer <your_jwt_token>`
 

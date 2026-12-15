@@ -1,57 +1,38 @@
-import unittest
+"""Basic MongoDB operations, against a test database only.
+
+These tests used to write to whatever MONGO_URI named, the production database on a server.
+They now run only when MONGO_TEST_URI names a test server, in a database of their own that is
+dropped afterwards, and are skipped otherwise:
+
+    MONGO_TEST_URI=mongodb://127.0.0.1:27018/ python -m pytest tests/test_mongodb_ops.py
+"""
+
 import os
-from dotenv import load_dotenv
-from pymongo import MongoClient
+import uuid
 
-"""
-Test module for basic MongoDB operations using unittest.
+import pytest
 
-To run:
-    python -m unittest tests.test_mongodb_ops
-"""
-
-load_dotenv()
-
-MONGO_DB_URL = os.getenv('MONGO_URI')
-client = MongoClient(MONGO_DB_URL)
-db = client['test_database']
+MONGO_TEST_URI = os.getenv("MONGO_TEST_URI")
+pytestmark = pytest.mark.skipif(not MONGO_TEST_URI, reason="MONGO_TEST_URI not set")
 
 
-class TestMongoDB(unittest.TestCase):
-    """
-    Unit tests for MongoDB CRUD operations on a test collection.
-    """
-    def test_insert(self):
-        """
-        Test that a document can be inserted into the MongoDB collection.
-
-        Verifies:
-            - `insert_one` returns an object with a valid inserted_id.
-        """
-        # Test insert operation
-        collection = db['test_collection']
-        result = collection.insert_one({'name': 'John', 'age': 30})
-        self.assertIsNotNone(result.inserted_id)
-
-    def test_find(self):
-        """
-        Test that a previously inserted document can be found in the collection.
-
-        Assumes:
-            - A document with {'name': 'John', 'age': 30} was previously inserted.
-
-        Verifies:
-            - `find_one` returns a non-None result.
-            - The returned document has the expected 'age' value.
-        """
-        # Test find operation
-        collection = db['test_collection']
-        result = collection.find_one({'name': 'John'})
-        self.assertIsNotNone(result)
-        self.assertEqual(result['age'], 30)
-
-    # Add more test cases for other MongoDB operations as needed
+@pytest.fixture
+def collection():
+    from pymongo import MongoClient
+    client = MongoClient(MONGO_TEST_URI, serverSelectionTimeoutMS=3000)
+    name = f"spot_nlp_test_{uuid.uuid4().hex[:12]}"
+    yield client[name]["test_collection"]
+    client.drop_database(name)
+    client.close()
 
 
-if __name__ == '__main__':
-    unittest.main()
+def test_insert_and_find(collection):
+    result = collection.insert_one({"name": "John", "age": 30})
+    assert result.inserted_id is not None
+    found = collection.find_one({"name": "John"})
+    assert found is not None and found["age"] == 30
+
+
+def test_the_tests_never_use_mongo_uri():
+    source = open(__file__, encoding="utf-8").read()
+    assert 'getenv("MONGO_' + 'URI")' not in source
