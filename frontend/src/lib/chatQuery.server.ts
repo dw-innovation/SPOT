@@ -123,15 +123,30 @@ const buildPropertyFilter = async (
   };
 };
 
-const buildFilters = async (entity: ChatEntity): Promise<FilterNode[]> => {
-  const [result] = await searchTag(entity.name);
+// The tag filters of one object name, as a list that stands for "all of these".
+const filtersOfName = async (
+  name: string,
+  deadline?: number
+): Promise<FilterNode[]> => {
+  const [result] = await searchTag(name, deadline);
   if (!result?.imr?.length) {
-    throw new ChatQueryConversionError(
-      `No OSM tags found for '${entity.name}'`
-    );
+    throw new ChatQueryConversionError(`No OSM tags found for '${name}'`);
   }
+  return result.imr;
+};
 
-  let filters = result.imr;
+const asOneNode = (filters: FilterNode[]): FilterNode =>
+  filters.length === 1 ? filters[0] : { and: filters };
+
+const buildFilters = async (entity: ChatEntity, deadline?: number): Promise<FilterNode[]> => {
+  let filters = await filtersOfName(entity.name, deadline);
+  if (entity.alternatives?.length) {
+    // "a cafe or a bar" is one object that is either: the filters of each name in one "or"
+    const others = await Promise.all(
+      entity.alternatives.map((name) => filtersOfName(name, deadline))
+    );
+    filters = [{ or: [asOneNode(filters), ...others.map(asOneNode)] }];
+  }
   if (entity.name.startsWith("brand:")) {
     const brand = entity.name.replace("brand:", "");
     filters = filters.map((item) =>
@@ -149,7 +164,7 @@ const buildFilters = async (entity: ChatEntity): Promise<FilterNode[]> => {
 
   if (entity.properties?.length) {
     const propertyFilters = await Promise.all(
-      entity.properties.map(buildPropertyFilter)
+      entity.properties.map((property) => buildPropertyFilter(property, deadline))
     );
     return [{ and: [filters[0], ...propertyFilters] }];
   }
@@ -216,8 +231,10 @@ export const chatQueryToSpotQuery = async (
       const common = {
         id: entity.id,
         name: entity.name,
-        display_name: displayName(entity.name),
-        filters: await buildFilters(entity),
+        display_name: [entity.name, ...(entity.alternatives ?? [])].map(displayName).join(" or "),
+        filters: await buildFilters(entity, deadline),
+        ...(entity.size && Object.keys(entity.size).length ? { size: entity.size } : {}),
+        ...(entity.top ? { top: entity.top } : {}),
       };
       return entity.type === "cluster"
         ? {

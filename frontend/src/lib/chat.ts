@@ -42,6 +42,11 @@ export const syncChatQuery = (
       id: node.id,
       name: node.name,
       type: node.type,
+      ...(prev?.name === node.name && prev.alternatives?.length
+        ? { alternatives: prev.alternatives }
+        : {}),
+      ...(prev?.name === node.name && prev.size ? { size: prev.size } : {}),
+      ...(prev?.name === node.name && prev.top ? { top: prev.top } : {}),
       ...(properties?.length ? { properties } : {}),
       ...(node.type === "cluster" && {
         minPoints: node.minPoints,
@@ -56,6 +61,11 @@ export const syncChatQuery = (
       target: edge.target,
       type: edge.type,
       ...(edge.type === "distance" && { value: edge.value }),
+      ...(edge.direction && { direction: edge.direction }),
+      ...(edge.min_value && { min_value: edge.min_value }),
+      ...(edge.negate && { negate: true }),
+      ...(edge.min_count !== undefined && { min_count: edge.min_count }),
+      ...(edge.max_count !== undefined && { max_count: edge.max_count }),
     })
   );
 
