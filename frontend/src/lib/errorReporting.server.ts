@@ -2,6 +2,7 @@ import shortUUID from "short-uuid";
 
 import { readConsent, requestConsent } from "@/lib/consent.server";
 import { connectToDatabase, ensureIndexes } from "@/lib/db";
+import { pruneAfterWrite } from "@/lib/diskLimit";
 import { compactSpotQuery } from "@/lib/errorRecord";
 import { storesText } from "@/lib/requestLog.server";
 import { ErrorReport } from "@/types/errorReport";
@@ -67,6 +68,7 @@ export const persistErrorReport = async (
     const db = await connectToDatabase();
     await ensureIndexes(db);
     await db.collection("errors").insertOne(doc);
+    pruneAfterWrite(db, "errors");
     return id;
   } catch (e) {
     console.error("persistErrorReport failed:", e, doc);

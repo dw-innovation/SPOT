@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import shortUUID from "short-uuid";
 
+import { anonymizeUser } from "@/lib/anonymizeUser";
 import { authOptions } from "@/lib/auth";
 import { connectToDatabase, ensureIndexes } from "@/lib/db";
+import { pruneAfterWrite } from "@/lib/diskLimit";
 import { readJsonObject } from "@/lib/requestBody";
 
 const MAX_SESSION_BYTES = 1024 * 1024;
@@ -33,10 +35,13 @@ export async function POST(req: NextRequest) {
   const payload = body.data;
 
   // Construct the data object to be inserted into the database
+  // The owner (the pseudonymous user id) is kept with the session, and
+  // the link expires after SESSION_TTL_DAYS (30 by default).
   const data = {
     id: id,
     settings: payload,
     date: new Date(),
+    userId: anonymizeUser(session),
   };
 
   try {
@@ -47,6 +52,7 @@ export async function POST(req: NextRequest) {
 
     // Insert the new session data into the database
     await collection.insertOne(data);
+    pruneAfterWrite(db, "sessions");
 
     // Return a success response along with the generated ID
     return NextResponse.json(

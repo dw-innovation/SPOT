@@ -159,12 +159,16 @@ export const getSession = async (id: string) => {
       Authorization: `Basic ${btoa(`${auth[0] || ""}:${auth[1] || ""}`)}`,
     },
   });
+  // An unknown or deleted link: the page shows "not found".
+  if (response.status === 404) {
+    return { props: { data: null, notFound: true } };
+  }
   if (!response.ok) {
     throw new Error("Failed to fetch session");
   }
 
   const res = await response.json();
-  return { props: { data: res.data } };
+  return { props: { data: res.data, notFound: false } };
 };
 
 const fetchOSMValues = async (
