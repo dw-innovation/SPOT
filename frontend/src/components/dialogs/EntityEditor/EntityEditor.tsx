@@ -22,6 +22,10 @@ const EntityEditor = () => {
     state.spotQuery.nodes.find((candidate) => candidate.id === dialogData?.id)
   );
 
+  const updateClusterSetting = useSpotQueryStore(
+    (state) => state.updateClusterSetting
+  );
+
   const filters = node ? node.filters : undefined;
 
   return (
@@ -51,11 +55,24 @@ const EntityEditor = () => {
                 <div className="flex flex-col gap-2">
                   <div className="flex gap-2 items-center w-1/3">
                     <span className="text-nowrap">min. points:</span>
-                    <Input onChange={() => {}} value={node.minPoints} />
+                    <Input
+                      type="number"
+                      min={1}
+                      step={1}
+                      value={Number.isNaN(node.minPoints) ? "" : node.minPoints}
+                      onChange={(e) =>
+                        updateClusterSetting(node.id, "minPoints", e.target.value)
+                      }
+                    />
                   </div>
                   <div className="flex gap-2 items-center w-1/3">
                     <span className="text-nowrap">max. distance:</span>
-                    <Input onChange={(e) => {}} value={node.maxDistance} />
+                    <Input
+                      value={node.maxDistance}
+                      onChange={(e) =>
+                        updateClusterSetting(node.id, "maxDistance", e.target.value)
+                      }
+                    />
                   </div>
                 </div>
               </div>

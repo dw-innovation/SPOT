@@ -23,6 +23,8 @@ const useMapStore = create<MapStoreInterface>((set) => ({
     }),
   activeSpot: undefined,
   setActiveSpot: (activeSpot) => set({ activeSpot }),
+  focusPoint: null,
+  setFocusPoint: (focusPoint) => set({ focusPoint }),
 }));
 
 export default useMapStore;

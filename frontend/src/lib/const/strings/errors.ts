@@ -12,7 +12,7 @@ export const STRINGS = {
 
 [[DETECTED_ENTITIES]]`,
   areaExceedsLimitTitle: "Search area too large",
-  areaExceedsLimit: "The search area is too large, zoom in on a smaller area.",
+  areaExceedsLimit: "The search area is too large for this search: name a smaller area or zoom in.",
   noLocationsTitle: "Geocoding failed",
   noLocations:
     "We couldn't find any locations when geocoding the area you provided",
@@ -29,4 +29,7 @@ export const STRINGS = {
   unauthenticated: `Unauthenticated. Please log in. 
     
   [[LOGIN_BUTTON]]`,
+  unknownErrorTitle: "Something went wrong",
+  unknownError:
+    "The search could not be completed. Please try again; if it keeps failing, tell us with the feedback button.",
 };

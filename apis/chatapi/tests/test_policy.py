@@ -170,13 +170,13 @@ def test_direction_is_recorded_by_the_tool_itself():
     query, result = execute_tool(empty_query(), "new_query", json.dumps({
         "area": {"type": "bbox"},
         "entities": [{"id": 0, "name": "cafe", "type": "nwr"}, {"id": 1, "name": "church", "type": "nwr"}],
-        "relations": [{"source": 0, "target": 1, "type": "distance", "spatial_term": "west of"}]}))
-    assert result.ok and query["relations"][0]["value"] == "1500 m"
-    assert result.limitations == [{"category": "direction", "detail": "west of",
+        "relations": [{"source": 0, "target": 1, "type": "distance", "spatial_term": "left of"}]}))
+    assert result.ok and query["relations"][0]["value"] == "100 m"
+    assert result.limitations == [{"category": "direction", "detail": "left of",
                                    "message": LIMITS["direction"].message}]
     assert "Limit:" in result.for_model(query)
     # The model reporting the same part in its own words does not double it.
-    merged = merge_limitations(result.limitations, [{"category": "direction", "detail": "west of the church",
+    merged = merge_limitations(result.limitations, [{"category": "direction", "detail": "left of the church",
                                                      "message": LIMITS["direction"].message}])
     assert len(merged) == 1
     # An edit that leaves the relation alone does not report it again.
@@ -195,10 +195,13 @@ def test_growing_beyond_the_size_limit_is_recorded_once():
 
 @pytest.mark.parametrize("message, expected", [
     ("8 flower shops that are at least 50 meters apart", {"min_distance"}),
-    ("a hotel with no supermarket nearby", {"min_distance"}),
-    ("a cafe or a bar in Vienna", {"alternatives"}),
-    ("the nearest pharmacy", {"superlative"}),
-    ("a bakery at the intersection of Main Street and Oak Avenue", {"arrangement"}),
+    ("a hotel with no supermarket nearby", set()),                # absence is a negated relation
+    ("a campsite at least 2 km from a motorway", set()),
+    ("a cafe or a bar in Vienna", set()),                      # one entity with alternatives
+    ("the nearest pharmacy", set()),                             # the nearest n
+    ("the tallest tower", {"superlative"}),
+    ("a bakery at the intersection of Main Street and Oak Avenue", set()),     # 'intersects'
+    ("a cafe and a book shop on the same street", {"arrangement"}),
     ("a restaurant open until midnight on the outskirts of Lyon", {"unsupported_attribute", "area_position"}),
     # Supported wording must not be flagged.
     ("a tower at least 30 m high, at most 200 m from a cafe with more than 3 floors", set()),
@@ -344,15 +347,16 @@ def test_an_off_topic_refusal_in_text_is_classified():
 
 def test_a_clear_ranking_is_recorded_even_if_the_model_does_not():
     from spot_chat.policy import limitation, missed_limits
-    assert [x["detail"] for x in missed_limits("the nearest pharmacy to Cologne Cathedral", [])] == ["nearest pharmacy"]
+    assert [x["detail"] for x in missed_limits("the cheapest pharmacy to Cologne Cathedral", [])] == ["cheapest pharmacy"]
+    assert missed_limits("the nearest pharmacy to Cologne Cathedral", []) == []
     assert [x["detail"] for x in missed_limits("the street with the most bars in Dublin", [])] == ["most bars"]
     assert missed_limits("a tall tower in Tallinn", []) == []
-    assert missed_limits("the nearest pharmacy", [limitation("superlative", "nearest")]) == []
+    assert missed_limits("the cheapest pharmacy", [limitation("superlative", "cheapest")]) == []
 
     llm = FakeLLM([tool_call_message(("new_query", {"area": {"type": "area", "value": "Lyon"},
                                                     "entities": [{"id": 0, "name": "pharmacy", "type": "nwr"}]})),
                    SimpleNamespace(content="Pharmacies in Lyon.", tool_calls=None)])
-    events = turn(llm, "the nearest pharmacy in Lyon")
+    events = turn(llm, "the cheapest pharmacy in Lyon")
     assert [x["category"] for x in events[-1].limitations] == ["superlative"]
 
 

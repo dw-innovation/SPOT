@@ -8,6 +8,7 @@ import {
 import React, { useState } from "react";
 import { toast } from "react-toastify";
 
+import { ConsentMenuItem } from "@/components/Consent";
 import { useMenu } from "@/components/Header/Context";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { Button } from "@/components/ui/button";
@@ -126,6 +127,9 @@ const ActionsMenu = () => {
           <DownloadIcon />
           {actionMenuDownloadResults()}
         </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel className="uppercase">Privacy</DropdownMenuLabel>
+        <ConsentMenuItem />
       </DropdownMenuContent>
     </DropdownMenu>
   );

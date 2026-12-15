@@ -98,23 +98,29 @@ const StreetViewPane = () => {
                 </span>
               </div>
               <div className="flex gap-2">
-                <button onClick={handleFullscreenClick}>
+                <button onClick={handleFullscreenClick} aria-label="Street View full screen" title="Full screen">
                   <SizeIcon scale={20} />
                 </button>
-                <button onClick={handleCloseClick}>
+                <button onClick={handleCloseClick} aria-label="Close Street View" title="Close">
                   <Cross1Icon scale={20} />
                 </button>
               </div>
             </div>
             <div className="relative w-full h-full">
-              <iframe
-                src={createGoogleMapsEmbedUrl(streetViewCoordinates)}
-                width="100%"
-                height="100%"
-                loading="lazy"
-                referrerPolicy="no-referrer-when-downgrade"
-                className={cn(isDragging && "pointer-events-none")}
-              />
+              {/* Only while the pane is open: the hidden frame was always
+                  loaded, so Google got a page view, and every clicked place,
+                  without the user ever opening Street View. */}
+              {showStreetView && (
+                <iframe
+                  title="Google Street View"
+                  src={createGoogleMapsEmbedUrl(streetViewCoordinates)}
+                  width="100%"
+                  height="100%"
+                  loading="lazy"
+                  referrerPolicy="strict-origin-when-cross-origin"
+                  className={cn(isDragging && "pointer-events-none")}
+                />
+              )}
             </div>
           </div>
         </Resizable>
