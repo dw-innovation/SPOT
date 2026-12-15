@@ -1,0 +1,18 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+monitor.env
+deploy/images.env
+deploy/**/.env
+deploy/**/*.env
+!deploy/**/*.env.example
+deploy/**/spot.caddy
+deploy/**/*.pmtiles
+deploy/**/*.tar
+deploy/**/*.tar.gz
+deploy/gate/secrets/
+
+# the private demo server: its layout and steps stay local (see deploy/README.md, "On the server")
+deploy/*.local.md
+deploy/**/*.local.md
+deploy/private-patterns.local

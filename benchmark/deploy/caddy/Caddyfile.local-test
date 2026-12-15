@@ -1,0 +1,10 @@
+# A stand-in for the shared front door, for the local test only: the same snippet name, certificates from Caddy's own internal
+# CA (local_certs), no outside certificate authority.
+{
+	local_certs
+	auto_https disable_redirects
+}
+(hsts) {
+	header Strict-Transport-Security "max-age=63072000; includeSubDomains"
+}
+import spot-sites/spot.caddy

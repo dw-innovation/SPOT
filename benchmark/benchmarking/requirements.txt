@@ -1,0 +1,19 @@
+# The official benchmark's own requirements (scorer, prediction runners, tests). Taken from
+# kid2-spot-datageneration's datageneration/requirements.txt when the benchmark moved out, without
+# the packages only the data generation uses, and with the scorer's direct imports pinned at the
+# versions that file resolved to (Python 3.11).
+pandas==2.2.0
+numpy==1.26.4
+openpyxl==3.1.2
+pyyaml==6.0.1
+tqdm==4.66.1
+requests==2.31.0
+jsonlines==4.0.0
+python_dotenv==1.0.1
+pydantic==2.14.4
+autocorrect==2.6.1
+thefuzz[speedup]==0.22.1
+rapidfuzz==3.14.6
+scikit-learn==1.9.1
+torch==2.15.0
+sentence-transformers==5.2.3
