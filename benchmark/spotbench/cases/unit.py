@@ -111,7 +111,9 @@ def node_run(ctx, repo: str, files: list[str], report: Path) -> tuple[Path, list
     # no packageManager field in these two: pnpm is pinned here
     prepare = "corepack prepare pnpm@10.34.5 --activate && " if repo in ("kid2-spot-analytics", "SPOT-osm-editor") else ""
     tests = " ".join(files)
-    script = (f"{prepare}pnpm install --frozen-lockfile --reporter=silent && "
+    # no terminal here: with CI set, pnpm replaces a node_modules made by another pnpm or store instead of stopping
+    # to ask (ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY, and then no test ran)
+    script = (f"export CI=true && {prepare}pnpm install --frozen-lockfile --reporter=silent && "
               f"pnpm exec vitest run {tests} --reporter=junit --outputFile={{out}}")
     if ctx.e2e.node != "docker":
         return root, ["bash", "-c", script.format(out=report)]
@@ -158,6 +160,8 @@ def verdict(entry: dict, cases: list[dict], ran: bool, why: str) -> tuple[str, s
     mine = [c for c in cases if belongs(c, entry["file"])]
     if mine and all(c["outcome"] == "skip" for c in mine):   # also a whole file skipped at collection
         return "skip", f"{entry['file']}: its tests skip here (they need a service or a file)"
+    if not cases and why:   # the suite did not start: say so, not "test gone"
+        return "fail", f"{entry['file']}: {why}"
     if entry["tests"]:
         mine = [c for c in mine if any(c["name"] == t or c["name"].startswith(t + "[") or c["name"].endswith(t)
                                        or t in c["name"] for t in entry["tests"])]

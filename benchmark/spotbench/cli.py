@@ -432,8 +432,8 @@ def offline_checks(settings: BenchSettings | None = None, repos: bool = True) ->
                            capture_output=True).returncode == 0 if _has_docker() else False
     loader_env = {"LOADER_TEST_DB": "postgresql://postgres:lodestar@127.0.0.1:55433/postgres"} if db_up else None
     ok5, text5 = _pytest(["uv", "run", "--no-project", "--python", "3.13", "--with", "pytest", "--with", "jsonschema",
-                          "--with", "psycopg2-binary==2.9.10", "python", "-m", "pytest", "-q", "-p", "no:cacheprovider",
-                          "e2e/tests", "spotbench/tests", "stack/loader/tests"],
+                          "--with", "psycopg2-binary==2.9.10", "--with", "pyyaml", "--with", "openai", "--with", "python-dotenv",
+                          "python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "e2e/tests", "spotbench/tests", "stack/loader/tests"],
                          loader_env, units / "bench-harness.xml")
     say("the copies of the IMR schema and the length vectors (layer 4) ...")
     done = subprocess.run([sys.executable, "-m", "e2e", "schema"], cwd=REPO, capture_output=True, text=True,

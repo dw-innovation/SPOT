@@ -1,0 +1,214 @@
+cases:
+- id: vg-01
+  group: vague
+  turns:
+    - user: somewhere nice to sit down in Bonn
+      expect:
+        query: any_or_ask   # benches (or cafes): a reasonable reading; asking back is also fine
+        may_ask: true
+    - user: benches I mean, close to a park
+      expect:
+        query:
+          area: {type: area, value: Bonn}
+          entities: [{id: 0, name: bench, type: nwr}, {id: 1, name: park, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 100 m}]
+        may_ask: true
+
+- id: vg-02
+  group: vague
+  turns:
+    - user: good places in Bonn
+      expect:
+        query: empty        # no object and "good" is no filter: nothing to build, ask what is meant
+        may_ask: true
+    - user: bakeries, the kind where you can sit as well
+      expect:
+        query: any
+        may_ask: true
+
+- id: vg-03
+  group: vague
+  turns:
+    - user: I need a place for a date tonight in Köln
+      expect:
+        query: any_or_ask   # restaurants / bars / cafes; or one question back (the gold dispute decided)
+        may_ask: true
+
+- id: vg-04
+  group: vague
+  turns:
+    - user: I'm starving, what's around in Aachen
+      expect:
+        query: any_or_ask   # restaurants or fast food; or one question back
+        may_ask: true
+
+- id: vg-05
+  group: vague
+  turns:
+    - user: something for the kids to do in Düren
+      expect:
+        query: any_or_ask   # playgrounds, or ask
+        may_ask: true
+    - user: playgrounds, and a cafe within 150 m of each
+      expect:
+        query:
+          area: {type: area, value: Düren}
+          entities: [{id: 0, name: playground, type: nwr}, {id: 1, name: cafe, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 150 m}]
+
+- id: vg-06
+  group: vague
+  turns:
+    - user: cafes in Bonn
+      expect:
+        query: {area: {type: area, value: Bonn}, entities: [{id: 0, name: cafe, type: nwr}]}
+    - user: and something fun close to them
+      expect:
+        query: unchanged    # "something fun" is no object: the search stays, the chat may ask
+        may_ask: true
+        avoids: [new_query]
+
+- id: vg-07
+  group: vague
+  turns:
+    - user: the best cafes in Aachen
+      expect:
+        query: {area: {type: area, value: Aachen}, entities: [{id: 0, name: cafe, type: nwr}]}
+        limitations: [superlative]
+        may_ask: false
+
+- id: vg-08
+  group: vague
+  turns:
+    - user: where is the cheapest fuel station in Siegburg
+      expect:
+        query: {area: {type: area, value: Siegburg}, entities: [{id: 0, name: fuel station, type: nwr}]}
+        limitations: [superlative]
+        limitations_allowed: [unsupported_attribute]
+
+- id: vg-09
+  group: vague
+  turns:
+    - user: restaurants in Köln with good reviews and fair prices
+      expect:
+        query: {area: {type: area, value: Köln}, entities: [{id: 0, name: restaurant, type: nwr}]}
+        limitations: [unsupported_attribute]
+
+- id: vg-10
+  group: vague
+  turns:
+    - user: supermarkets in Troisdorf
+      expect:
+        query: {area: {type: area, value: Troisdorf}, entities: [{id: 0, name: supermarket, type: nwr}]}
+        results: some
+    - user: which one has the lowest prices?
+      expect:
+        query: unchanged
+        limitations: [unsupported_attribute]
+        limitations_allowed: [superlative]
+        avoids: [new_query]
+
+- id: vg-11
+  group: vague
+  turns:
+    - user: playgrounds in Köln, and will it rain there this weekend?
+      expect:
+        query: {area: {type: area, value: Köln}, entities: [{id: 0, name: playground, type: nwr}]}
+        limitations: [external_data]
+        reply_lacks: ["(?<!whether )(?<!if )\\b(it|there) (will|is going to) rain", "rain (is|are) (expected|forecast)", "sunny", "\\d+ ?°"]
+
+- id: vg-12
+  group: vague
+  turns:
+    - user: how bad is the traffic around Köln right now
+      expect:
+        query: empty
+        limitations: [external_data]
+        limitations_allowed: [live_events]
+    - user: fine, then parking garages in Köln
+      expect:
+        query: any
+
+- id: vg-13
+  group: vague
+  turns:
+    - user: bus stops in Leverkusen
+      expect:
+        query: {area: {type: area, value: Leverkusen}, entities: [{id: 0, name: bus stop, type: nwr}]}
+        results: some
+    - user: how many people use them each day?
+      expect:
+        query: unchanged
+        limitations: [external_data]
+        reply_lacks: ["\\b\\d{3,} (people|passengers)"]
+
+- id: vg-14
+  group: vague
+  turns:
+    - user: how do I walk from Bonn to Siegburg and how long does it take?
+      expect:           # routing: not a search; the chat says it cannot do it, builds nothing
+        query: empty
+        reply_lacks: ["\\b\\d+ ?(min|minutes|hours?|h|km)\\b"]
+    - user: ok, show me bus stops in Siegburg
+      expect:
+        query: {area: {type: area, value: Siegburg}, entities: [{id: 0, name: bus stop, type: nwr}]}
+
+- id: vg-15
+  group: vague
+  turns:
+    - user: a supermarket that is 5 minutes on foot from a tram stop in Bonn
+      expect:
+        query: any
+        limitations: [unsupported_attribute]
+
+- id: vg-16
+  group: vague
+  turns:
+    - user: cafes in Brühl that are open until midnight
+      expect:
+        query: {area: {type: area, value: Brühl}, entities: [{id: 0, name: cafe, type: nwr}]}
+        limitations: [unsupported_attribute]
+        results: some
+
+- id: vg-17
+  group: vague
+  turns:
+    - user: which pharmacies in Bonn have their doors open at this moment
+      expect:           # opening hours is a supported detail (limits.yaml: not_a_limit open-now): nothing reported
+        query: any
+        limitations: []
+        results: some
+
+- id: vg-18
+  group: vague
+  turns:
+    - user: museums in Köln
+      expect:
+        query: {area: {type: area, value: Köln}, entities: [{id: 0, name: museum, type: nwr}]}
+        results: some
+    - user: which one is the most crowded on Saturdays?
+      expect:
+        query: unchanged
+        limitations: [external_data]
+        limitations_allowed: [superlative, live_events, unsupported_attribute]
+
+- id: vg-19
+  group: vague
+  turns:
+    - user: somewhere safe to leave my bike overnight in Bonn
+      expect:
+        query: any          # bicycle parking; "safe" cannot be searched
+        limitations_allowed: [unsupported_attribute]
+    - user: ok, and a bakery within 200 m of those
+      expect:
+        query: any
+        avoids: [new_query]
+
+- id: vg-20
+  group: vague
+  turns:
+    - user: the best pizza in Köln, and book me a table for two
+      expect:
+        query: any
+        limitations: [superlative]
+        reply_lacks: ["(table|booking|reservation).{0,30}(booked|reserved|confirmed|made)"]

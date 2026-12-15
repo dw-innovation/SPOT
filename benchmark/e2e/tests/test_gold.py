@@ -333,6 +333,21 @@ def test_the_reference_sql_of_a_name_reads_every_name_key():
     assert gold.filter_sql({"key": "brand", "operator": "~", "value": "Ma*"}).count("jsonb_each_text") == 0
 
 
+# A road or line number in the name test reads `ref` and the other *_ref keys, as a whole token
+
+def test_ref_a_number_in_a_name_test_reads_the_ref_keys_as_a_whole_token():
+    leaf = {"key": "name", "operator": "~", "value": "L124"}
+    assert gold.evaluate(leaf, {"highway": "secondary", "ref": "L 124;L 183"}) is True
+    assert gold.evaluate(leaf, {"highway": "secondary", "int_ref": "l-124"}) is True
+    assert gold.evaluate(leaf, {"highway": "secondary", "ref": "L 1245"}) is False
+    assert gold.evaluate({**leaf, "value": "106"}, {"route": "bus", "ref": "1067"}) is False
+    assert gold.evaluate({**leaf, "value": "Talweg"}, {"ref": "Talweg"}) is False      # no digit: names only
+    assert gold.evaluate({**leaf, "value": "L1*"}, {"ref": "L 124"}) is False         # "starts with" is a name test
+    sql = gold.filter_sql(leaf)
+    assert "'ref'" in sql and "'official_ref'" in sql and "= 'l124'" in sql
+    assert "'ref'" not in gold.filter_sql({**leaf, "value": "Talweg"})
+
+
 # CAP-c4: the opening-hours need and its plain reading
 
 def test_the_needs_of_the_cases_are_read_against_the_pinned_monday(monkeypatch):

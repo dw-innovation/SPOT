@@ -180,7 +180,7 @@ request SPOT cannot answer (the right answer is a clear limit and no search). Th
 `basic`, `distance_unit` (every way of writing a distance), `spatial_term` ("near", "next to":
 the prompt's distance table), `multi_object`, `cluster`, `height_compare`, `colour`, `contains`
 (source = the container), `name_diacritics`, `name_nonlatin`, `same_name`, `any_bundle`,
-`property`, `area`, `several_areas`, `vague`, `limit`, `dialogue`, `route` (session 25a), `tag_candidates`
+`property`, `area`, `several_areas`, `vague`, `limit`, `dialogue`, `route` (g297 a line known only by its number in `ref`), `road_number` (g298, g299, a road by the number in its `ref`, which the name test reads as a whole token and the gold reads with its own `ref_matches`), `tag_candidates`
 (CAP-c1: a word that is not a SPOT descriptor whose right reading is not the tag search's first candidate, or
 is, as a check that the chat keeps it; d21 is the dialogue where the chat asks which crossing is meant),
 `all_conditions` (CAP-c2: several conditions in one sentence, objects, properties, clusters and relations, and
@@ -329,8 +329,8 @@ The tag search index is filled from the tag search repository's committed index 
 which `app.search_engine.bundle_sheet` makes from its bundle sheet `datasets/SPOT_OSM-tag-bundles.csv`,
 a copy of the five used columns of the canonical key table) with its own `app.search_engine.index`;
 the colour index from its `datasets/colour_bundles.csv`. The tag search scores with its own defaults
-(S1 with the "no match" threshold, session 26); `LODESTAR_SEARCH_FUSION=sum` and `LODESTAR_SEARCH_NO_MATCH=<score>`
-set its `SEARCH_FUSION` and `SEARCH_NO_MATCH` (`stack.sh up` again to apply them).
+(S1 with the "no match" threshold, the tag list's own scoring); `LODESTAR_SEARCH_NO_MATCH=<score>` sets its
+`SEARCH_NO_MATCH` (`stack.sh up` again to apply it).
 
 ## The service token and Elasticsearch's login (session 19)
 

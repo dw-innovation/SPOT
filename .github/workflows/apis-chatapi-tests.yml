@@ -1,0 +1,38 @@
+name: Tests (apis/chatapi)
+
+# The unit tests need no network, model or database; tests that need a database or a live service
+# skip themselves. The images are built by build-image.yml, so a pull request is checked twice: it builds
+# and it passes.
+
+on:
+  push:
+    paths: ['apis/chatapi/**', '.github/workflows/apis-chatapi-tests.yml']
+    branches: [main, staging]
+  pull_request:
+    paths: ['apis/chatapi/**', '.github/workflows/apis-chatapi-tests.yml']
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: apis/chatapi
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install
+        run: |
+          pip install -r requirements.txt -r requirements-api.txt pytest httpx
+
+      - name: Test
+        run: |
+          python -m pytest -q

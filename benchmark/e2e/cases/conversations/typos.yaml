@@ -1,0 +1,98 @@
+cases:
+- id: ty-01
+  group: typos
+  turns:
+    - user: cafesin Bonn
+      expect:
+        results: some
+        query: {area: {type: area, value: Bonn}, entities: [{id: 0, name: cafe, type: nwr}]}
+- id: ty-02
+  group: typos
+  turns:
+    - user: pharmcy within 200m of a bsu stop in Bonn
+      expect:
+        results: some
+        query:
+          area: {type: area, value: Bonn}
+          entities: [{id: 0, name: pharmacy, type: nwr}, {id: 1, name: bus stop, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 200 m}]
+- id: ty-03
+  group: typos
+  turns:
+    - user: restuarants near the trainstation in Köln
+      expect:
+        query:
+          area: {type: area, value: Köln}
+          entities: [{id: 0, name: restaurant, type: nwr}, {id: 1, name: train station, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 250 m, spatial_term: near}]
+- id: ty-04
+  group: typos
+  turns:
+    - user: playgroud within 2km of a scholl in Aachen
+      expect:
+        query:
+          area: {type: area, value: Aachen}
+          entities: [{id: 0, name: playground, type: nwr}, {id: 1, name: school, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 2 km}]
+- id: ty-05
+  group: typos
+  turns:
+    - user: PHARMACIES WITHIN 300M OF A bank IN köln
+      expect:
+        query:
+          area: {type: area, value: Köln}
+          entities: [{id: 0, name: pharmacy, type: nwr}, {id: 1, name: bank, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 300 m}]
+- id: ty-06
+  group: typos
+  turns:
+    - user: bakkeries neear a tramm stop in Bonn
+      expect:
+        query:
+          area: {type: area, value: Bonn}
+          entities: [{id: 0, name: bakery, type: nwr}, {id: 1, name: tram stop, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 250 m, spatial_term: near}]
+- id: ty-07
+  group: typos
+  turns:
+    - user: bnches in Aachen
+      expect:
+        query: {area: {type: area, value: Aachen}, entities: [{id: 0, name: bench, type: nwr}]}
+    - user: onlyy thoose in a parkk
+      expect:
+        avoids: [new_query]
+        query:
+          area: {type: area, value: Aachen}
+          entities: [{id: 0, name: bench, type: nwr}, {id: 1, name: park, type: nwr}]
+          relations: [{source: 1, target: 0, type: contains}]
+- id: ty-08
+  group: typos
+  turns:
+    - user: supermarkt 150m from a petrol statoin in Kerpen
+      expect:
+        query:
+          area: {type: area, value: Kerpen}
+          entities: [{id: 0, name: supermarket, type: nwr}, {id: 1, name: fuel station, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 150 m}]
+- id: ty-09
+  group: typos
+  turns:
+    - user: hotells in Brühl
+      expect:
+        query: {area: {type: area, value: Brühl}, entities: [{id: 0, name: hotel, type: nwr}]}
+    - user: wiht a restaurnt within 1km
+      expect:
+        avoids: [new_query]
+        query:
+          area: {type: area, value: Brühl}
+          entities: [{id: 0, name: hotel, type: nwr}, {id: 1, name: restaurant, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 1 km}]
+- id: ty-10
+  group: typos
+  turns:
+    - user: librarys 500 meters frm a musuem in Köln
+      expect:
+        query:
+          area: {type: area, value: Köln}
+          entities: [{id: 0, name: library, type: nwr}, {id: 1, name: museum, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 500 m}]

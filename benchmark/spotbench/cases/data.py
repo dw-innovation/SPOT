@@ -62,9 +62,10 @@ LOADER = REPO / "stack" / "loader"
 
 @lru_cache(maxsize=1)
 def loader_version() -> str:
-    """The loader's version as load.sh stamps it: a hash of the files it runs."""
-    files = b"".join((LOADER / f).read_bytes() for f in ("load.sh", "spot_loader.lua", "sql/speed.sql"))
-    return hashlib.sha256(files).hexdigest()[:16]
+    """The loader's version as load.sh stamps it: a hash of the files it runs, the SQL without its comment lines."""
+    sql = (LOADER / "sql" / "speed.sql").read_bytes().splitlines(keepends=True)
+    files = b"".join((LOADER / f).read_bytes() for f in ("load.sh", "spot_loader.lua"))
+    return hashlib.sha256(files + b"".join(ln for ln in sql if not ln.lstrip().startswith(b"--"))).hexdigest()[:16]
 
 
 def prod_allowed(ctx) -> set[str] | None:

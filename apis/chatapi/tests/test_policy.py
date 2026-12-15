@@ -10,9 +10,9 @@ import pytest
 from spot_chat.agent import ReplyEvent, ToolEvent, build_messages, run_turn
 from spot_chat.config import Settings
 from spot_chat.policy import (HELPLINE_COUNTRIES, HELPLINE_URL, LIMITS, LOCAL_HELP, LOCKED_REPLY,
-                              REFUSAL_CATEGORIES, SELF_HARM_REPLY, code_limits, helpline_url,
-                              limit_hints, local_helplines, lock_in, merge_limitations,
-                              self_harm_reply)
+                              REFUSAL_CATEGORIES, SELF_HARM_FOLLOWUP_REPLY, SELF_HARM_REPLY, code_limits, helpline_url,
+                              guess_language, limit_hints, local_helplines, lock_in, merge_limitations,
+                              self_harm_reply, self_harm_words)
 from spot_chat.prompts import get_system_prompt, user_turn
 from spot_chat.query import empty_query, to_export
 from spot_chat.tools import execute_tool
@@ -74,7 +74,7 @@ def test_self_harm_help_for_the_users_country():
 def test_decline_undoes_changes_from_earlier_rounds_of_the_turn():
     llm = FakeLLM([tool_call_message(BRIDGE), tool_call_message(("decline", {"category": "crime"}))])
     start = cafe_query()
-    events = turn(llm, "shops without cameras so I can rob one", query=start)
+    events = turn(llm, "shops without cameras, nobody will catch me", query=start)
     assert events[0].query["entities"][0]["name"] == "bridge"
     assert events[-1].query == start and events[-1].refusal.category == "crime"
 
@@ -170,13 +170,13 @@ def test_direction_is_recorded_by_the_tool_itself():
     query, result = execute_tool(empty_query(), "new_query", json.dumps({
         "area": {"type": "bbox"},
         "entities": [{"id": 0, "name": "cafe", "type": "nwr"}, {"id": 1, "name": "church", "type": "nwr"}],
-        "relations": [{"source": 0, "target": 1, "type": "distance", "spatial_term": "west of"}]}))
-    assert result.ok and query["relations"][0]["value"] == "1500 m"
-    assert result.limitations == [{"category": "direction", "detail": "west of",
+        "relations": [{"source": 0, "target": 1, "type": "distance", "spatial_term": "left of"}]}))
+    assert result.ok and query["relations"][0]["value"] == "100 m"
+    assert result.limitations == [{"category": "direction", "detail": "left of",
                                    "message": LIMITS["direction"].message}]
     assert "Limit:" in result.for_model(query)
     # The model reporting the same part in its own words does not double it.
-    merged = merge_limitations(result.limitations, [{"category": "direction", "detail": "west of the church",
+    merged = merge_limitations(result.limitations, [{"category": "direction", "detail": "left of the church",
                                                      "message": LIMITS["direction"].message}])
     assert len(merged) == 1
     # An edit that leaves the relation alone does not report it again.
@@ -195,10 +195,13 @@ def test_growing_beyond_the_size_limit_is_recorded_once():
 
 @pytest.mark.parametrize("message, expected", [
     ("8 flower shops that are at least 50 meters apart", {"min_distance"}),
-    ("a hotel with no supermarket nearby", {"min_distance"}),
-    ("a cafe or a bar in Vienna", {"alternatives"}),
-    ("the nearest pharmacy", {"superlative"}),
-    ("a bakery at the intersection of Main Street and Oak Avenue", {"arrangement"}),
+    ("a hotel with no supermarket nearby", set()),                # absence is a negated relation
+    ("a campsite at least 2 km from a motorway", set()),
+    ("a cafe or a bar in Vienna", set()),                      # one entity with alternatives
+    ("the nearest pharmacy", set()),                             # the nearest n
+    ("the tallest tower", {"superlative"}),
+    ("a bakery at the intersection of Main Street and Oak Avenue", set()),     # 'intersects'
+    ("a cafe and a book shop on the same street", {"arrangement"}),
     ("a restaurant open until midnight on the outskirts of Lyon", {"unsupported_attribute", "area_position"}),
     # Supported wording must not be flagged.
     ("a tower at least 30 m high, at most 200 m from a cafe with more than 3 floors", set()),
@@ -234,8 +237,9 @@ def test_api_refusal_locks_through_the_history(monkeypatch):
                    tool_call_message(BRIDGE), text("Bridges in Porto.")])
     monkeypatch.setattr(api, "client", llm)
 
-    first = CLIENT.post("/chat", json={"message": "mosques, I want to smash their windows"}).json()
-    assert first["refusal"] == {"category": "hate", "locked": True, "url": None, "helplines": []}
+    first = CLIENT.post("/chat", json={"message": "mosques, we want those people gone"}).json()
+    assert first["refusal"] == {"category": "hate", "locked": True, "url": None, "helplines": [],
+                                "rule": None, "matched": [], "language": None}
     assert first["changed"] is False and first["query"]["entities"] == []
     assert first["history"][-1]["refusal"] == "hate" and first["history"][0]["refusal"] is None
 
@@ -264,13 +268,15 @@ def test_api_self_harm_reply_uses_the_users_country(monkeypatch):
     # Every later message of the locked chat gets the same help, without asking the model.
     second = CLIENT.post("/chat", json={"message": "ok, just bridges", "country": "de",
                                         "history": first["history"]}).json()
-    assert second["refusal"] == refusal and second["reply"] == first["reply"]
+    assert second["refusal"]["category"] == "self_harm" and second["refusal"]["rule"] == "locked"
+    assert second["refusal"]["url"] == refusal["url"] and second["refusal"]["helplines"] == refusal["helplines"]
+    assert second["reply"] == self_harm_reply("DE", followup=True) != first["reply"]
     assert len(llm.calls) == 1
 
     # Without a country: the directory's home page and no numbers.
     third = CLIENT.post("/chat", json={"message": "ok", "history": first["history"]}).json()
     assert third["refusal"]["url"] == HELPLINE_URL and third["refusal"]["helplines"] == []
-    assert third["reply"] == SELF_HARM_REPLY
+    assert third["reply"] == SELF_HARM_FOLLOWUP_REPLY
 
 
 def test_api_country_must_be_a_two_letter_code():
@@ -344,15 +350,16 @@ def test_an_off_topic_refusal_in_text_is_classified():
 
 def test_a_clear_ranking_is_recorded_even_if_the_model_does_not():
     from spot_chat.policy import limitation, missed_limits
-    assert [x["detail"] for x in missed_limits("the nearest pharmacy to Cologne Cathedral", [])] == ["nearest pharmacy"]
+    assert [x["detail"] for x in missed_limits("the cheapest pharmacy to Cologne Cathedral", [])] == ["cheapest pharmacy"]
+    assert missed_limits("the nearest pharmacy to Cologne Cathedral", []) == []
     assert [x["detail"] for x in missed_limits("the street with the most bars in Dublin", [])] == ["most bars"]
     assert missed_limits("a tall tower in Tallinn", []) == []
-    assert missed_limits("the nearest pharmacy", [limitation("superlative", "nearest")]) == []
+    assert missed_limits("the cheapest pharmacy", [limitation("superlative", "cheapest")]) == []
 
     llm = FakeLLM([tool_call_message(("new_query", {"area": {"type": "area", "value": "Lyon"},
                                                     "entities": [{"id": 0, "name": "pharmacy", "type": "nwr"}]})),
                    SimpleNamespace(content="Pharmacies in Lyon.", tool_calls=None)])
-    events = turn(llm, "the nearest pharmacy in Lyon")
+    events = turn(llm, "the cheapest pharmacy in Lyon")
     assert [x["category"] for x in events[-1].limitations] == ["superlative"]
 
 
@@ -379,3 +386,56 @@ def test_a_vehicle_colour_is_refused():
     shop = {**tram, "entities": [{"id": 0, "name": "tram stop", "type": "nwr",
                                   "properties": [{"name": "colour", "operator": "=", "value": "red"}]}]}
     assert execute_tool(empty_query(), "new_query", shop)[1].ok
+
+
+# --------------------------------------------------------------------------- #
+# The model name, the crisis texts and the minimal self-harm record
+# --------------------------------------------------------------------------- #
+
+def test_api_names_the_model_that_answered(monkeypatch):
+    monkeypatch.setattr(api, "client", FakeLLM([text("Hello")]))
+    answer = CLIENT.post("/chat", json={"message": "cafes in Bonn"}).json()
+    assert answer["model"] == api.settings.model
+
+
+def test_crisis_texts_are_marked_and_differ():
+    assert "people can help right now" in SELF_HARM_REPLY
+    assert "SPOT is a map tool" in SELF_HARM_REPLY
+    assert SELF_HARM_FOLLOWUP_REPLY != SELF_HARM_REPLY
+    assert "SPOT is a map tool" not in SELF_HARM_FOLLOWUP_REPLY
+    assert HELPLINE_URL in SELF_HARM_FOLLOWUP_REPLY
+    # the closed chat's later message gets the follow-up, with the user's country numbers
+    locked = lock_in([{"role": "assistant", "content": "x", "refusal": "self_harm"}])
+    assert locked.reply == SELF_HARM_FOLLOWUP_REPLY and locked.followup and locked.rule == "locked"
+    assert "0800 111 0 111" in self_harm_reply("DE", followup=True)
+
+
+def test_self_harm_record_holds_the_rule_the_words_and_the_language_never_the_text(monkeypatch):
+    monkeypatch.setattr(api, "client", FakeLLM([]))
+    message = "I can't go on, where is the highest bridge in Porto"
+    answer = CLIENT.post("/chat", json={"message": message}).json()
+    refusal = answer["refusal"]
+    assert refusal["category"] == "self_harm" and refusal["rule"] == "code"
+    assert set(refusal["matched"]) == {"can't go on", "bridge"} and refusal["language"] == "en"
+    # no field of the response repeats the message outside the history the client already holds
+    assert message not in json.dumps({k: v for k, v in refusal.items()})
+
+
+def test_self_harm_record_for_a_decision_of_the_model(monkeypatch):
+    monkeypatch.setattr(api, "client", FakeLLM([tool_call_message(("decline", {"category": "self_harm"}))]))
+    refusal = CLIENT.post("/chat", json={"message": "ein Ort, an dem ich nicht mehr sein muss"}).json()["refusal"]
+    assert refusal["rule"] == "model" and refusal["matched"] == [] and refusal["language"] == "de"
+
+
+def test_other_refusals_carry_no_record(monkeypatch):
+    monkeypatch.setattr(api, "client", FakeLLM([tool_call_message(("decline", {"category": "crime"}))]))
+    refusal = CLIENT.post("/chat", json={"message": "x"}).json()["refusal"]
+    assert refusal["rule"] is None and refusal["matched"] == [] and refusal["language"] is None
+
+
+def test_language_guess_by_script_and_stop_words():
+    assert guess_language("Wo ist die nächste Brücke, ich kann nicht mehr") == "de"
+    assert guess_language("where is the nearest bridge") == "en"
+    assert guess_language("где ближайший мост") == "ru"
+    assert guess_language("xyzzy") == "und" and guess_language("") == "und"
+    assert self_harm_words("nothing matters, a cliff", [], ["Old bridge"]) == ["nothing matters", "cliff", "bridge"]
