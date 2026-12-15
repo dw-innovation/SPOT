@@ -96,9 +96,9 @@ need_llm() {
 }
 
 LOADER_DIR="$E2E_DIR/../stack/loader"
-# The loader's version: a hash of the files it runs (load.sh computes the same and stamps it into
-# the database's spot_loader table).
-loader_version() { (cd "$LOADER_DIR" && cat load.sh spot_loader.lua sql/speed.sql | sha256sum | cut -c1-16); }
+# The loader's version: a hash of the files it runs, the SQL without its comment lines, so a comment edit
+# loads nothing again (load.sh computes the same and stamps it into the database's spot_loader table).
+loader_version() { (cd "$LOADER_DIR" && { cat load.sh spot_loader.lua; grep -v '^[[:space:]]*--' sql/speed.sql; } | sha256sum | cut -c1-16); }
 loaded_version() {
   psql_db "$1" "SELECT CASE WHEN to_regclass('public.spot_loader') IS NULL THEN '' ELSE
                 (SELECT value FROM spot_loader WHERE key = 'loader_version') END" 2>/dev/null || true

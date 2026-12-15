@@ -235,6 +235,21 @@ def _lit(value: str) -> str:
 # written (no marks removed), so the cases hold values where that agrees with the query API's cleaned test.
 NAME_KEYS = ("name", "alt_name", "official_name", "short_name", "old_name", "int_name", "loc_name")
 NAME_LANGUAGE_KEY = r"^name:[a-z]{2,3}([-_][A-Za-z0-9]+)?$"
+# A name test with a digit in its value also reads the road and line numbers, as a whole item of a ";" list
+# with spaces, hyphens and case ignored ("L124" is "L 124", "106" is not "1067"); the gold's own reading of it
+REF_KEYS = ("ref", "int_ref", "nat_ref", "reg_ref", "official_ref")
+
+
+def ref_token(value: str) -> str:
+    """The text of a number as the name test compares it: lower case, letters and digits only."""
+    return "".join(c for c in str(value).lower() if c.isalnum())
+
+
+def ref_matches(mode: str, value: str, tags: dict) -> bool:
+    token = ref_token(value.strip("*") if mode == "contains" else "")
+    if mode != "contains" or not token or not any(c.isdigit() for c in token):
+        return False
+    return any(ref_token(item) == token for key in REF_KEYS if key in tags for item in str(tags[key]).split(";"))
 
 
 def text_test(value: str) -> tuple[str, list[str]]:
@@ -360,8 +375,15 @@ def _leaf_sql(leaf: dict) -> str:
         mode, spellings = text_test(value)
         if key == "name":
             names = ", ".join(_lit(k) for k in NAME_KEYS)
-            return (f"EXISTS (SELECT 1 FROM jsonb_each_text(tags) AS e(k, v) WHERE (e.k IN ({names}) OR e.k ~ "
+            test = (f"EXISTS (SELECT 1 FROM jsonb_each_text(tags) AS e(k, v) WHERE (e.k IN ({names}) OR e.k ~ "
                     f"{_lit(NAME_LANGUAGE_KEY)}) AND {_text_sql('lower(e.v)', mode, spellings)})")
+            token = ref_token(str(value).strip("*"))
+            if mode == "contains" and token and any(c.isdigit() for c in token):
+                refs = ", ".join(_lit(k) for k in REF_KEYS)
+                test = (f"({test} OR EXISTS (SELECT 1 FROM jsonb_each_text(tags) AS r(k, v), "
+                        f"regexp_split_to_table(r.v, ';') AS item(t) WHERE r.k IN ({refs}) AND "
+                        f"lower(regexp_replace(item.t, '[^[:alnum:]]', '', 'g')) = {_lit(token)}))")
+            return test
         return f"COALESCE({_text_sql(f'lower({tag})', mode, spellings)}, FALSE)"
     # "=": the value, or one of the values of a ";" list (QA20+NLP30), in any case
     return (f"(lower({tag}) = lower({_lit(value)}) OR lower({_lit(value)}) = ANY("
@@ -918,7 +940,7 @@ def evaluate(block, tags: dict) -> bool:
     if operator == "~" and key == "name":
         mode, spellings = text_test(value)
         return any(text_matches(mode, spellings, str(v)) for k, v in tags.items()
-                   if k in NAME_KEYS or re.match(NAME_LANGUAGE_KEY, k))
+                   if k in NAME_KEYS or re.match(NAME_LANGUAGE_KEY, k)) or ref_matches(mode, value, tags)
     if key not in tags:
         return False
     tag = str(tags[key])

@@ -150,11 +150,34 @@ def test_osm_full_keeps_every_key_and_other_relations_keep_their_members():
 
 
 def test_the_loader_version_is_the_hash_load_sh_stamps():
-    import hashlib
-    files = b"".join((data.LOADER / f).read_bytes() for f in ("load.sh", "spot_loader.lua", "sql/speed.sql"))
-    assert data.loader_version() == hashlib.sha256(files).hexdigest()[:16]
-    assert "cat load.sh spot_loader.lua sql/speed.sql" in (data.LOADER.parents[1] / "e2e" / "stack.sh").read_text()
-    assert 'FILES="load.sh spot_loader.lua sql/speed.sql"' in (data.LOADER / "load.sh").read_text()
+    import re
+    import subprocess
+    stack_sh = (data.LOADER.parents[1] / "e2e" / "stack.sh").read_text()
+    load_sh = (data.LOADER / "load.sh").read_text()
+    # the shell function of e2e/stack.sh and of load.sh, run as they are, give the version the case compares
+    for text, var in ((stack_sh, "LOADER_DIR"), (load_sh, "HERE")):
+        fn = re.search(r"^loader_version\(\) \{.*\}$", text, re.M).group(0)
+        out = subprocess.run(["bash", "-c", fn + "; loader_version"], capture_output=True, text=True, check=True,
+                             env={"PATH": "/usr/bin:/bin", var: str(data.LOADER)}).stdout.strip()
+        assert out == data.loader_version()
+    assert 'FILES="load.sh spot_loader.lua sql/speed.sql"' in load_sh
+
+
+def test_a_comment_edit_of_the_speed_sql_keeps_the_loader_version(tmp_path, monkeypatch):
+    for f in ("load.sh", "spot_loader.lua", "sql/speed.sql"):
+        (tmp_path / f).parent.mkdir(exist_ok=True)
+        (tmp_path / f).write_bytes((data.LOADER / f).read_bytes())
+    monkeypatch.setattr(data, "LOADER", tmp_path)
+    data.loader_version.cache_clear()
+    before = data.loader_version()
+    sql = tmp_path / "sql" / "speed.sql"
+    sql.write_text("-- a new comment line\n" + sql.read_text().replace("\n--", "\n  -- edited:", 1))
+    data.loader_version.cache_clear()
+    assert data.loader_version() == before
+    sql.write_text(sql.read_text() + "SELECT 1;\n")
+    data.loader_version.cache_clear()
+    assert data.loader_version() != before
+    data.loader_version.cache_clear()
 
 
 # -- the unit-test registry ------------------------------------------------------------------
@@ -188,6 +211,9 @@ def test_a_fix_fails_when_its_own_test_fails_or_is_gone(tmp_path):
     assert unit.verdict(entry, cases, True, "")[0] == "pass"
     assert unit.verdict({**entry, "tests": []}, cases, True, "")[0] == "fail"          # the whole file
     assert unit.verdict({**entry, "tests": ["test_renamed"]}, cases, True, "")[1].endswith("test gone (test_renamed)")
+    # a suite that did not start is named as such, not as a test gone
+    assert unit.verdict({**entry, "tests": ["test_renamed"]}, [], True, "the tests did not run (exit 1)")[1] \
+        == "tests/test_lengths_qa1.py: the tests did not run (exit 1)"
     # one named test gone while another still runs: the fix lost part of its guard (review of M5)
     both = {**entry, "tests": ["test_equals_in_metres", "test_renamed"]}
     assert unit.verdict(both, cases, True, "") == ("fail", "tests/test_lengths_qa1.py: test gone (test_renamed)")

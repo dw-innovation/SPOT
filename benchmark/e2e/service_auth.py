@@ -1,4 +1,4 @@
-"""The service token the SPOT services check on each other's requests (FE1, QA5, NLP6, TS10).
+"""The service token the SPOT services check on each other's requests.
 
 One signed token (HS256, standard JWT, standard library only) goes with every call from the
 frontend to the NLP, the chat, the tag search and the query API, and from the NLP and the chat to

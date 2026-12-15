@@ -83,9 +83,7 @@ services:
       SEARCH_ENGINE_PASSWORD: ${LODESTAR_ES_PASSWORD:-lodestar-local-only}
       SERVICE_TOKEN_SECRET: &service-secret ${LODESTAR_SERVICE_SECRET:-lodestar-local-only}
       SENT_TRANSFORMER: /hfmodel/snapshots/${LODESTAR_MPNET_SNAPSHOT:-e8c3b32edf5434bc2275fc9bab85f82640a19130}
-      SEARCH_CONFIDENCE: "0.5"
-      # How a word is scored (TS1, TS4): empty = the service's default (norm, no match below 0.425)
-      SEARCH_FUSION: ${LODESTAR_SEARCH_FUSION:-}
+      # How a word is scored: empty = the service's default (no match below 0.425)
       SEARCH_NO_MATCH: ${LODESTAR_SEARCH_NO_MATCH:-}
       MANUAL_MAPPING: manual_mapping_v5
       COLOR_MAPPING: color_mappings
@@ -204,6 +202,11 @@ services:
       LLM_API_KEY: ${LLM_API_KEY:?set by stack.sh from the chat .env}
       LLM_BASE_URL: ${LLM_BASE_URL:?set by stack.sh from the chat .env}
       LLM_MODEL: ${LLM_MODEL:?set by stack.sh from the chat .env}
+      # Model settings from the shell that starts the stack (empty = not sent, the hub's defaults)
+      LLM_REASONING_EFFORT: ${LLM_REASONING_EFFORT:-}
+      LLM_TEMPERATURE: ${LLM_TEMPERATURE:-}
+      # The chat's worked examples from the shell (empty = the chat's default, both)
+      SPOT_EXAMPLES: ${SPOT_EXAMPLES:-}
       LLM_NO_CACHE: "1"
       SPOT_RATE_LIMIT: "0"       # the benchmark sends many turns from one client
       SPOT_DEBUG: "1"            # the answer lists the tools a turn called (the conversation suite checks them)

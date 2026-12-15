@@ -92,7 +92,9 @@ def test_loader_contract_columns_srid_and_indexes(loaded):
 
 def test_loader_stamp_names_the_loader_version_of_these_files(loaded):
     stamp = dict(query(loaded, "SELECT key, value FROM spot_loader"))
-    files = b"".join((LOADER / f).read_bytes() for f in ("load.sh", "spot_loader.lua", "sql/speed.sql"))
+    sql = (LOADER / "sql" / "speed.sql").read_bytes().splitlines(keepends=True)  # without its comment lines
+    files = b"".join((LOADER / f).read_bytes() for f in ("load.sh", "spot_loader.lua"))
+    files += b"".join(ln for ln in sql if not ln.lstrip().startswith(b"--"))
     assert stamp["loader_version"] == hashlib.sha256(files).hexdigest()[:16]
     assert stamp["osm2pgsql"].startswith("osm2pgsql version 2.") and stamp["inputs"].startswith("sample.osm ")
 

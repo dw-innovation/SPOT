@@ -1,4 +1,4 @@
--- Indexes for the query API's speed (CAP-speed1 and CAP-speed2). Run after every import, after
+-- Indexes for the query API's speed. Run after every import, after
 -- planet.sql (the image's default command does), or by hand on an existing database:
 --
 --     psql -v ON_ERROR_STOP=1 -f sql/speed.sql
@@ -11,7 +11,7 @@
 -- 1. `spot_tag_tokens(tags)`: every tag as `key || chr(1) || value` in lower case, and every item
 --    of a ";" list as well (`cuisine=italian;pizza` gives `cuisine\x01italian;pizza`,
 --    `cuisine\x01italian` and `cuisine\x01pizza`). The query API's "=" on an ordinary key reads
---    the tag in any case and as one value of a ";" list (session 12); a plain jsonb containment
+--    the tag in any case and as one value of a ";" list; a plain jsonb containment
 --    (`tags @> '{"k": "v"}'`) would find only the exact text. The token array answers "=" exactly,
 --    from a GIN index: `spot_tag_tokens(tags) @> ARRAY['k' || chr(1) || lower('v')]`. The ";"
 --    split is the one `equal_value_sql` in the query API uses; keep the two the same.
@@ -25,18 +25,24 @@
 --    reads: lower(regexp_replace(tags->>'name', '[^[:alnum:]]', '', 'g')) LIKE '%text%'. Keys
 --    not listed here still work (a scan, as before). The expression must stay byte for byte what
 --    `contains_text_sql` writes.
--- 3a. CAP-c5: one more trigram index per table on `spot_name_text(tags)`, every name of an object in one
+-- 3a. One more trigram index per table on `spot_name_text(tags)`, every name of an object in one
 --    text: "|<name>|<alt_name>|<name:de>|...|" with each value cleaned as above (lower case, letters and
 --    digits of any script only) and the keys name, alt_name, official_name, short_name, old_name, int_name,
 --    loc_name and every name:<language>. The query API's name test ("~" on `name`) reads it as LIKE
 --    '%text%' (contains), '%|text%' (starts with) and '%text|%' (ends with), so a name in Cyrillic is
 --    found by its German or English name without a scan. Without it the query API reads the key `name`
 --    alone (`NAME_MATCH=auto`). Stamped and rebuilt like the token index (5).
+-- 3b. A GIN index per table on `spot_ref_tokens(tags)`, the numbers of an object (ref, int_ref, nat_ref,
+--    reg_ref, official_ref), each item of a ";" list on its own, cleaned like a name (lower case, letters and
+--    digits only: "L 124", "L124" and "l-124" are all "l124"). The query API's name test ("~" on `name`) with a
+--    value that holds a digit also reads it, as a whole token: `spot_ref_tokens(tags) @> ARRAY['l124']`, so
+--    "the A 555" or "bus line 66" finds the road or the route by its number, and "106" never finds "1067".
+--    NULL for an object without such a key (most of them). Stamped and rebuilt like the token index (5).
 -- 4. The existing GIN indexes on tags (jsonb_ops) stay: they serve `tags ? key` ("has the key").
 --
 -- 5. A stale index is rebuilt, never left. An index on an IMMUTABLE function keeps what the function
 --    returned when each row was indexed; `CREATE OR REPLACE FUNCTION` with another body changes
---    nothing in it, and "=" would silently lose rows (M7 review). So every run stamps each token index
+--    nothing in it, and "=" would silently lose rows. So every run stamps each token index
 --    with a fingerprint of the function's source (`COMMENT ON INDEX`, "spot_tag_tokens <md5>"); an
 --    index whose stamp is not the current source's (a changed body, or an index made before the stamp
 --    existed) is rebuilt with REINDEX, with a notice. The query API's `TAG_TOKENS=auto` reads the same
@@ -45,7 +51,6 @@
 --
 -- The query API checks that every table its view reads has a current token index before it uses it
 -- (`TAG_TOKENS=auto`), so it is safe to deploy the API before this runs and to reimport.
--- Build time on the all-tags extract of Regierungsbezirk Köln (4.95 M rows): see the plan's Facts.
 
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
@@ -56,6 +61,15 @@ LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
     FROM jsonb_each_text(tags) AS t(key, value)
     WHERE t.key IN ('name', 'alt_name', 'official_name', 'short_name', 'old_name', 'int_name', 'loc_name')
        OR t.key ~ '^name:[a-z]{2,3}([-_][A-Za-z0-9]+)?$'
+$$;
+
+CREATE OR REPLACE FUNCTION spot_ref_tokens(tags jsonb) RETURNS text[]
+LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+    SELECT array_agg(DISTINCT c.token ORDER BY c.token)
+    FROM jsonb_each_text(tags) AS t(key, value),
+         LATERAL regexp_split_to_table(t.value, ';') AS part(item),
+         LATERAL (SELECT lower(regexp_replace(part.item, '[^[:alnum:]]', '', 'g')) AS token) AS c
+    WHERE t.key IN ('ref', 'int_ref', 'nat_ref', 'reg_ref', 'official_ref') AND c.token <> ''
 $$;
 
 CREATE OR REPLACE FUNCTION spot_tag_tokens(tags jsonb) RETURNS text[]
@@ -78,15 +92,20 @@ DECLARE
     stamp text := 'spot_tag_tokens ' || (SELECT md5(prosrc) FROM pg_proc
                                            WHERE proname = 'spot_tag_tokens' AND pronargs = 1
                                              AND pronamespace = 'public'::regnamespace LIMIT 1);
-    -- the keys the NLP's name searches use ("~"), and the street
     names_stamp text := 'spot_name_text ' || (SELECT md5(prosrc) FROM pg_proc
                                                 WHERE proname = 'spot_name_text' AND pronargs = 1
                                                   AND pronamespace = 'public'::regnamespace LIMIT 1);
     names_index text;
+    refs_stamp text := 'spot_ref_tokens ' || (SELECT md5(prosrc) FROM pg_proc
+                                                WHERE proname = 'spot_ref_tokens' AND pronargs = 1
+                                                  AND pronamespace = 'public'::regnamespace LIMIT 1);
+    refs_index text;
+    -- the keys the NLP's name searches use ("~"), and the street
     name_keys text[] := ARRAY['name', 'brand', 'short_name', 'name:en', 'int_name', 'official_name', 'addr:street'];
 BEGIN
     FOREACH tbl IN ARRAY ARRAY['nodes', 'ways', 'relations', 'planet'] LOOP
         IF to_regclass(format('public.%I', tbl)) IS NULL
+           -- relkind r is a table, p a partitioned one: a view (or no table) is skipped.
            OR (SELECT relkind FROM pg_class WHERE oid = to_regclass(format('public.%I', tbl))) NOT IN ('r', 'p') THEN
             CONTINUE;
         END IF;
@@ -113,6 +132,14 @@ BEGIN
             EXECUTE format('REINDEX INDEX public.%I', names_index);
         END IF;
         EXECUTE format('COMMENT ON INDEX public.%I IS %L', names_index, names_stamp);
+        refs_index := tbl || '_ref_tokens_gin';
+        IF to_regclass(format('public.%I', refs_index)) IS NULL THEN
+            EXECUTE format('CREATE INDEX %I ON public.%I USING gin (spot_ref_tokens(tags))', refs_index, tbl);
+        ELSIF obj_description(to_regclass(format('public.%I', refs_index)), 'pg_class') IS DISTINCT FROM refs_stamp THEN
+            RAISE NOTICE '% was built by another version of spot_ref_tokens(): rebuilding it', refs_index;
+            EXECUTE format('REINDEX INDEX public.%I', refs_index);
+        END IF;
+        EXECUTE format('COMMENT ON INDEX public.%I IS %L', refs_index, refs_stamp);
         EXECUTE format('ANALYZE public.%I', tbl);
     END LOOP;
 END
