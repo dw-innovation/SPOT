@@ -29,4 +29,7 @@ export const STRINGS = {
   unauthenticated: `Unauthenticated. Please log in. 
     
   [[LOGIN_BUTTON]]`,
+  unknownErrorTitle: "Something went wrong",
+  unknownError:
+    "The search could not be completed. Please try again; if it keeps failing, tell us with the feedback button.",
 };

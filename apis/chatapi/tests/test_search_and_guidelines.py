@@ -88,6 +88,7 @@ def test_tag_search_client_caches_and_backs_off(monkeypatch):
             return json.dumps(REAL_RESPONSE_FOR_A).encode()
 
     def fake_urlopen(url, timeout):
+        url = getattr(url, "full_url", url)   # a Request since the service token
         calls.append(url)
         if "fail" in url:
             raise OSError("network down")

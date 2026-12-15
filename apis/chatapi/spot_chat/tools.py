@@ -32,7 +32,7 @@ from .query import (
     warnings_for,
 )
 from .descriptors import get_descriptors, norm, notes_for
-from .policy import LIMITS, REFUSAL_CATEGORIES, Refusal, code_limits, limitation, refusal_for
+from .policy import LIMITS, model_limits, REFUSAL_CATEGORIES, Refusal, code_limits, limitation, refusal_for
 from .schema import OPERATORS, UNITS, as_written
 
 # --------------------------------------------------------------------------- #

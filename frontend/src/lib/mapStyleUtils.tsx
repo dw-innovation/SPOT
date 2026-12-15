@@ -109,7 +109,7 @@ export const onFeatureClick = (
   const layer = e.target as L.CircleMarker;
 
   if (layer.feature && layer.feature.properties.center) {
-    trackAction("click", "mapFeature", layer.feature.properties.osm_ids);
+    trackAction("click", "mapFeature");
     setStreetViewCoordinates({
       lat: layer.feature.properties.center.coordinates[1],
       lng: layer.feature.properties.center.coordinates[0],
