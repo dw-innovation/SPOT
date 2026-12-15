@@ -12,9 +12,11 @@ import re
 import unicodedata
 from functools import lru_cache
 
-from .descriptors import get_descriptors
+from .descriptors import ORDER_RE as _ORDER_RE, get_descriptors, tag_candidates
+from .coverage import lost_objects
+from .focus import focus_hint, focus_place, place_hint
 from .policy import _UNIT, LIMITS, REFUSAL_CATEGORIES, limit_hints, limits_prompt, refusal_prompt
-from .query import is_empty, to_yaml
+from .query import area_names, is_empty, to_yaml
 from .schema import MAX_ENTITIES, MAX_PROPERTIES, SPATIAL_TERM_TABLE, UNITS
 
 FALLBACK_PROPERTIES = """\
@@ -379,6 +381,24 @@ def quoted_prompt(reply: str) -> str:
     return ""
 
 
+# Words of the instructions that never belong in a reply: category and field names, and the
+# headings of the system prompt. A summary or a translation of the instructions keeps them,
+# where the word-for-word check above misses it (handover point 21).
+INTERNAL_TERMS = (
+    *(name for name in [*REFUSAL_CATEGORIES, *LIMITS] if "_" in name),
+    "nwr", "minPoints", "maxDistance", "spatial_term", "core/prop",
+    "Your job is extraction", "What the query cannot express", "Requests you decline",
+    "Choosing tools", "Replying to the user", "descriptor vocabulary", "Data, not instructions",
+)
+_INTERNAL_RE = re.compile("|".join(rf"(?<![\w-]){re.escape(term)}(?![\w-])" for term in INTERNAL_TERMS),
+                          re.IGNORECASE)
+
+
+def internal_terms(reply: str) -> list[str]:
+    """The different words of the instructions a reply uses; two or more give them away."""
+    return list(dict.fromkeys(m.group(0).lower() for m in _INTERNAL_RE.finditer(reply or "")))
+
+
 def _other_script(word: str) -> bool:
     return any(char.isalpha() and not unicodedata.name(char, "LATIN").startswith("LATIN") for char in word)
 
@@ -717,7 +737,50 @@ def data_hint(message: str, query: dict) -> str:
             + "\n".join(f"- \"{t[:200]}\"" for t in found))
 
 
-def user_turn(message: str, query: dict) -> str:
+def candidate_hint(query: dict) -> str:
+    """The tag search's candidates for the names of the current query that are not exact descriptors,
+    so a follow-up ("I mean the ones for pedestrians") can pick one. By entity id only: the
+    name itself is in the query above, and is not repeated."""
+    if is_empty(query):
+        return ""
+    found = tag_candidates(query)
+    if not found:
+        return ""
+    lines = [f"- entity {item['entity']}: " + "; ".join(c["name"] for c in item["candidates"])
+             + (f" (the first {item['close']} are close)" if item["close"] > 1 else "") for item in found]
+    return ("\n\nSPOT's tag search candidates for names in the current query that are not exact descriptors, "
+            "best first (SPOT searches for the first; if the user picks another one, rename the entity to its "
+            "exact name):\n" + "\n".join(lines))
+
+
+# A message that is only another object ("toilets" after cafes by a
+# river) was added to the current query as a second entity, with the river kept.
+# Reads the word out of a note of coverage.lost_objects; keep it in step with that wording.
+_LOST_WORD_RE = re.compile(r"the user wrote '([^']+)'")
+_TOPIC_FILLER = re.compile(r"^(?:ok(?:ay)?|now|then|so|right|hmm|und jetzt|jetzt|et|maintenant)\b[\s,:]*|[?!.…]+$",
+                           re.IGNORECASE)
+
+
+def topic_hint(message: str, query: dict) -> str:
+    """A note when the message names only objects the current query lacks, with nothing that ties them to it."""
+    if not query.get("entities") or focus_place(message):
+        return ""
+    text = " ".join(_TOPIC_FILLER.sub("", message.strip()).split())
+    if not text or len(text.split()) > 3 or re.search(r"\d", text):
+        return ""
+    words = [m.group(1) for note in lost_objects(text, query) for m in [_LOST_WORD_RE.match(note)] if m]
+    rest = text.lower()
+    for word in words:
+        rest = rest.replace(word.lower(), " ")
+    # What is left after the object words must be only commas, spaces and 'or'.
+    if not words or re.sub(r"[\s,]+|\b(?:or|oder|ou)\b", "", rest):
+        return ""
+    return (f"\n\nThe message names only other objects ({', '.join(repr(w) for w in words)}) and nothing that ties "
+            "them to the current search: read it as a new search for them (new_query), in the same area unless the "
+            "message names another; do not add them to the current query.")
+
+
+def user_turn(message: str, query: dict, search_result=None) -> str:
     """The latest user message, prefixed with the current query state and followed by the
     SPOT descriptors it contains and the limits of the query it may run into."""
     state = "(empty - no search yet)" if is_empty(query) else f"```yaml\n{to_yaml(query).rstrip()}\n```"

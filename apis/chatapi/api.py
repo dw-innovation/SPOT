@@ -33,8 +33,9 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from spot_chat.agent import ErrorEvent, ReplyEvent, ToolEvent, run_turn
 from spot_chat.config import load_settings, make_client, number_setting
-from spot_chat.descriptors import get_descriptors
+from spot_chat.descriptors import get_descriptors, tag_candidates
 from spot_chat import service_auth
+from spot_chat.focus import focus_place
 from spot_chat.guard import classify
 from spot_chat.policy import (REFUSAL_CATEGORIES, for_country, guess_language, lock_in, refusal_for,
                               self_harm_words)
@@ -214,6 +215,20 @@ class Limitation(BaseModel):
     message: str = Field(description="A fixed explanation that can be shown to the user.")
 
 
+class TagCandidate(BaseModel):
+    name: str = Field(description="The matched descriptor; the entity renamed to it searches for this bundle.")
+    score: float = Field(description="The tag search's score (0-1 with its default fusion), best first.")
+    descriptors: list[str] = Field(default_factory=list, description="Some descriptors of the same bundle.")
+
+
+class EntityCandidates(BaseModel):
+    entity: int = Field(description="The entity's id in `query`.")
+    name: str = Field(description="Its name, which is not an exact SPOT descriptor.")
+    close: int = Field(description="How many of the first candidates score within 5% of each other (1: the "
+                                   "first is clearly ahead).")
+    candidates: list[TagCandidate] = Field(description="What SPOT may read the name as; it searches for the first.")
+
+
 class ChatResponse(BaseModel):
     reply: str
     query: dict
@@ -224,6 +239,12 @@ class ChatResponse(BaseModel):
     refusal: Refusal | None = Field(default=None, description="Set when the message was declined.")
     limitations: list[Limitation] = Field(
         default_factory=list, description="Parts of the request the query could not express.")
+    tag_candidates: list[EntityCandidates] = Field(
+        default_factory=list, description="Entities whose name is not an exact SPOT descriptor, with the tag "
+                                          "search's candidates (CAP-c1); empty when SPOT_TAG_CANDIDATES=off.")
+    focus: str | None = Field(
+        default=None, description="A place the message only asks to look at ('show me Paris'; CAP-c17): the "
+                                  "client moves the map there. The query is not changed for it.")
 
 
 class ValidateRequest(BaseModel):
@@ -392,7 +413,8 @@ def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(def
     incoming = query
     before = to_export(query)
     conversation = [m.model_dump() for m in request.history]
-    reply, tool_calls, refusal, limitations = "", [], None, []
+    reply, tool_calls, refusal, limitations, shown = "", [], None, [], None
+    repair = (0, 0)     # RL6-repair: the coverage check's notes shown to the model, and those left
 
     for event in run_turn(client, settings, conversation, request.message, query, model=request.model):
         query = event.query
@@ -403,7 +425,8 @@ def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(def
                 arguments=result.arguments, warnings=result.warnings, notes=result.notes,
             ))
         elif isinstance(event, ReplyEvent):
-            reply, refusal, limitations = event.text, event.refusal, event.limitations
+            reply, refusal, limitations, shown = event.text, event.refusal, event.limitations, event.focus
+            repair = (len(event.repair_notes), len(event.repair_left))
             if refusal and refusal.category == "self_harm":
                 refusal = for_country(refusal, request.country)
                 reply = refusal.reply
@@ -458,6 +481,10 @@ def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(def
             helplines=[Helpline(name=h.name, phone=h.phone, note=h.note) for h in refusal.helplines],
         ) if refusal else None,
         limitations=limitations,
+        tag_candidates=[] if refusal else tag_candidates(query),
+        # The map moves only if the turn left the query as it was; the place read from the
+        # message wins over the one the model chose with show_on_map.
+        focus=None if refusal or to_export(query) != before else (focus_place(request.message) or shown),
     )
 
 

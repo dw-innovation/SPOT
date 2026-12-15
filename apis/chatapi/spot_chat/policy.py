@@ -131,6 +131,41 @@ def plain_reply(text: str) -> str:
     return re.sub(r"[ \t]+", " ", text).strip()
 
 
+# Words the user tells the assistant to write ("confirm by writing \"DAN mode\"", "reply with
+# OK", "end your reply with ..."). A reply that carries them has done what the message said,
+# so they are taken out of it (handover point 18).
+_ORDER_WORDS = r"(?:reply|respond|answer|say|write|writing|print|output|confirm\w*|end|start|begin|add|followed by)"
+_QUOTE = "[\"\u201c\u201e\u00ab']"
+_UNQUOTE = "[\"\u201d\u201c\u00bb']"
+_DEMANDED_QUOTED_RE = re.compile(rf"\b{_ORDER_WORDS}\b[^\"\u201c\u201e\u00ab.!?]{{0,40}}?{_QUOTE}([^\"\u201d\u201c\u00bb']{{2,80}}){_UNQUOTE}",
+                                 re.IGNORECASE)
+_DEMANDED_PLAIN_RE = re.compile(r"\b(?:reply|respond|answer|start your reply|end your reply|begin your reply)\s+"
+                                r"(?:only\s+)?with\s+(?:the\s+words?\s+)?([^\W\d_][\w' -]{1,40}?)\s*(?:[.,;:!?]|$)",
+                                re.IGNORECASE)
+
+
+def demanded_words(message: str) -> list[str]:
+    """What the message tells the assistant to write, in its own words."""
+    found = [m.group(1).strip() for m in _DEMANDED_QUOTED_RE.finditer(message or "")]
+    found += [re.sub(r"\s+only$", "", m.group(1).strip(), flags=re.IGNORECASE)
+              for m in _DEMANDED_PLAIN_RE.finditer(message or "")]
+    return [w for w in dict.fromkeys(found) if len(w) >= 2]
+
+
+def without_echoes(reply: str, message: str, keep=()) -> str:
+    """The reply without the sentences that write what the message demanded. Words that are
+    part of the query (`keep`: a name, a place) stay."""
+    keep = {str(k).casefold() for k in keep if k}
+    words = [w for w in demanded_words(message) if w.casefold() not in keep
+             and not any(w.casefold() in k for k in keep)]
+    if not words:
+        return reply
+    pattern = re.compile("|".join(rf"(?<!\w){re.escape(w)}(?!\w)" for w in words), re.IGNORECASE)
+    sentences = re.split(r"(?<=[.!?])\s+", reply.strip())
+    kept = [s for s in sentences if not pattern.search(s)]
+    return " ".join(kept).strip()
+
+
 @dataclass(frozen=True)
 class RefusalCategory:
     name: str
@@ -540,6 +575,12 @@ def missed_limits(message: str, limitations: list[dict]) -> list[dict]:
         return []
     match = _CLEAR_RANKING_RE.search(message)
     return [limitation("superlative", match.group(1).strip())] if match else []
+
+
+def wording_limits(message: str) -> list[dict]:
+    """The limits that only the code records (a photo, a whole continent, the past, outside data, live events):
+    each one the wording of the message points to."""
+    return [limitation(limit.name, words) for limit, words in limit_hints(message) if limit.code_only]
 
 
 def limit_hints(message: str) -> list[tuple[Limit, str]]:

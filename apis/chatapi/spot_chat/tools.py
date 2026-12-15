@@ -16,13 +16,16 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from .query import (
+    PARTS,
     QueryError,
+    TOP_BY,
     build_query,
     check_new_relation,
     fill_cluster_distances,
     find_relation,
     get_entity,
     merge_properties,
+    describe_area,
     normalize_area,
     normalize_entity,
     normalize_property,
@@ -31,7 +34,7 @@ from .query import (
     to_yaml,
     warnings_for,
 )
-from .descriptors import get_descriptors, norm, notes_for
+from .descriptors import first_candidate_rename, get_descriptors, norm, notes_for
 from .policy import LIMITS, model_limits, REFUSAL_CATEGORIES, Refusal, code_limits, limitation, refusal_for
 from .schema import OPERATORS, UNITS, as_written
 
@@ -180,8 +183,79 @@ def tool(description: str, properties: dict, required: list[str] | None = None):
     return register
 
 
-def tool_specs() -> list[dict]:
-    return [t.spec() for t in TOOLS.values()]
+# The finer terms. Their fields are in the tools' schemas only for a message that has such
+# wording (`prompts.terms_wanted`), so every other message sees exactly the tools it saw before (an earlier
+# lesson: a longer schema in every call moves the model's other choices).
+_RELATION_EXTRAS = {
+    "direction": {"type": "string", "enum": ["north", "northeast", "east", "southeast", "south", "southwest",
+                                             "west", "northwest"],
+                  "description": "Distance only: the source lies in this compass direction of the target "
+                                 "('a pharmacy north of a church'); a table term like 'north of' sets it."},
+    "min_value": {"type": "string", "description": "Distance only: at least this far apart, e.g. '500 m'; "
+                                                   "'value' is then the other end ('between 200 and 500 m')."},
+    "negate": {"type": "boolean", "description": "No object of the target is in this relation to the source: "
+                                                 "'a hotel with no nightclub nearby' (source = hotel, target = "
+                                                 "nightclub)."},
+    "min_count": {"type": "integer", "description": "The source needs at least this many objects of the target "
+                                                    "in this relation."},
+    "max_count": {"type": "integer", "description": "The source may have at most this many (0 = none)."},
+}
+_ENTITY_EXTRAS = {
+    "size": {"type": "object", "description": "Size of the object itself: 'bigger than 1 ha' = min_area '1 ha' "
+                                              "(polygons), 'longer than 2 km' = min_length '2 km' (lines).",
+             "properties": {key: {"type": "string"} for key in ("min_area", "max_area", "min_length", "max_length")},
+             "additionalProperties": False},
+    "top": {"type": "object", "description": "Only the n biggest, longest or nearest of this kind: 'the 3 biggest "
+                                             "parks', 'the nearest pharmacy to the station' (by distance, to = id "
+                                             "of that entity; asc = smallest or nearest).",
+            "properties": {"n": {"type": "integer"}, "by": {"type": "string", "enum": list(TOP_BY)},
+                           "order": {"type": "string", "enum": ["asc", "desc"]}, "to": {"type": "integer"}},
+            "required": ["n", "by"], "additionalProperties": False},
+}
+_AREA_EXTRAS = {
+    "part": {"type": "string", "enum": list(PARTS),
+             "description": "Only for 'area': a part of the named place ('hotels in the north of Hamburg': "
+                            "value 'Hamburg', part 'north'; the middle: 'center')."},
+}
+
+
+def _extend(node):
+    """Add the extras to each schema object recognised by its property names: a relation, an
+    entity (a new one, or update_entity's arguments) and the area. Works in place.
+    """
+    if isinstance(node, dict):
+        props = node.get("properties") if node.get("type") == "object" else None
+        if isinstance(props, dict):
+            if {"source", "target", "type", "spatial_term"} <= props.keys():
+                props.update(copy.deepcopy(_RELATION_EXTRAS))
+            if "alternatives" in props or ("entity_id" in props and "minPoints" in props):
+                props.update(copy.deepcopy(_ENTITY_EXTRAS))
+            if "areas" in ((props.get("type") or {}).get("enum") or []):
+                props.update(copy.deepcopy(_AREA_EXTRAS))
+        for value in node.values():
+            _extend(value)
+    elif isinstance(node, list):
+        for value in node:
+            _extend(value)
+
+
+def tool_specs(extended: bool = False, alternatives: bool = False) -> list[dict]:
+    """The tools' specs; `extended` adds the fields of the finer terms (a part of an area, a compass direction, none
+    or so many within, a size, the biggest or nearest n); `alternatives` adds the other kinds of "A or B" to
+    update_entity (a follow-up that changes an entity into "a cafe or a bar")."""
+    specs = [t.spec() for t in TOOLS.values()]
+    if extended or alternatives:
+        specs = copy.deepcopy(specs)
+    if extended:
+        _extend(specs)
+    if alternatives:
+        for spec in specs:
+            if spec["function"]["name"] == "update_entity":
+                spec["function"]["parameters"]["properties"]["alternatives"] = {
+                    "type": "array", "items": {"type": "string"},
+                    "description": "Other object kinds that count as the same entity ('make it cafes or bars': name "
+                                   "'cafe', alternatives ['bar']); [] takes them away."}
+    return specs
 
 
 # --------------------------------------------------------------------------- #
@@ -251,7 +325,8 @@ def add_entities(query, entities):
     },
     required=["entity_id"],
 )
-def update_entity(query, entity_id, name=None, type=None, minPoints=None, maxDistance=None):
+def update_entity(query, entity_id, name=None, type=None, minPoints=None, maxDistance=None, size=None, top=None,
+                  alternatives=None):
     entity = get_entity(query, entity_id)
     raw = {**entity}
     if name is not None:

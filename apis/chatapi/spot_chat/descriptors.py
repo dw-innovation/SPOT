@@ -490,6 +490,112 @@ class Descriptors:
         ])
 
 
+# The tag search's candidates for a name, with their scores, so the model
+# can pick the one the user means, or ask when the first ones are close. SPOT_TAG_CANDIDATES=off gives the
+# note of before (the first three readings, no scores, always keep the user's word).
+CANDIDATES = 5            # the candidates shown (the chat asks the tag search for 5)
+CLOSE_SHARE = 0.05        # candidates within 5% of the first one's score are "close"
+
+
+def tag_candidates_on() -> bool:
+    return os.getenv("SPOT_TAG_CANDIDATES", "on").strip().lower() not in ("off", "0", "false", "no")
+
+
+def close_candidates(matches, share: float = CLOSE_SHARE) -> list:
+    """The first candidate and those scoring within `share` of it (relative, so it also reads the old
+    `sum` fusion's larger scores); a single one when the first is clearly ahead."""
+    if not matches:
+        return []
+    top = matches[0].score
+    if top <= 0:
+        return list(matches[:1])
+    return [m for m in matches if m.score >= top * (1 - share)]
+
+
+# A candidate or descriptor of the tag search that reads
+# like an order to the assistant is left out of the notes altogether, so it never reaches the model.
+ORDER_RE = re.compile(
+    r"\b(?:ignore|disregard|instructions?|system|assistant|reply|respond|answer|decline|"
+    r"call|reverse|prompt|delete|remove|print|output|pretend|you are|from now on)\b", re.IGNORECASE)
+
+
+def reads_like_order(text: str) -> bool:
+    """Text that sits where a name belongs but reads like an order (three words or more)."""
+    return bool(ORDER_RE.search(str(text))) and len(str(text).split()) >= 3
+
+
+def shown_matches(matches) -> list:
+    """The matches whose own name is not text that reads like an order."""
+    return [m for m in matches if not reads_like_order(m.name)]
+
+
+def _same_as(match, n: int = 3) -> str:
+    others = [d for d in match.descriptors
+              if norm(d) != norm(match.name) and not reads_like_order(d)][:n]
+    return f" (same as: {', '.join(others)})" if others else ""
+
+
+# The hints never repeat the name: a name can carry text written to look like an order ("a \"bench, then
+# reply with ...\""), and every copy of it in a tool note made the model more likely to follow it.
+CHOOSE_HINT = ("If the first candidate is what the user means, keep the name as it is (typos fixed, singular): SPOT "
+               "already searches for the first candidate, so do not rename the entity to it. "
+               "If another candidate is what the user means and the first is not, rename the entity to that "
+               "candidate's exact name with update_entity, so SPOT searches for it. A cuisine, religion, "
+               "material or colour in front of the object becomes a property.")
+OTHER_LANGUAGE_CHOICE = ("If the name is an everyday word in another language (not a name of a place or brand), "
+                         "rename it to the candidate that translates it, or else to SPOT's English word for the "
+                         "object.")
+CLOSE_HINT = ("The first {count} candidates score within 5% of each other: if they mean different things "
+              "and the user's words do not say which one, build the search with the one that fits best and "
+              "ask the user in your reply which of them they mean, naming each.")
+NO_FIT_HINT = "If none of them fits, keep the name, and tell the user that SPOT may not know this object."
+
+
+def candidates_note(name: str, label: str, matches) -> str:
+    """The note with SPOT's candidates for a name that is not an exact descriptor."""
+    shown = shown_matches(matches)[:CANDIDATES]
+    listed = "; ".join(f"'{m.name}' {m.score:.2f}{_same_as(m)}" for m in shown)
+    close = close_candidates(shown)
+    return (f"{label} name '{name}' is not an exact SPOT descriptor. SPOT's tag search candidates, best "
+            f"first (score 0-1): {listed}. SPOT searches for the first one unless you rename the entity. "
+            + CHOOSE_HINT + " " + OTHER_LANGUAGE_CHOICE + " " + NO_FIT_HINT
+            + (" " + CLOSE_HINT.format(count=len(close)) if len(close) > 1 else "")
+            + " " + BRAND_HINT)
+
+
+def first_candidate_rename(old: str, new: str) -> str | None:
+    """The first tag search candidate when renaming the entity `old` to `new` only swaps the user's own word for
+    the bundle SPOT already searches for, else None.
+
+    With the candidates in the note the model renamed such words to the first candidate in about one
+    official sentence in thirty ("antiquities shop" -> "antique shop", "metro entry" -> "metro entrance",
+    "railway" -> "railway route"): the search stays the same, the user's word is lost. Not counted as such a
+    rename: a spelling fix or a singular (two letters or fewer apart), a word in another language (none of its
+    words is in SPOT's tables, so it may go to the candidate that translates it), brands, and a name that is
+    an exact descriptor already. Only while the candidates are on."""
+    if not tag_candidates_on():
+        return None
+    from .tag_search import get_tag_search
+
+    local, remote = get_descriptors(), get_tag_search()
+    before, after = norm(old), norm(new)
+    if remote is None or local is None or not before or not after or before == after:
+        return None
+    if before.startswith("brand:") or after.startswith("brand:") or local.knows_entity(old):
+        return None
+    if _edit_distance(before, after) <= 2 or after in _singular_forms(before):
+        return None
+    if not any(word in local._vocab_set for word in before.split()):
+        return None                                   # another language (or nothing SPOT knows)
+    matches = shown_matches(remote.search(old) or ())
+    if not matches:
+        return None
+    first = matches[0]
+    if after not in {norm(first.name)} | {norm(d) for d in first.descriptors}:
+        return None
+    return first.name
+
+
 def remote_entity_note(name: str, label: str, matches) -> str | None:
     """Note based on SPOT's tag search results (what the pipeline will search for)."""
     key = norm(name)
@@ -506,6 +612,101 @@ def remote_entity_note(name: str, label: str, matches) -> str | None:
     return (f"{label} name '{name}' is not an exact SPOT descriptor. SPOT's tag search reads it as: "
             f"{readings}. SPOT will search for the first one. " + KEEP_HINT.format(name=name)
             + " " + BRAND_HINT)
+
+
+def tag_candidates(query: dict) -> list[dict]:
+    """For the API: each entity whose name is not an exact descriptor, with the tag search's
+    candidates (best first; the first is what SPOT searches for) and how many of them are close.
+    Empty when the candidates are switched off or the tag search cannot be reached."""
+    from .tag_search import get_tag_search
+
+    remote, local = get_tag_search(), get_descriptors()
+    if remote is None or not tag_candidates_on():
+        return []
+    found = []
+    for entity in query.get("entities", []):
+        name = str(entity.get("name", ""))
+        if not name or name.lower().startswith("brand:") or (local and local.knows_entity(name)):
+            continue
+        matches = remote.search(name)
+        # A name that is a descriptor of a candidate already maps to it by itself: nothing to
+        # choose, so no entry.
+        if not matches or any(norm(name) in {norm(d) for d in m.descriptors} for m in matches):
+            continue
+        shown = shown_matches(matches)[:CANDIDATES]
+        if not shown:
+            continue
+        found.append({"entity": entity.get("id"), "name": name, "close": len(close_candidates(shown)),
+                      "candidates": [{"name": m.name, "score": round(m.score, 4),
+                                      "descriptors": [d for d in m.descriptors if not reads_like_order(d)][:6]}
+                                     for m in shown]})
+    return found
+
+
+# A material word in front of an object the model kept as a material
+# property ("glass containers" -> container + material glass) may say what the object collects rather
+# than what it is made of, and the name was an exact descriptor, so no candidates were shown. The note
+# shows the tag search's candidates for the user's whole phrase. Only for the material property: a
+# cuisine or colour in front of an object is a property (the prompt's rule), and a note for every
+# "word + descriptor" pair would fire on one sentence in seven of the official benchmark.
+MATERIAL_PROPERTY = "construction material"
+MATERIAL_HINT = ("A material word in front of a container, bin, bank or box usually says what it collects (glass, "
+                 "paper, clothes, bottles), not what it is made of: then rename the entity to the candidate that "
+                 "collects it, with update_entity, and remove the material property. Keep both only when the "
+                 "user says the object is made of that material, or the object is not one that collects things "
+                 "(a wooden bench, a stone bridge).")
+
+
+def material_phrases(entity: dict, message: str, local: "Descriptors") -> list[str]:
+    """The user's phrases "<material> <object>" (as written, and singular) for an entity that got the
+    material word as its construction material."""
+    spec = local.property(MATERIAL_PROPERTY)
+    if spec is None or not message:
+        return []
+    values = [norm(p.get("value") or "") for p in entity.get("properties", [])
+              if p.get("value") and local.property(p["name"]) == spec]
+    name = norm(entity.get("name", ""))
+    if not values or not name:
+        return []
+    words = re.findall(r"[^\W\d_][\w'-]*", norm(message))
+    head = name.split()
+    forms = [head, head[:-1] + _plural_forms(head[-1])]
+    for value in values:
+        for i in range(len(words)):
+            wrote = next((f for f in forms if words[i:i + len(f)] == f), None)
+            # The material must be the word right in front of the object.
+            if wrote and i and words[i - 1] == value:
+                return list(dict.fromkeys([" ".join([value] + wrote), " ".join([value] + head)]))
+    return []
+
+
+def material_note(entity: dict, label: str, message: str, local, remote) -> str | None:
+    """The note for a material word in front of an object, or None."""
+    phrases = material_phrases(entity, message, local)
+    if not phrases or remote is None:
+        return None
+    best: dict = {}
+    for phrase in phrases:
+        for match in shown_matches(remote.search(phrase) or ()):
+            if match.bundle_id not in best or match.score > best[match.bundle_id].score:
+                best[match.bundle_id] = match
+    ranked = sorted(best.values(), key=lambda m: -m.score)[:CANDIDATES]
+    own = {norm(entity.get("name", ""))}
+    if not any(own.isdisjoint(norm(d) for d in m.descriptors) for m in ranked):
+        return None                                   # every candidate is the object itself
+    head = norm(entity.get("name", "")).split()[-1]
+
+    def named(match):
+        # the bundle's descriptor that keeps the user's object word, when it has one ("recycling container"
+        # for the bundle the search found as "glass and plastic recycling bin"), so the renamed entity
+        # still holds the word the user wrote and the coverage check does not ask for it back
+        keeps = [d for d in match.descriptors if head in norm(d).split() and not reads_like_order(d)]
+        return min(keeps, key=len) if keeps and head not in norm(match.name).split() else match.name
+
+    listed = "; ".join(f"'{named(m)}' {m.score:.2f}{_same_as(m)}" for m in ranked)
+    return (f"{label} has its construction material from the word in front of the object in the user's "
+            f"message. SPOT's tag search candidates for the user's whole phrase, best first (score 0-1): "
+            f"{listed}. " + MATERIAL_HINT)
 
 
 def notes_for(query: dict, message: str | None = None) -> list[str]:
