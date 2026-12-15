@@ -438,7 +438,15 @@ def add_properties(query, entity_id, properties):
 def update_property(query, entity_id, property_name, new_name=None, operator=None, value=None):
     entity = get_entity(query, entity_id)
     props = entity.get("properties", [])
-    match = next((p for p in props if p["name"].lower() == property_name.lower()), None)
+    matches = [p for p in props if p["name"].lower() == property_name.lower()]
+    if len(matches) > 1:                  # a lower and an upper bound: the operator says which
+        matches = [p for p in matches if p.get("operator") == operator] if operator else []
+        if len(matches) != 1:
+            raise QueryError(f"entity {entity_id} has two '{property_name}' conditions ("
+                             + ", ".join(f"{p['operator']} {p['value']}" for p in props
+                                         if p["name"].lower() == property_name.lower())
+                             + "); give the operator of the one to change")
+    match = matches[0] if matches else None
     if match is None:
         names = ", ".join(p["name"] for p in props) or "none"
         raise QueryError(f"entity {entity_id} has no property '{property_name}' (it has: {names})")
@@ -452,7 +460,7 @@ def update_property(query, entity_id, property_name, new_name=None, operator=Non
     if operator is not None:
         raw["operator"] = operator
     updated = normalize_property(raw)
-    entity["properties"] = [updated if p is match else p for p in props]
+    entity["properties"] = merge_properties([], [updated if p is match else p for p in props])
     return f"Updated property '{property_name}' of entity {entity_id}."
 
 

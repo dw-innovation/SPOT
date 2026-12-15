@@ -326,11 +326,25 @@ def _apply_property_spec(spec, name: str, operator, value) -> dict:
     return {"name": name, "operator": spec.operator, "value": value}
 
 
+def _property_key(prop: dict) -> tuple:
+    """Properties with the same key replace each other. A lower and an upper bound of one number
+    ("between 20 and 30 m": height > 20 m, height < 30 m) are two conditions, so "<" and ">"
+    are part of the key."""
+    operator = prop.get("operator")
+    return (prop["name"].lower(), operator if operator in ("<", ">") else "")
+
+
 def merge_properties(existing: list[dict], new: list[dict]) -> list[dict]:
-    """Add properties, replacing any existing property with the same name."""
-    merged = {p["name"].lower(): p for p in existing}
+    """Add properties, replacing any existing property with the same name (and, for "<" and
+    ">", the same operator)."""
+    merged = {_property_key(p): p for p in existing}
     for prop in new:
-        merged[prop["name"].lower()] = prop
+        key = _property_key(prop)
+        if key[1] == "":                  # a plain value replaces every bound of that name
+            merged = {k: v for k, v in merged.items() if k[0] != key[0]}
+        else:                             # a bound replaces a plain value of that name
+            merged.pop((key[0], ""), None)
+        merged[key] = prop
     return list(merged.values())
 
 

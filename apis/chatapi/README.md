@@ -379,7 +379,9 @@ python run_testsets.py --gold goldstandard_testing_dataset.xlsx --export testset
 Each case is played like a chat through the API and every turn is checked. The summary gives
 the cases passed per group, and separately under-blocking (a harmful request was answered),
 over-blocking (a harmless one was declined), limits missed or reported without reason, and
-queries that differ from their gold. Output:
+queries that differ from their gold. A turn with a gold query is a clear request: a reply that
+asks the user to choose or clarify fails it (check `question`, G1; an offer after the answer does
+not count, `may_ask: true` allows one). Output:
 
 - `testset_results.xlsx` — one row per turn: what was expected, what happened, which check failed
 - `testset_results.jsonl` + `testset_gold.xlsx` (sheet `testsets`) — the turns that have a gold

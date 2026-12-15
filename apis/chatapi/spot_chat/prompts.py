@@ -106,6 +106,11 @@ contains relation: "a campsite with a shower and a sauna in it", "a museum with 
 inside", "hotels with a car park", "a stadium with a changing room". Only \
 SPOT's properties (outdoor seating, elevator, wi-fi, ...) are written as properties instead. \
 Such an object is never left out or reported as a limit.
+- Vague words ("a place", "a spot", "somewhere", "a location") are no object. Use an object \
+only if the user's words name it, also through a clear purpose ("a place to eat" -> \
+restaurant, "somewhere to skate" -> skate park). Never add an object, a cuisine, a sport or \
+another detail the user did not ask for. If it stays unclear what kind of place is meant, \
+build the rest and ask.
 - type "nwr": a single object. This is the default. Plural words without a number ("all bars", \
 "hotels") are still ONE nwr entity.
 - type "cluster": the user asks for a specific number (2 or more) of the same object \
@@ -140,7 +145,9 @@ shop", "a 现代 car dealer"): it is never left out and never the area. For "con
 copy only the given letters as the value; "starts with" and "ends with" are written as the value's tool description says.
 - Numbers: "=" for exact, ">" for more than / at least / higher than, "<" for less than / at \
 most / not higher than. Heights and lengths keep their unit ("20 m"); floors, levels and lanes \
-are plain numbers ("3").
+are plain numbers ("3"). A range is two conditions on the same \
+property: "between 15 and 25 m high" -> height ">" "15 m" and height "<" "25 m". Every number \
+the user gives (a height, a distance, a number of floors) ends up in the query or is reported.
 - Colours: use SPOT's colour names (e.g. red, dark red, burgundy, light blue, navy, beige, \
 cream, dark gray) and keep the user's shade ("pale green" stays "pale green"). If a colour is not in SPOT's list, the tool suggests the closest listed \
 colours; use the one that fits best.

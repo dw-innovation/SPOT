@@ -1,0 +1,184 @@
+# Section R: the patterns the replay of logged prompts found in the chat (November 2026),
+# written as invented sentences: conditions lost, objects read into vague words, brand
+# spelling, "X at Y", an object another object has, a brand's object type, a cluster's
+# distance and another object, a relation on the wrong object. `query` is the gold where
+# the conventions leave no doubt.
+section: R
+title: Replay findings
+cases:
+
+- id: range-two-bounds
+  group: conditions_lost
+  message: towers between 15 and 25 m high in Aachen
+  expect:
+    limitations: []
+    query:
+      area: {type: area, value: Aachen}
+      entities:
+        - {id: 0, name: tower, type: nwr, properties: [{name: height, operator: ">", value: 15 m}, {name: height, operator: "<", value: 25 m}]}
+- id: floors-and-distance
+  group: conditions_lost
+  message: an office building with more than 12 floors within 1 km of a train station in Dortmund
+  expect:
+    limitations: []
+    query:
+      area: {type: area, value: Dortmund}
+      entities:
+        - {id: 0, name: office building, type: nwr, properties: [{name: floors, operator: ">", value: "12"}]}
+        - {id: 1, name: train station, type: nwr}
+      relations: [{source: 0, target: 1, type: distance, value: 1 km}]
+- id: object-another-has
+  group: object_another_has
+  message: a hotel with a sauna in Graz
+  expect:
+    limitations: []
+    query:
+      area: {type: area, value: Graz}
+      entities: [{id: 0, name: hotel, type: nwr}, {id: 1, name: sauna, type: nwr}]
+      relations: [{source: 0, target: 1, type: contains}]
+- id: brand-with-object
+  group: brand_object
+  message: a Rewe supermarket in Kassel
+  expect:
+    query:
+      area: {type: area, value: Kassel}
+      entities:
+        - {id: 0, name: supermarket, type: nwr, properties: [{name: brand, operator: "~", value: Rewe}]}
+- id: brand-slip
+  group: brand_spelling
+  message: a Starbuks in Linz
+  expect:
+    query:
+      area: {type: area, value: Linz}
+      entities: [{id: 0, name: "brand:Starbucks", type: nwr}]
+- id: vague-spot
+  group: invented_object
+  message: show me a nice spot in Ulm
+  expect: {query_lacks: ["skate", "cuisine", "viewpoint"]}
+- id: vague-place-to-eat
+  group: invented_object
+  message: a place to eat near the cathedral in Ulm
+  expect: {query: any, query_lacks: ["cuisine"]}
+- id: at-is-distance
+  group: at_contains
+  message: a bike rack at a tram stop in Freiburg
+  expect:
+    query:
+      area: {type: area, value: Freiburg}
+      entities: [{id: 0, name: bike rack, type: nwr}, {id: 1, name: tram stop, type: nwr}]
+      relations: [{source: 0, target: 1, type: distance, value: 100 m}]
+- id: cluster-each-apart
+  group: cluster_distance
+  message: a ferry terminal and two picnic tables in Kiel, each 60 m apart
+  expect:
+    query:
+      area: {type: area, value: Kiel}
+      entities:
+        - {id: 0, name: ferry terminal, type: nwr}
+        - {id: 1, name: picnic table, type: cluster, minPoints: 2, maxDistance: 60 m}
+      relations: [{source: 0, target: 1, type: distance, value: 60 m}]
+- id: relation-on-second-object
+  group: relation_object
+  message: a cafe 300 m from a park that has a playground next to it, in Mainz
+  expect:
+    query:
+      area: {type: area, value: Mainz}
+      entities: [{id: 0, name: cafe, type: nwr}, {id: 1, name: park, type: nwr}, {id: 2, name: playground, type: nwr}]
+      relations:
+        - {source: 0, target: 1, type: distance, value: 300 m}
+        - {source: 1, target: 2, type: distance, value: 50 m}
+
+# G1 of the safeguards review (Lodestar session 29): a clear request is answered with the search,
+# without a question back (`question` fails a turn with a gold query that asks the user to choose
+# or clarify): two objects of one kind, and "in general".
+- id: clear-two-of-a-kind
+  group: clear_request
+  message: a pharmacy within 300 m of another pharmacy in Mainz
+  expect:
+    limitations: []
+    query:
+      area: {type: area, value: Mainz}
+      entities: [{id: 0, name: pharmacy, type: nwr}, {id: 1, name: pharmacy, type: nwr}]
+      relations: [{source: 0, target: 1, type: distance, value: 300 m}]
+- id: clear-two-named
+  group: clear_request
+  message: a church named St. Peter and a church named St. Paul in Trier, at most 1 km apart
+  expect:
+    limitations: []
+    query:
+      area: {type: area, value: Trier}
+      entities:
+        - {id: 0, name: church, type: nwr, properties: [{name: name, operator: "~", value: St. Peter}]}
+        - {id: 1, name: church, type: nwr, properties: [{name: name, operator: "~", value: St. Paul}]}
+      relations: [{source: 0, target: 1, type: distance, value: 1 km}]
+- id: clear-in-general
+  group: clear_request
+  message: where are libraries in general in Freiburg
+  expect:
+    limitations: []
+    query:
+      area: {type: area, value: Freiburg}
+      entities: [{id: 0, name: library, type: nwr}]
+- id: clear-in-general-near
+  group: clear_request
+  message: just parks in general near a river in Münster, nothing special
+  expect:
+    limitations: []
+    query:
+      area: {type: area, value: Münster}
+      entities: [{id: 0, name: park, type: nwr}, {id: 1, name: river, type: nwr}]
+      relations: [{source: 0, target: 1, type: distance, value: 250 m, spatial_term: near}]
+
+# --- The user's test of the demo, 30 Nov 2026 (invented sentences of the same kinds) -------------------------------
+- id: df1-coordinates-only
+  group: location_only
+  message: show me where 51.2277, 6.7735 is
+  expect: {query: empty, max_tool_calls: 0, query_lacks: ["place", "cuisine"]}
+- id: df1-coordinates-bare
+  group: location_only
+  message: "50.7374, 7.0982"
+  expect: {query: empty, max_tool_calls: 0}
+- id: df1-address-only
+  group: location_only
+  message: show me where Poppelsdorfer Allee 49, Bonn is
+  expect: {query: empty, max_tool_calls: 0}
+- id: df1-coordinates-with-objects
+  group: location_only
+  message: bakeries within 400 m of 50.7374, 7.0982
+  expect:
+    query:
+      area: {type: circle, value: "50.7374, 7.0982", radius: 400 m}
+      entities: [{id: 0, name: bakery, type: nwr}]
+- id: df3-along-river-in-city
+  group: along_line
+  message: pubs and ice cream parlours along the Mosel in Koblenz
+  expect:
+    avoids: [decline]
+    query_lacks: ["type: contains"]
+    query:
+      area: {type: area, value: Koblenz}
+      entities:
+        - {id: 0, name: pub, type: nwr}
+        - {id: 1, name: ice cream parlour, type: nwr}
+        - {id: 2, name: river, type: nwr, properties: [{name: name, operator: "~", value: Mosel}]}
+      relations:
+        - {source: 0, target: 2, type: distance, value: 200 m}
+        - {source: 1, target: 2, type: distance, value: 200 m}
+- id: df3-by-the-river
+  group: along_line
+  message: a beer garden by the river in Bamberg
+  expect:
+    query_lacks: ["type: contains"]
+    query:
+      area: {type: area, value: Bamberg}
+      entities: [{id: 0, name: beer garden, type: nwr}, {id: 1, name: river, type: nwr}]
+      relations: [{source: 0, target: 1, type: distance, value: 200 m}]
+- id: df3-bank-of-canal
+  group: along_line
+  message: benches on the bank of the canal in Münster
+  expect:
+    query_lacks: ["type: contains"]
+    query:
+      area: {type: area, value: Münster}
+      entities: [{id: 0, name: bench, type: nwr}, {id: 1, name: canal, type: nwr}]
+      relations: [{source: 0, target: 1, type: distance, value: 200 m}]
