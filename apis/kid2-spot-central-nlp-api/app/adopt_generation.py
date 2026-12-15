@@ -1,8 +1,12 @@
+import asyncio
 import os
+import re
 import sys
+import weakref
 from collections.abc import Iterable
 
 import httpx
+import service_auth
 import inflect
 from dotenv import load_dotenv
 
@@ -13,7 +17,9 @@ sys.path.append(PROJECT_PATH)
 SEARCH_ENDPOINT = os.getenv("SEARCH_ENDPOINT")
 COLOR_BUNDLE_SEARCH = os.getenv("COLOR_BUNDLE_SEARCH")
 PLURAL_ENGINE = inflect.engine()
-DEFAULT_DISTANCE = os.getenv("DEFAULT_DISTANCE")
+# TLS certificates of the tag search are checked (they were not); "false" turns the check
+# off for a tag search with a certificate of its own making.
+TAG_SEARCH_VERIFY_TLS = os.getenv("TAG_SEARCH_VERIFY_TLS", "true").strip().lower() not in ("0", "false", "no", "off")
 
 load_dotenv()
 
@@ -73,6 +79,46 @@ class AdoptFuncError(Exception):
         super().__init__(self.message)
 
 
+class TagSearchError(Exception):
+    """The tag search could not answer: an unset SEARCH_ENDPOINT, or an answer that is not JSON.
+    A fault of the tag search (a 503 tagSearchUnavailable), not of the model's output."""
+
+
+# The tag search answers in well under a second; a lookup that takes longer is a fault.
+TAG_SEARCH_TIMEOUT_SECONDS = float(os.getenv("TAG_SEARCH_TIMEOUT_SECONDS", "10"))
+
+_CLIENTS = weakref.WeakKeyDictionary()  # event loop -> its HTTP client for the tag search
+
+
+def new_client() -> httpx.AsyncClient:
+    return httpx.AsyncClient(verify=TAG_SEARCH_VERIFY_TLS, timeout=TAG_SEARCH_TIMEOUT_SECONDS)
+
+
+def tag_search_client() -> httpx.AsyncClient:
+    """One HTTP client per event loop for every tag search call, so its connections are reused
+    (a new client per lookup opened a new connection, and TLS handshake, each time)."""
+    loop = asyncio.get_running_loop()
+    client = _CLIENTS.get(loop)
+    if client is None or client.is_closed:
+        client = _CLIENTS[loop] = new_client()
+    return client
+
+
+async def close_tag_search_client() -> None:
+    """Close this event loop's client (at shutdown)."""
+    client = _CLIENTS.pop(asyncio.get_running_loop(), None)
+    if client is not None:
+        await client.aclose()
+
+
+def tag_search_json(response):
+    """The tag search's answer as JSON; one that is not JSON is the tag search's fault."""
+    try:
+        return response.json()
+    except ValueError:
+        raise TagSearchError("the tag search's answer is not JSON") from None
+
+
 async def search_osm_tag(entity):
     """
     Query the OSM tag search service for an entity name and return IMR hints.
@@ -83,11 +129,12 @@ async def search_osm_tag(entity):
     Returns:
         dict | list: Parsed JSON response from the search endpoint.
     """
+    if not SEARCH_ENDPOINT:
+        raise TagSearchError("SEARCH_ENDPOINT is not set")
     params = {"word": entity, "limit": 1, "detail": False}
-    async with httpx.AsyncClient(verify=False) as client:
-        r = await client.get(url=SEARCH_ENDPOINT, params=params)
-        r.raise_for_status()
-        return r.json()
+    r = await tag_search_client().get(url=SEARCH_ENDPOINT, params=params, headers=service_auth.auth_header("nlp"))
+    r.raise_for_status()
+    return tag_search_json(r)
 
 
 async def fetch_color_bundles(color: str):
@@ -100,11 +147,64 @@ async def fetch_color_bundles(color: str):
     Returns:
         dict: Parsed JSON containing `color_values` and related metadata.
     """
+    if not COLOR_BUNDLE_SEARCH:
+        raise TagSearchError("COLOR_BUNDLE_SEARCH is not set")
     params = {"color": color, "limit": 1, "detail": False}
-    async with httpx.AsyncClient(verify=False) as client:
-        r = await client.get(url=COLOR_BUNDLE_SEARCH, params=params)
-        r.raise_for_status()
-        return r.json()
+    r = await tag_search_client().get(url=COLOR_BUNDLE_SEARCH, params=params, headers=service_auth.auth_header("nlp"))
+    r.raise_for_status()
+    return tag_search_json(r)
+
+
+async def gather_in_order(*calls):
+    """Run the calls at the same time and return their results in order; when any fails, the
+    first failure (in order) is raised once all have finished, so none is left running."""
+    results = await asyncio.gather(*calls, return_exceptions=True)
+    for result in results:
+        if isinstance(result, BaseException):
+            raise result
+    return results
+
+
+VALUE_PLACEHOLDERS = ("***example***", "***numeric***")
+ANY_VALUE = "***any***"
+
+
+def is_placeholder(item):
+    """Whether a tag filter of a bundle waits for a value: ***example***, ***numeric*** or
+    ***any*** (in any case); a fixed value such as internet_access=wlan does not."""
+    return (
+        isinstance(item, dict)
+        and "key" in item
+        and str(item.get("value", "")).lower() in VALUE_PLACEHOLDERS + (ANY_VALUE,)
+    )
+
+
+# Other spellings of an operator the model writes, mapped to the symbol the IMR knows.
+OPERATOR_SYNONYMS = {"==": "=", "===": "=", "eq": "=", "≥": ">=", "=>": ">=", "≤": "<=", "=<": "<=",
+                     "gt": ">", "lt": "<", "ge": ">=", "le": "<="}
+# A number with an optional count word ("10 floors"): group 1 is the number, group 2 the word.
+COUNT_WORDS = re.compile(
+    r"^\s*(-?\d+(?:[.,]\d+)?)\s*(floors?|stor(?:e)?ys?|stories|levels?|lanes?|seats?|people|persons?|places?)?\s*$",
+    re.IGNORECASE)
+
+
+def as_whole(number: str):
+    """'10' → 10, '2.0' → 2; None when the text is not a whole number."""
+    try:
+        value = float(number.replace(",", "."))
+    except ValueError:
+        return None
+    return int(value) if value.is_integer() else None
+
+
+COUNT_KEYS = ("levels", "lanes", "floors", "seats", "capacity")
+
+
+def is_count(item, value):
+    """Whether a value is a count (whole steps), not a measure: by the tag key, or a count word."""
+    key = str(item.get("key", "")).lower()
+    match = COUNT_WORDS.match(str(value))
+    return any(word in key for word in COUNT_KEYS) or bool(match and match.group(2))
 
 
 async def build_filters(node):
@@ -139,7 +239,10 @@ async def build_filters(node):
         ValueError: When the property IMR block does not contain 'or' or 'and'.
     """
     node_name = node["name"]
-    osm_results = await search_osm_tag(node_name)
+    properties = node.get("properties") or []
+    # The object and its properties are looked up at the same time.
+    osm_results, *property_results = await gather_in_order(
+        search_osm_tag(node_name), *(search_osm_tag(prop["name"]) for prop in properties))
     if len(osm_results) == 0:
         return None
     ent_filters = osm_results[0]["imr"]
@@ -173,7 +276,7 @@ async def build_filters(node):
 
         node_flts.append(processed_filters[0])
 
-        for node_flt in node["properties"]:
+        for node_flt, ent_property_imr in zip(node["properties"], property_results):
             ent_property = node_flt["name"]
             ent_property_imr = await search_osm_tag(ent_property)
             imr_block = ent_property_imr[0]["imr"][0]
@@ -281,6 +384,8 @@ async def adopt_generation(parsed_result):
     if not parsed_result:
         raise AdoptFuncError("Parsed result is None or empty - YAML parsing likely failed. Check model output and YAML format.")
     display = []
+    dropped = []  # (id, name) of the objects left out of the search
+    property_warnings = []  # properties left out because no tags were found for them
     try:
         if "area" not in parsed_result:
             parsed_result["area"] = {"type": "bbox"}
@@ -292,7 +397,36 @@ async def adopt_generation(parsed_result):
         if "filter" in parsed_result:
             parsed_result["entities"] = parsed_result.pop("filter")
 
-        parsed_result["nodes"] = parsed_result.pop("entities")
+        # "entities:" left empty or out: nothing to search, as "entities: []"
+        parsed_result["nodes"] = parsed_result.pop("entities", None) or []
+
+        for position, node in enumerate(parsed_result["nodes"]):
+            if "name" in node and not (isinstance(node["name"], str) and node["name"].strip()):
+                # "name:" left empty (None) or not a text: the model's fault, a 502 like an
+                # unreadable answer; it was an AttributeError, a 500.
+                raise AdoptFuncError(f"object {node.get('id', position)} has an empty name")
+            if "name" not in node and "type" in node:
+                node["name"] = node["type"]
+        searched = [node for node in parsed_result["nodes"] if "name" in node]
+        # Every object's lookups at the same time; warnings and results stay in the
+        # objects' order.
+        node_warnings = [[] for _ in searched]
+        all_filters = await gather_in_order(
+            *(build_filters(node, warnings) for node, warnings in zip(searched, node_warnings)))
+        for warnings in node_warnings:
+            property_warnings.extend(warnings)
+        # Keyed by object identity: a node may lack an `id`.
+        filters_of = {id(node): node_filters for node, node_filters in zip(searched, all_filters)}
+
+        # A node the model wrote without `id` is known to the relations by its position, as the
+        # prompt numbers objects from 0, unless another node has that id; its relations were
+        # kept when it was dropped, and the query API then rejected the whole query.
+        given_ids = [node.get("id") for node in parsed_result["nodes"]]
+
+        def id_of(position, node):
+            if node.get("id") is not None:
+                return node["id"]
+            return position if position not in given_ids else None
 
         processed_nodes = []
         for node in parsed_result["nodes"]:

@@ -1,0 +1,23 @@
+"""The image runs as a fixed non-root user and has a health check that needs no
+token (the health route is open)."""
+from pathlib import Path
+
+DOCKERFILE = (Path(__file__).resolve().parents[1] / "Dockerfile").read_text(encoding="utf-8")
+
+
+def test_the_image_does_not_run_as_root():
+    lines = [line.strip() for line in DOCKERFILE.splitlines()]
+    assert any(line.startswith("RUN useradd") and "--uid 10001" in line for line in lines)
+    assert "USER app" in lines
+    last_cmd = max(i for i, line in enumerate(lines) if line.startswith(("CMD", "ENTRYPOINT")))
+    assert lines.index("USER app") < last_cmd, "the user is set before the service starts"
+
+
+def test_the_image_has_a_health_check_on_the_open_route():
+    assert "HEALTHCHECK" in DOCKERFILE
+    assert "/health" in DOCKERFILE
+
+
+def test_the_users_owns_app_for_the_log_file():
+    # WORKDIR makes /app owned by root; the service's log file is created there (loguru).
+    assert "chown app:app /app" in DOCKERFILE
