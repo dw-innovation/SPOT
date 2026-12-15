@@ -1,4 +1,5 @@
 import type {
+	BundleListEntry,
 	OsmTagSearchParams,
 	OsmTagSearchResult,
 	OsmTagImrItem,
@@ -32,6 +33,26 @@ export const searchOsmTag = async (params: OsmTagSearchParams): Promise<OsmTagSe
 		word: params.word,
 		limit: params.limit ?? 5,
 		detail: params.detail ?? false
+	});
+};
+
+/** A bundle of the list in the form the search results and the edit dialog use. */
+export const bundleAsResult = (bundle: BundleListEntry): OsmTagSearchResult => ({
+	imr: bundle.imr,
+	name: bundle.name,
+	// A listed bundle is not a search hit; 1 is a placeholder score.
+	score: 1,
+	cluster_id: bundle.id,
+	descriptors: bundle.descriptors
+});
+
+/** The bundles whose id, descriptors or tags hold every word of `filter` (case ignored). */
+export const filterBundles = (bundles: BundleListEntry[], filter: string): BundleListEntry[] => {
+	const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
+	if (!words.length) return bundles;
+	return bundles.filter((bundle) => {
+		const text = `${bundle.id} ${bundle.descriptors.join(' ')} ${bundle.tags}`.toLowerCase();
+		return words.every((word) => text.includes(word));
 	});
 };
 
