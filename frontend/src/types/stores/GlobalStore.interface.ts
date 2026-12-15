@@ -72,9 +72,11 @@ export default interface GlobalStoreInterface {
   ) => void;
   isError: boolean;
   errorType: string;
+  /** The service's reason for the error, shown under the message. */
+  errorDetail: string;
   setError: (
     type: string,
-    details?: { message?: string; stack?: string }
+    details?: { message?: string; stack?: string; requestId?: string }
   ) => Promise<void>;
   clearError: () => void;
   youTubeConsent: boolean;
