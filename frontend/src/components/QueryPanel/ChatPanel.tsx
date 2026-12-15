@@ -1,4 +1,4 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { SendHorizontalIcon } from "lucide-react";
 import { KeyboardEvent, useEffect, useRef, useState } from "react";
 import ReactMarkdown, { Components } from "react-markdown";
@@ -9,7 +9,9 @@ import { fetchChatTurn, sendFlagReport, validateSpotQuery } from "@/lib/apiServi
 import { clearLastSearch, mergeChatTurn, needsAreaLookup, syncChatQuery } from "@/lib/chat";
 import { FLAG_TEXT } from "@/lib/consent";
 import { helpCardFor } from "@/lib/helpCard";
+import { pickMessage } from "@/lib/interface36";
 import { searchBox } from "@/lib/mapBounds";
+import { sendSignal } from "@/lib/signals";
 import { trackAction } from "@/lib/utils";
 import useChatStore from "@/stores/useChatStore";
 import useGlobalStore from "@/stores/useGlobalStore";
@@ -240,13 +242,42 @@ const ChatPanel = () => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
   }, [history, isPending]);
 
-  const send = () => {
-    const message = inputValue.trim();
-    if (!message || isPending || !chatQuery) return;
-    trackAction("chat", "message", message);
+  const send = (text?: string) => {
+    const message = (text ?? inputValue).trim();
+    if (!message || isPending || !chatQuery || locked) return;
+    // Never the message itself: Matomo gets no free text.
+    trackAction("chat", "message");
     const { spotQuery } = useSpotQueryStore.getState();
-    mutate({ message, query: syncChatQuery(chatQuery, spotQuery), history });
-    setInputValue("");
+    // What the last search found goes along while the search is still the one it ran for.
+    const { searchResult } = useChatStore.getState();
+    mutate({
+      message,
+      query: syncChatQuery(chatQuery, spotQuery),
+      history,
+      ...(searchResult && searchResult.forQuery === JSON.stringify(spotQuery)
+        ? { searchResult: searchResult.result }
+        : {}),
+    });
+    if (text === undefined) setInputValue("");
+  };
+
+  const queryClient = useQueryClient();
+  const candidates = useChatStore((state) => state.candidates);
+  const previous = useChatStore((state) => state.previous);
+
+  // Undo the last change of the chat; counted as a signal (no text).
+  const undo = () => {
+    if (!previous || isPending) return;
+    sendSignal("undo");
+    setChat(previous.history, previous.chatQuery, null);
+    useChatStore.getState().setPrevious(null);
+    useChatStore.getState().setCandidates([]);
+    // The search of that state was run before: its cached answer would end the step without a change, so
+    // it is asked again.
+    queryClient.removeQueries({ queryKey: ["osmData", JSON.stringify(previous.spotQuery)] });
+    setSpotQuery(previous.spotQuery);
+    goToStep("mapQuery");
+    setSearchActive(true);
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -265,9 +296,16 @@ const ChatPanel = () => {
     <div className="flex flex-col flex-1 min-h-0 gap-2">
       <div className="flex items-center justify-between shrink-0">
         <h3 className="text-lg font-semibold">Your search</h3>
-        <Button variant="ghost" size="sm" onClick={startOver}>
-          New search
-        </Button>
+        <div className="flex gap-1">
+          {previous && (
+            <Button variant="ghost" size="sm" onClick={undo} disabled={isPending}>
+              Undo
+            </Button>
+          )}
+          <Button variant="ghost" size="sm" onClick={() => setConfirmingNewChat(true)}>
+            New search
+          </Button>
+        </div>
       </div>
       <div className="shrink-0">
         <SearchSummary />
@@ -283,6 +321,27 @@ const ChatPanel = () => {
         {isPending && variables && (
           <Bubble message={{ role: "user", content: variables.message }} />
         )}
+        {!isPending && candidates.length > 0 && !locked && (
+          <div className="flex flex-col gap-1 self-start" data-testid="candidate-options">
+            {candidates.map((item) => (
+              <div key={item.entity} className="flex flex-wrap items-center gap-1 text-xs">
+                <span>{item.name}?</span>
+                {item.options.map((option) => (
+                  <Button
+                    key={option}
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => send(pickMessage(item.name, option))}
+                  >
+                    {option}
+                  </Button>
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
+        {!isPending && <HelpCardView refusal={refusal} onReset={startOver} lastMessage={lastUserMessage} />}
         </div>
       </div>
       {error && <p className="text-sm text-red-600 shrink-0">{error}</p>}
@@ -302,8 +361,8 @@ const ChatPanel = () => {
           type="button"
           size="icon"
           className="w-10 h-10 transition-transform rounded-full shadow-md shrink-0 hover:scale-105 active:scale-95 disabled:shadow-none"
-          onClick={send}
-          disabled={isPending || !inputValue.trim()}
+          onClick={() => send()}
+          disabled={isPending || locked || !inputValue.trim()}
           aria-label="Send"
         >
           <SendHorizontalIcon className="w-5 h-5" />

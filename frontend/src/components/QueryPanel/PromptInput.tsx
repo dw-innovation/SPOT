@@ -5,6 +5,7 @@ import { KeyboardEvent, useEffect, useState } from "react";
 import ConsentGate, { useConsentAnswer } from "@/components/Consent";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { CANT_DO_LINE } from "@/lib/interface36";
 import { searchDisabled, transformQueryKey } from "@/lib/promptInput";
 import { cn, trackAction } from "@/lib/utils";
 import useGlobalStore from "@/stores/useGlobalStore";
@@ -74,6 +75,9 @@ const PromptInput = () => {
         <p className="text-sm text-gray-500">
           Describe what you are looking for and how the places relate to each
           other. For example:
+        </p>
+        <p className="text-xs text-gray-500" data-testid="cant-do">
+          {CANT_DO_LINE}
         </p>
         {EXAMPLES.map((example) => (
           <button
