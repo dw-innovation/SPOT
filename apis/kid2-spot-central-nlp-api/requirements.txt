@@ -5,10 +5,8 @@ pymongo==4.18.3
 loguru==0.7.2
 python-dotenv==1.2.2
 httpx==0.26.0
-requests==2.31.0
 inflect==7.5.0
+jsonschema==4.18.6
 pyyaml==6.0.2
-sagemaker==2.257.0
-boto3==1.42.59
-langchain
-langchain-openai
+langchain-core==1.8.5
+langchain-openai==1.8.5

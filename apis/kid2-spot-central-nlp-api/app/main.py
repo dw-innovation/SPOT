@@ -150,7 +150,7 @@ class RequestBody(BaseModel):
 
     Attributes:
         sentence (str): Sentence to be processed by the model.
-        model (str): Model key to use (e.g., 'llama', 't5').
+        model (str): Model key to use ('llmhub', the LLM hub).
         username (str): Username of the requester.
         environment (str): Execution environment (e.g., dev, prod).
     """
@@ -237,12 +237,13 @@ async def http_exception_handler(request: Request, exc: HTTPException):
         exc (HTTPException): The raised HTTP exception.
 
     Returns:
-        JSONResponse: A structured JSON error response with status 400.
+        JSONResponse: A structured JSON error response with the exception's own status (every
+        error used to become a 400, so an outage looked like bad input).
     """
     response_model = HTTPErrorResponse(status="error", message=str(exc.detail))
     json_compatible_item_data = jsonable_encoder(response_model)
     return JSONResponse(
-        status_code=400,
+        status_code=exc.status_code,
         content=json_compatible_item_data,
     )
 
@@ -406,7 +407,7 @@ async def imr_invalid_response(sentence, model, username, raw_output, imr, probl
 async def transform_sentence_to_imr(body: RequestBody, request: Request = None):
     """
     Transforms an input sentence into an intermediate representation (IMR)
-    using the specified model ('llama' or 't5').
+    using the specified model ('llmhub').
 
     Asks the model up to MAX_RETRIES times (3) while it has not answered, with exponential backoff,
     and stops after REQUEST_BUDGET_SECONDS (45) in all. Once the model has answered, a conversion
@@ -415,6 +416,10 @@ async def transform_sentence_to_imr(body: RequestBody, request: Request = None):
     Args:
         body (RequestBody): Request payload containing input sentence,
             model name, username, and environment.
+
+    The final IMR is checked against the IMR schema (imr_check.py) before it is sent on; one
+    that does not fit is answered at once with a 422 (errorType "imrInvalid", the reason, the
+    IMR and the model output), without retries.
 
     Returns:
         dict: A dictionary with the inference result and metadata.
@@ -477,7 +482,18 @@ async def transform_sentence_to_imr(body: RequestBody, request: Request = None):
 
             if response.status_code == status.HTTP_200_OK:
                 raw_output = MODEL_INFERENCES[model].get_raw_output(response)
-                adopted_result = await MODEL_INFERENCES[model].adopt(raw_output)
+                stage = "convert"
+                adopted_result = await asyncio.wait_for(
+                    MODEL_INFERENCES[model].adopt(raw_output), timeout=max(0.1, time_left()))
+
+                problem = imr_problem(adopted_result["imr"])
+                if problem is not None:
+                    # The answer would fail at the query API anyway: say why now, and do not
+                    # retry a model answer that was read without an error.
+                    return await imr_invalid_response(
+                        sentence, model, username, raw_output, adopted_result["imr"], problem,
+                        adopted_result.get("warnings", []), request_id, consent,
+                    )
 
                 logger.info(f"Endpoint attempt {attempt} succeeded.")
                 warnings = adopted_result.get("warnings", [])
@@ -545,12 +561,15 @@ async def transform_sentence_to_imr(body: RequestBody, request: Request = None):
             "inputSentence": sentence,
             "modelVersion": model,
             "status": "error",
-            "error": str(last_error),
+            "errorType": error_type,
+            "error": message,
             "username": username,
+            # the last answer the model gave, so a failure can be read again
+            "rawOutput": last_raw_output,
+            "attempts": attempts_made,
+            **record_fields(model, request_id),
         },
         consent,
     )
-    raise HTTPException(
-        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-        detail=f"Inference failed after {MAX_RETRIES} attempts. Last error: {last_error}",
-    )
+    return JSONResponse(status_code=code, content={"status": "error", "errorType": error_type,
+                                                   "message": message})

@@ -75,6 +75,18 @@ if LOG_FILE:
 
 load_dotenv()
 
+
+
+def hub_extra_body() -> dict | None:
+    """Extra request fields for the LLM hub. With LLMHUB_NO_CACHE=1 the hub (a LiteLLM proxy) is
+    asked for a fresh answer instead of the one it stored for the same request, so test runs see
+    the model's run-to-run variation (and a retry does not get the same failed answer back).
+    Off by default: production behaves as before."""
+    if os.getenv("LLMHUB_NO_CACHE", "").strip().lower() in ("1", "true", "yes"):
+        return {"cache": {"no-cache": True}}
+    return None
+
+
 llm = ChatOpenAI(
     model=os.getenv("LLMHUB_MODEL"),
     base_url=os.getenv("LLMHUB_ENDPOINT"),
@@ -85,6 +97,7 @@ llm = ChatOpenAI(
     max_retries=0,
     max_tokens=10000,
     temperature=0,
+    extra_body=hub_extra_body(),
 )
 
 APP_DIR = Path(__file__).resolve().parent
