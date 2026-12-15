@@ -34,6 +34,9 @@ export default interface ResultsStoreInterface {
   clearSpots: () => void;
   searchArea: FeatureCollection | null;
   setSearchArea: (searchArea: FeatureCollection) => void;
+  /** The density of the results as a soft layer. */
+  showHeatmap: boolean;
+  toggleHeatmap: (show?: boolean) => void;
   showSearchArea: boolean;
   toggleSearchArea: (show?: boolean) => void;
   highlightSearchArea: boolean;

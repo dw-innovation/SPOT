@@ -31,6 +31,8 @@ const useResultsStore = create<ResultsStoreInterface>((set) => ({
   clearSpots: () => set({ spots: [] }),
   searchArea: null,
   setSearchArea: (searchArea) => set({ searchArea }),
+  showHeatmap: false,
+  toggleHeatmap: (show) => set((state) => ({ showHeatmap: show ?? !state.showHeatmap })),
   showSearchArea: true,
   toggleSearchArea: (show) =>
     set((state) => ({ showSearchArea: show ?? !state.showSearchArea })),

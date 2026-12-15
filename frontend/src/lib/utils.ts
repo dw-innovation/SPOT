@@ -17,6 +17,7 @@ import useResultsStore from "@/stores/useResultsStore";
 import { Node, SpotQuery } from "@/types/spotQuery";
 import { Set as ResultSet } from "@/types/stores/ResultsStore.interface";
 
+import { rawTagsGeoJSON } from "./interface36";
 import { summarizeResults } from "./results";
 import { searchAreaShape } from "./searchArea";
 import { assignSetColors } from "./setColors";
@@ -25,7 +26,7 @@ export const cn = (...inputs: ClassValue[]) => {
   return twMerge(clsx(inputs));
 };
 
-export const saveResultsToFile = (format: "geojson" | "kml") => {
+export const saveResultsToFile = (format: "geojson" | "kml" | "geojson-tags") => {
   let fileData = "";
   const geojson = useResultsStore.getState().geoJSON;
 
@@ -33,7 +34,10 @@ export const saveResultsToFile = (format: "geojson" | "kml") => {
 
   const cleanedGeoJSON = cleanGeoJSON(geojson);
 
-  if (format === "geojson") {
+  if (format === "geojson-tags") {
+    // The raw OSM tags as properties of their own, for GIS tools.
+    fileData = JSON.stringify(rawTagsGeoJSON(geojson));
+  } else if (format === "geojson") {
     fileData = JSON.stringify(cleanedGeoJSON);
   } else {
     const kml = tokml(cleanedGeoJSON);
@@ -42,7 +46,7 @@ export const saveResultsToFile = (format: "geojson" | "kml") => {
   const blob = new Blob([fileData], { type: "text/plain" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
-  link.download = `export.${format}`;
+  link.download = format === "geojson-tags" ? "export-tags.geojson" : `export.${format}`;
   link.href = url;
   link.click();
 };

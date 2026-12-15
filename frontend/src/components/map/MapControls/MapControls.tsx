@@ -1,10 +1,12 @@
 "use client";
 
 import { MinusIcon, PlusIcon } from "@radix-ui/react-icons";
+import React from "react";
 import { useMap } from "react-leaflet";
 
 import ZoomControl from "../ZoomControl";
 import ControlButton from "./ControlButton";
+import NearMeButton from "./NearMeButton";
 
 const MapControls = () => {
   const map = useMap();
@@ -32,6 +34,8 @@ const MapControls = () => {
       >
         <PlusIcon />
       </ControlButton>
+
+      <NearMeButton />
     </div>
   );
 };
