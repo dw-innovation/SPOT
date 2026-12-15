@@ -79,8 +79,9 @@ const useGlobalStore = create<GlobalStoreInterface>((set) => ({
     set((state) => ({ dialogs: patchDialog(state.dialogs, name, { data }) })),
   isError: false,
   errorType: "",
+  errorDetail: "",
   setError: async (type, details) => {
-    set({ isError: true, errorType: type });
+    set({ isError: true, errorType: type, errorDetail: details?.message ?? "" });
     const { naturalLanguageSentence, spotQuery } = useSpotQueryStore.getState();
     const sessionLink = await saveSessionStores().catch(() => undefined);
     await trackError({
@@ -93,7 +94,7 @@ const useGlobalStore = create<GlobalStoreInterface>((set) => ({
       spotQuery,
     });
   },
-  clearError: () => set({ isError: false, errorType: "" }),
+  clearError: () => set({ isError: false, errorType: "", errorDetail: "" }),
   youTubeConsent: false,
   toggleYouTubeConsent: () =>
     set((state) => ({ youTubeConsent: !state.youTubeConsent })),

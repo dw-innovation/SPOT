@@ -19,6 +19,7 @@ from datetime import datetime
 from typing import Any, Awaitable, Callable, Dict, Tuple
 
 import httpx
+import service_auth
 from loguru import logger
 
 TIMEOUT_SECONDS = float(os.getenv("HEALTH_TIMEOUT_SECONDS", "5"))
@@ -55,7 +56,8 @@ async def _check_tag_search() -> str:
 
     async with httpx.AsyncClient(verify=False, timeout=TIMEOUT_SECONDS) as client:
         response = await client.get(
-            endpoint, params={"word": "bakery", "limit": 1, "detail": False}
+            endpoint, params={"word": "bakery", "limit": 1, "detail": False},
+            headers=service_auth.auth_header("nlp"),
         )
         response.raise_for_status()
 
