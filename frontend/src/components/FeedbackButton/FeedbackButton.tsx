@@ -6,6 +6,7 @@ import ThumbIcon from "@/assets/icons/ThumbIcon";
 import { CONSENT_TEXT } from "@/lib/consent";
 import { saveFeedback } from "@/lib/feedback";
 import useSaveSession from "@/lib/hooks/useSaveSession";
+import { FEEDBACK_REASONS, FeedbackReason } from "@/lib/interface36";
 import useConsentStore from "@/stores/useConsentStore";
 
 import LoadingSpinner from "../LoadingSpinner";
@@ -21,6 +22,10 @@ const FeedbackButton = () => {
   const [width, setWidth] = useState(0);
   const [height, setHeight] = useState(0);
   const [thumbsFeedback, setThumbsFeedback] = useState<boolean | undefined>();
+  // After a thumbs-down, what was wrong, from a fixed list (never text; kept without the agreement too).
+  const [reasons, setReasons] = useState<FeedbackReason[]>([]);
+  const [reasonsSent, setReasonsSent] = useState(false);
+  const reportUrl = process.env.NEXT_PUBLIC_REPORT_URL;
 
   const ref = useRef<HTMLDivElement>(null);
   const sessionMutation = useSaveSession({});
@@ -39,11 +44,16 @@ const FeedbackButton = () => {
     mutationFn: async ({
       thumbs,
       textFeedback,
+      reasonIds,
     }: {
       thumbs?: boolean;
       textFeedback?: string;
+      reasonIds?: FeedbackReason[];
     }) => {
-      thumbs && setThumbsFeedback(thumbs);
+      thumbs !== undefined && setThumbsFeedback(thumbs);
+      if (!useConsentStore.getState().agreed) {
+        return saveFeedback(undefined, thumbs, undefined, feedbackID, reasonIds);
+      }
       const link =
         sessionLink ??
         (await sessionMutation.mutateAsync().then((link) => {
@@ -53,7 +63,7 @@ const FeedbackButton = () => {
 
       if (!link) throw new Error("Session link is missing");
 
-      return saveFeedback(link, thumbs, textFeedback, feedbackID);
+      return saveFeedback(link, thumbs, textFeedback, feedbackID, reasonIds);
     },
     onSettled: (id) => {
       if (id) setFeedbackID(id);
@@ -66,6 +76,15 @@ const FeedbackButton = () => {
 
     mutate({ textFeedback: text });
     setSubmitted(true);
+  };
+
+  const toggleReason = (id: FeedbackReason) =>
+    setReasons((current) => (current.includes(id) ? current.filter((r) => r !== id) : [...current, id]));
+
+  const sendReasons = () => {
+    if (!reasons.length || reasonsSent) return;
+    mutate({ reasonIds: reasons });
+    setReasonsSent(true);
   };
 
   return (
@@ -121,6 +140,39 @@ const FeedbackButton = () => {
           className="bg-white transition-all col-start-2"
           style={{ transform: `translateX(${feedbackID ? 0 : width + 8}px)` }}
         >
+          {thumbsFeedback === false && (
+            <fieldset className="flex flex-col gap-1 p-2 text-sm" data-testid="feedback-reasons">
+              <legend className="font-semibold">What was wrong?</legend>
+              {FEEDBACK_REASONS.map((reason) => (
+                <label key={reason.id} className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={reasons.includes(reason.id)}
+                    disabled={reasonsSent}
+                    onChange={() => toggleReason(reason.id)}
+                  />
+                  {reason.label}
+                </label>
+              ))}
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={sendReasons}
+                disabled={!reasons.length || reasonsSent}
+              >
+                {reasonsSent && <CheckIcon className="mr-1 h-4 w-4" />}
+                Send
+              </Button>
+            </fieldset>
+          )}
+          {reportUrl && (
+            <p className="px-2 text-sm">
+              <a href={reportUrl} target="_blank" rel="noopener noreferrer" className="underline">
+                Report a problem
+              </a>
+            </p>
+          )}
           <form className="flex flex-col p-2 gap-2">
             <textarea
               className="border rounded-sm text-sm p-2"

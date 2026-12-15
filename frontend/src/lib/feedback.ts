@@ -5,7 +5,8 @@ export const saveFeedback = async (
   sessionLink: string | undefined,
   feedback?: boolean,
   text?: string,
-  feedbackId?: string
+  feedbackId?: string,
+  reasons?: string[]
 ): Promise<string> => {
   const response = await fetch("/api/saveFeedback", {
     method: "POST",
@@ -16,6 +17,7 @@ export const saveFeedback = async (
         feedback,
         text,
         feedbackId,
+        ...(reasons?.length ? { reasons } : {}),
       },
     }),
   });

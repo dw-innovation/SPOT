@@ -8,6 +8,7 @@ import { readConsent, requestConsent } from "@/lib/consent.server";
 import { connectToDatabase } from "@/lib/db";
 import { pruneAfterWrite } from "@/lib/diskLimit";
 import { cleanReasons } from "@/lib/interface36";
+import { readJsonObject } from "@/lib/requestBody";
 
 const feedbackWithoutText = (payload: Record<string, unknown>) => {
   const inner = payload.data;
@@ -55,7 +56,9 @@ export async function POST(req: NextRequest) {
   const id = shortUUID.generate();
 
   // Parse the request payload
-  const payload = await req.json();
+  const body = await readJsonObject(req);
+  if (!body.ok) return body.response;
+  const payload = body.data;
 
   // The thumbs are always kept. The share link (the sentence and the search)
   // and the comment are what the user typed: kept only with the agreement
