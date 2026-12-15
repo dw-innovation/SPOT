@@ -218,6 +218,15 @@ async def health() -> JSONResponse:
     )
 
 
+@app.get("/live")
+async def live() -> JSONResponse:
+    """The process answers (always 200 while it runs): no dependency is asked. /health asks the LLM
+    hub, the tag search and MongoDB and is 503 when a critical one fails, which is what a monitor
+    wants to see; a restart check (a container's liveness) should use this, so a hub that is
+    down does not restart a service that restarting cannot help."""
+    return JSONResponse(content={"status": "ok"}, status_code=status.HTTP_200_OK)
+
+
 @app.exception_handler(HTTPException)
 async def http_exception_handler(request: Request, exc: HTTPException):
     """
@@ -300,9 +309,10 @@ async def log_to_mongodb(document: dict) -> None:
     """
     Persist an inference result (or failure) to MongoDB.
 
-    Runs the blocking pymongo insert in a thread so the async handler
-    is not stalled. Failures are logged but never propagated, so a
-    MongoDB outage cannot break the inference response.
+    Runs the blocking pymongo insert in a thread so the async handler is not stalled. Failures
+    are logged but never propagated, so a MongoDB outage cannot break the inference response.
+    After the insert the store is pruned when it is over its disk limit (at most every
+    LOG_PRUNE_INTERVAL_SECONDS), still in the background.
 
     Args:
         document (dict): The document to insert into the collection.
@@ -398,8 +408,9 @@ async def transform_sentence_to_imr(body: RequestBody, request: Request = None):
     Transforms an input sentence into an intermediate representation (IMR)
     using the specified model ('llama' or 't5').
 
-    Retries up to MAX_ENDPOINT_RETRIES times until a 200 response is received,
-    using exponential backoff between attempts.
+    Asks the model up to MAX_RETRIES times (3) while it has not answered, with exponential backoff,
+    and stops after REQUEST_BUDGET_SECONDS (45) in all. Once the model has answered, a conversion
+    error is answered at once, not retried.
 
     Args:
         body (RequestBody): Request payload containing input sentence,
@@ -445,10 +456,24 @@ async def transform_sentence_to_imr(body: RequestBody, request: Request = None):
     username = username_of(request, body)
 
     last_error: Exception | None = None
+    last_stage = "model"
+    last_raw_output = None
+    started = time.monotonic()
+    attempts_made = 0
+
+    # Goes negative once the budget is spent; the callers floor their timeouts at 0.1 s.
+    def time_left() -> float:
+        return REQUEST_BUDGET_SECONDS - (time.monotonic() - started)
 
     for attempt in range(1, MAX_RETRIES + 1):
+        attempts_made = attempt
+        stage = "model"
+        raw_output = None
         try:
-            response = await MODEL_INFERENCES[model].generate(sentence, environment)
+            # The whole attempt (the model, then the conversion) runs inside what is left of the
+            # budget; a model that hangs is stopped by the hub timeout and by this.
+            response = await asyncio.wait_for(
+                MODEL_INFERENCES[model].generate(sentence, environment), timeout=max(0.1, time_left()))
 
             if response.status_code == status.HTTP_200_OK:
                 raw_output = MODEL_INFERENCES[model].get_raw_output(response)
@@ -479,21 +504,42 @@ async def transform_sentence_to_imr(body: RequestBody, request: Request = None):
                 f"Model returned status {response.status_code} on attempt {attempt}."
             )
 
+        except asyncio.TimeoutError:
+            last_error = TimeoutError(f"no answer within the request budget of {REQUEST_BUDGET_SECONDS:g} s")
+            last_stage = stage
+            last_raw_output = raw_output if raw_output is not None else last_raw_output
+            logger.warning(f"Endpoint attempt {attempt}/{MAX_RETRIES} ran out of time.")
+            break
         except Exception as e:
             last_error = e
-            wait = 2 ** (attempt - 1)  # 1s, 2s, 4s, 8s, 16s
+            last_stage = stage
+            last_raw_output = raw_output if raw_output is not None else last_raw_output
+            if stage == "convert":
+                # The model has answered: its answer is converted the same way every time, so a
+                # retry only costs the user the waiting (it was 10 tries, about 8.5 minutes).
+                logger.warning(
+                    f"Conversion failed, not retried: "
+                    f"{e if log_consent.stores_text(consent) else type(e).__name__}")
+                break
+            wait = 2 ** (attempt - 1)  # 1s, 2s, 4s
+            # The error can quote the model's answer: its text only with the agreement.
             logger.warning(
                 f"Endpoint attempt {attempt}/{MAX_RETRIES} failed: "
                 f"{e if log_consent.stores_text(consent) else type(e).__name__}. "
                 f"Retrying in {wait}s..."
             )
-            if attempt < MAX_RETRIES:
-                await asyncio.sleep(wait)
+            if hub_refused(e):
+                logger.warning("The hub refused the request (4xx): not retried.")
+                break
+            if attempt >= MAX_RETRIES or time_left() <= wait:
+                break
+            await asyncio.sleep(wait)
 
-    logger.error(
-        f"Endpoint failed after {MAX_RETRIES} attempts. Last error: {last_error}"
-    )
-    await log_to_mongodb(
+    code, error_type = failure_kind(last_stage, last_error)
+    message = f"{error_type}: failed after {attempts_made} attempt{'s' if attempts_made != 1 else ''}. Last error: {last_error}"
+    logger.error(message if log_consent.stores_text(consent)
+                 else f"{error_type}: failed after {attempts_made} attempts ({type(last_error).__name__})")
+    await record(
         {
             "timestamp": f"{datetime.now():%Y-%m-%d %H:%M:%S%z}",
             "inputSentence": sentence,
@@ -501,7 +547,8 @@ async def transform_sentence_to_imr(body: RequestBody, request: Request = None):
             "status": "error",
             "error": str(last_error),
             "username": username,
-        }
+        },
+        consent,
     )
     raise HTTPException(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

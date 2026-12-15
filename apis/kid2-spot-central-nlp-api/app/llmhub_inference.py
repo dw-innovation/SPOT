@@ -79,7 +79,10 @@ llm = ChatOpenAI(
     model=os.getenv("LLMHUB_MODEL"),
     base_url=os.getenv("LLMHUB_ENDPOINT"),
     api_key=os.getenv("LLMHUB_KEY"),
-    timeout=240,
+    # the hub's own answer time (LLMHUB_TIMEOUT_SECONDS) and no hidden retries of the client (23: the
+    # endpoint decides how often and how long it asks, inside REQUEST_BUDGET_SECONDS)
+    timeout=float(os.getenv("LLMHUB_TIMEOUT_SECONDS", "40")),
+    max_retries=0,
     max_tokens=10000,
     temperature=0,
 )
