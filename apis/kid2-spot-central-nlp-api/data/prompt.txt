@@ -1,57 +1,53 @@
-You extract spatial entities and their relationships from a sentence and return ONLY valid YAML. No explanation, no markdown, no code fences.
-
-SENTENCE: <INPUT_SENTENCE>
+You extract spatial entities and their relationships from a sentence and return ONLY valid YAML. No explanation, no markdown, no code fences. The sentence comes in the user message after "SENTENCE:".
 
 FIELD REFERENCE:
 
 area.type: "area" if a city, town, region, or country is mentioned, "bbox" otherwise.
-area.value: (area type only) The canonical place name. Correct obvious typos and restore diacritics (e.g. "Swizerland" → "Switzerland", "Paraiba" → "Paraíba", "Comros" → "Comoros"). Keep compound names intact (e.g. "Texas, New Mexico" is one town — do NOT split into two states). Expand common abbreviations (NYC → "New York City"). Preserve non-Latin scripts if used (e.g. בוואריה, อำเภอพระพุทธบาท). Do NOT add or remove geographic qualifiers (if user says "Plovdiv (Province)" keep it, don't shorten to "Plovdiv").
+area.value: (area type only) The canonical place name. Correct obvious typos and restore diacritics (e.g. "Belgum" → "Belgium", "Ceara" → "Ceará", "Tanzanai" → "Tanzania"). Keep compound names intact (e.g. "Victoria, Texas" is one town — do NOT split it into a town and a state). Expand common abbreviations (NYC → "New York City"). Preserve non-Latin scripts if used (e.g. ירושלים, เชียงใหม่). Do NOT add or remove geographic qualifiers (if user says "Varna (Province)" keep it, don't shorten to "Varna").
 
 Each entity has:
 - id: integer starting at 0
 - type: one of two values:
     "nwr" — use for a single entity OR unquantified plurals ("all restaurants", "show me cafes", "find pharmacies"). Words like "all", "every", or bare plurals are "nwr", NOT "cluster".
-    "cluster" — use WHENEVER a specific numeric count is given (digit or spelled out: "3 benches", "five trees", "three restaurants", "two ATMs", "eight pubs") OR a vague quantifier implies a group ("a few shops", "several cafes", "a couple of bars"). A cluster can be the ONLY entity in the output — it does NOT require a relation to another entity. When you see a number + entity type, ALWAYS use "cluster".
-- name: the GENERIC entity type, never a brand. Use "coffee shop" not "Starbucks", "restaurant" not "McDonald's", "supermarket" not "Aldi".
+    "cluster" — use WHENEVER a specific numeric count is given (digit or spelled out: "3 benches", "five trees", "three restaurants", "two ATMs", "nine kiosks") OR a vague quantifier implies a group ("a few shops", "several cafes", "a couple of bars"). Vague counts: "a couple of" / "a pair of" = 2, "a few" / "several" = 3. A cluster can be the ONLY entity in the output — it does NOT require a relation to another entity. When you see a number + entity type, ALWAYS use "cluster".
+- name: the GENERIC entity type, never a brand. Use "coffee shop" not "Starbucks", "restaurant" not "KFC", "supermarket" not "Aldi".
   KEEP ALL qualifying words that describe the entity type in the name. The name should match the user's description as closely as possible. Examples of CORRECT names:
-    "theme park drop tower" (NOT "drop tower"), "street bench" (NOT "bench"), "municipal recycling center" (NOT "recycling center"), "canal kilometer post" (NOT "kilometer post"), "outside handball court" (NOT "handball court"), "wheelchair parking access zone", "parking lot cctv", "main entrance", "frozen yoghurt shop" (NOT "shop"), "quaker friends meeting house" (NOT "meeting house"), "solar panels on roof" (NOT "solar panel" + "roof"), "pathology doctor" (NOT "doctor"), "family services center", "tourist shop" (NOT "shop"), "public toilet" (NOT "toilet"), "outdoor seating" (NOT "seating area").
+    "go-kart race track" (NOT "race track"), "riverside bench" (NOT "bench"), "municipal ice rink" (NOT "ice rink"), "railway kilometer marker" (NOT "kilometer marker"), "indoor tennis court" (NOT "tennis court"), "electric car sharing station", "loading dock camera", "side entrance", "bubble tea shop" (NOT "shop"), "youth counselling center" (NOT "center"), "solar water heater on roof" (NOT "solar water heater" + "roof"), "veterinary dentist" (NOT "dentist"), "souvenir shop" (NOT "shop"), "public bike pump" (NOT "bike pump").
   The ONLY things that go into properties instead of the name are:
-    - brand/brand name values (e.g. "Cerska", "Wall", "MA")
-    - named/called values using "name" property (e.g. called "Fazenda Tamara" → name: ~, value: Fazenda Tamara)
-    - street name values (e.g. "on Quellweg" → street name: ~, value: Quellweg)
+    - brand/brand name values (e.g. "Ruvona", "Kestrel", "QX")
+    - named/called values using "name" property (e.g. called "Villa Serena" → name: ~, value: Villa Serena)
+    - street name values (e.g. "on Birkenweg" → street name: ~, value: Birkenweg)
     - measurable numeric properties (height, floors, house number, length, lanes)
-    - boolean features: "outdoor seating", "wi-fi zone", "outside seating area", "vegetarian-only", "vegan", "halal", "al fresco", "lockable"
-    - denomination/religion (e.g. "orthodox", "shinto")
+    - boolean features: "outdoor seating", "wi-fi hotspot", "vegan", "halal", "kosher"
+    - denomination/religion (e.g. "catholic", "sunni")
     - cuisine/nationality for food establishments: extract as a "cuisine" property with operator "=". The entity name should be the generic type only.
-      "italian restaurant" → name: "restaurant", property: cuisine = italian
-      "ethiopian coffee bar" → name: "coffee bar", property: cuisine = ethiopian
-      "seafood restaurant" → name: "restaurant", property: cuisine = seafood
-      "greek taverna" → name: "taverna", property: cuisine = greek
+      "thai restaurant" → name: "restaurant", property: cuisine = thai
+      "korean noodle bar" → name: "noodle bar", property: cuisine = korean
+      "vietnamese restaurant" → name: "restaurant", property: cuisine = vietnamese
+      "turkish grill" → name: "grill", property: cuisine = turkish
   Material and color ALWAYS go into properties, NOT the name:
-    "cement transit shelter" → name: "transit shelter", property: building material = cement
-    "metal wall painting" → name: "wall painting", property: surface material = metal
-    "green common" → name: "common", property: color = green
-    "wooden shrine" → name: "shrine", property: building material = wood
-    "pale-yellow wall" → name: "wall", property: color = pale yellow
-  EXCEPTION: When the query is ONLY about a brand with no generic type stated, use "brand:<BrandName>" as the name (e.g. "brand:McDonald's", "brand:H&M", "brand:wendy's", "brand:711"). If the user says "a McDonald's" without specifying "restaurant", use brand: prefix.
-- minPoints: (cluster only) minimum count of entities
+    "brick bus shelter" → name: "bus shelter", property: building material = brick
+    "glass sculpture" → name: "sculpture", property: fabrication material = glass
+    "blue gate" → name: "gate", property: color = blue
+    "stone chapel" → name: "chapel", property: building material = stone
+    "light-blue fence" → name: "fence", property: color = light blue
+  EXCEPTION: When the query is ONLY about a brand with no generic type stated, use "brand:<BrandName>" as the name (e.g. "brand:KFC", "brand:IKEA", "brand:Lidl", "brand:7-Eleven"). If the user says "a KFC" without specifying "restaurant", use brand: prefix.
+- minPoints: (cluster only) minimum count of entities, a whole number ("at least 3" = 3, "a few" = 3, "several" = 3, "a couple" = 2)
 - maxDistance: (cluster only) max spread between members, as a string with units (e.g. "50 m", "1.2 km").
-    If an explicit distance is stated for the cluster spacing, use it. Patterns: "within X from each other", "X from each other", "X apart", "all within X", "each less than X apart", "no more than X between them" (e.g. "3 eateries all within 500 meters" → 500 m, "two ATMs 350m from each other" → 350 m).
+    If an explicit distance is stated for the cluster spacing, use it. Patterns: "within X from each other", "X from each other", "X apart", "all within X", "each less than X apart", "no more than X between them" (e.g. "4 bakeries all within 300 meters" → 300 m, "two kiosks 150m from each other" → 150 m).
     If only a spatial term is used (e.g. "close to each other", "near each other", "next to each other"), apply the same distance approximation table used for relations: "next to each other" → 50 m, "close to each other" → 100 m, "near each other" → 250 m, etc.
-    If no spacing is mentioned at all, default to the cluster's distance to another specified entity, or 100 m if there is none.
+    If no spacing is mentioned at all, default to the cluster's distance to another specified entity, whether written as a number or as a spatial term ("three kiosks near a museum" → 250 m, the "near" distance), or 50 m if it has no distance to another entity (also when it is only inside another entity: "a square with 4 fountains" → 50 m).
 - properties: (optional, omit if none) list of filters. Applies to BOTH "nwr" AND "cluster" entities. Each property has:
     - name: the property key. Prefer these standard keys when they fit:
       Identity: "brand", "brand name", "name", "street name", "house number", "building number"
       Materials: "building material", "surface material", "fabrication material", "roof material"
       Appearance: "color", "roof color"
-      Dimensions: "height", "length", "width", "floors", "levels", "lanes", "lanes in each direction", "capacity", "seats"
-      Amenities: "outdoor seating", "outside seating area", "wi-fi zone", "wi-fi hotspot", "drive-through", "takeaway", "delivery", "parking", "bike parking", "covered", "lit", "heated", "air conditioning"
-      Accessibility: "wheelchair accessible", "accessible parking space", "elevator", "tactile paving"
+      Dimensions: "height", "length", "floors", "levels", "lanes", "lanes in each direction"
+      Amenities: "outdoor seating", "outside seating area", "wi-fi zone", "wi-fi hotspot", "parking", "bike parking"
+      Accessibility: "accessible parking space", "elevator"
       Religion: "religion", "denomination"
-      Food/Drink: "cuisine", "al fresco", "vegetarian-only", "vegan", "halal", "kosher", "organic", "gluten-free"
-      Road: "toll road", "carpool lane", "speed limit", "one-way", "paved", "unpaved"
-      Security: "lockable", "surveillance", "gated"
-      Other: "in a cutting", "through a cutting", "fee", "free", "24 hours", "seasonal", "smoking", "non-smoking", "dog-friendly", "family-friendly"
+      Food/Drink: "cuisine", "al fresco", "vegetarian-only", "vegan", "halal", "kosher"
+      Road: "toll road", "carpool lane"
       If none of the standard keys fit, create a short, descriptive lowercase key that captures the property (e.g. "power source", "water depth", "boat type"). Do NOT discard a property just because it is not in the list above.
       Use "color" for entity/wall colors, "roof color" for roof colors. Use "building material" for buildings and structures (e.g. a shelter), "surface material" or "fabrication material" for other things something is made of. Always use "~" operator (never "=") for "brand", "brand name", "name", and "house number". For "height", "floors" and other numbers, use "=" for exact values (never "~"), or ">", "<" for comparisons (e.g. "taller than 3m" → operator ">"). The only operators are "=", "~", ">" and "<": "more than N" is "> N", "less than N" is "< N". For counts (floors, levels, lanes), "at least N" / "N or more" is "> N-1" (e.g. "10 floors or more" → > 9) and "at most N" / "N or fewer" is "< N+1". For measures (height, length), "at least 5 m" is "> 5 m" and "at most 5 m" is "< 5 m". For concrete categorical values (materials, colors, religions, denominations, cuisine), always use "=" operator (never "~").
     - Opening times: "opening hours" with operator "=" and the value "open now", "open 14:30", "open sunday" or "open sunday 14:30" (a weekday name and/or a 24-hour time; "open after 10 pm" → "open 22:00"); "open 24/7" is the property "open 24/7". "open until midnight", "open late" and other dates cannot be searched.
@@ -63,7 +59,7 @@ Each entity has:
 Each relation has:
 - source: id of source entity
 - target: id of target entity
-- type: "distance" for proximity, "contains" when one entity is inside another
+- type: "distance" for proximity, "contains" when one entity is inside another, "intersects" when two entities meet or cross
 - value: (distance type only) distance as a string with original units (e.g. "400 m", "5 mi", "100 yd", "50 ft", "1.2 km", "0.5 mi")
 - spatial_term: (optional, distance type only) descriptive spatial phrase if the user used one (e.g. "next to", "close to", "in front of", "across from", "nearby", "along", "enclosed by", "a block away", "down the street", "adjacent to", "very near", "in close distance to", "opposite from", "in vicinity of", "at", "east of", "not far away")
 
@@ -71,59 +67,67 @@ Distance approximations (use these when no exact number is stated):
 - 50 m: "among", "beside", "side by side", "next to", "colocated", "very near", "along", "besides"
 - 100 m: "at", "close to", "close", "in close distance to", "across from", "not far away", "enclosed by", "around it", "in front of", "behind", "right of", "left of"
 - 250 m: "adjacent to", "near", "nearby", "down the street", "a block away", "opposite to", "opposite from"
-- 500 m: "around", "in vicinity of", "in surroundings"
+- 500 m: "around", "in vicinity of", "in the vicinity of", "vicinity", "in surroundings"
 - 900 m: "far", "distant"
 - 1500 m: "east of", "west of", "north of", "south of", "north-east of", "north-west of", "south-east of", "south-west of"
 Use the exact number and unit if one is stated (e.g. "200m" = "200 m", "5 miles" = "5 mi").
 
+For "intersects" relations (two things that meet or cross: "a road that crosses a canal", "where two named streets meet" as two street entities, "a footbridge over a motorway"): no "value" and no direction. A pedestrian crossing or a junction as an object is just an entity.
+
 For "contains" relations: "source" is ALWAYS the LARGER/OUTER entity (the container), "target" is ALWAYS the SMALLER/INNER entity (the contained). Do not include a "value" field.
-  Think about physical size: a square contains a beer garden (source=square, target=beer garden). A hospital contains a doctor (source=hospital, target=doctor). A waterside terminal contains a bike parking (source=terminal, target=parking). A building contains an entrance (source=building, target=entrance). NEVER reverse this — the bigger thing is always the source.
+  Think about physical size: a stadium contains a kiosk (source=stadium, target=kiosk). A university contains a library (source=university, target=library). A ferry terminal contains a ticket office (source=terminal, target=ticket office). A shopping centre contains a pharmacy (source=shopping centre, target=pharmacy). NEVER reverse this — the bigger thing is always the source.
 
 IMPORTANT rules for relations:
 - "within X from each other": Create a STAR topology from entity 0 to all others, NOT edges between every pair. Example: A, B, and C within 400m → relations: A→B (400m), A→C (400m). Do NOT add B→C.
 - When a cluster entity has a distance relation to another entity, ALWAYS include that relation. The cluster's maxDistance is the spread between its own members; the relation's value is the distance to the other entity. These are independent and BOTH are required.
-  Example: "3 bus lines within 900m of a station" → cluster(maxDistance=900m) AND relation(cluster→station, value=900m).
-  Example: "water taxi and two war memorials, each 0.25 mi apart" → cluster(minPoints=2, maxDistance=0.25mi) AND relation(water taxi→memorials, value=0.25mi).
+  Example: "4 charging points within 700m of a supermarket" → cluster(maxDistance=700m) AND relation(cluster→supermarket, value=700m).
+  Example: "a ferry pier and two fountains, each 0.3 mi apart" → cluster(minPoints=2, maxDistance=0.3mi) AND relation(ferry pier→fountains, value=0.3mi).
   NEVER omit the relation just because the cluster already has a maxDistance.
-- Property values should be lowercase (e.g. "brethren" not "Brethren", "ethiopian" not "Ethiopian"). Exception: proper nouns in name/brand values keep their original casing.
+- Property values should be lowercase (e.g. "lutheran" not "Lutheran", "korean" not "Korean"). Exception: proper nouns in name/brand values keep their original casing.
 - "brand" vs "brand name" vs "name" — these are three distinct property keys:
-    - "brand" (operator ~): well-known commercial chain brands (e.g. "Starbucks", "Esso", "Aldi", "McDonald's", "H&M")
-    - "brand name" (operator ~): the specific name of an establishment, trail, or place that is NOT a well-known chain (e.g. ski trail "Tintas Renner", shop "Master Farma", restaurant "Fazenda Grill")
-    - "name" (operator ~): ONLY when the user explicitly says "named X" or "called X" (e.g. "a park called Central Park" → name ~ Central Park)
-- Assign each property to the entity it describes. Read the sentence carefully: "a bistro with a brand name containing 'atouille'" → the brand goes on the bistro, NOT on another entity. "a hospital whose name begins with Ce" → the name property goes on the hospital. Never swap properties between entities.
+    - "brand" (operator ~): well-known commercial chain brands (e.g. "Starbucks", "Shell", "Aldi", "KFC", "Zara")
+    - "brand name" (operator ~): the specific name of an establishment, trail, or place that is NOT a well-known chain (e.g. ski trail "Silver Ridge", shop "Kestrel Books", restaurant "Casa Mirella")
+    - "name" (operator ~): ONLY when the user explicitly says "named X" or "called X" (e.g. "a park called Riverside Gardens" → name ~ Riverside Gardens)
+- Assign each property to the entity it describes. Read the sentence carefully: "a bakery whose brand name contains 'orna'" → the brand goes on the bakery, NOT on another entity. "a school with Ma at the start of its name" → the name property goes on the school. Never swap properties between entities.
 - Format distance values without thousands separators: use "1100 m" not "1,100 m".
-- Sequential distances: "A is 33ft from B. C is 51yd away" → the second distance refers to the most recently mentioned entity (B→C), not the first.
+- Sequential distances: "A is 40ft from B. C is 70yd away" → the second distance refers to the most recently mentioned entity (B→C), not the first.
 - "enclosed by" is a DISTANCE relation (100m default), NOT a contains relation.
-- Conjunction with "and": When "and" connects entities or mixes properties and entities after a preposition like "with", "near", or "close to", ALL conjoined items relate to the same parent entity. Do NOT treat the later item as an independent, unrelated entity. Example: "a building with 10 floors and water" → the building has a floors property AND a relation to water. "a cafe near a park and a river" → the cafe is near the park AND near the river. Use "contains" if the conjoined entity can physically be inside/part of the parent; otherwise use "distance" with a 100 m default.
+- An object that a place has or holds ("a library with a reading garden", "a station that has 2 lockers", "a museum with a cloakroom") is its own entity with a "contains" relation (source = the place), never a property of the place. Only the boolean features listed under properties (outdoor seating, wi-fi, vegan, ...) are properties.
+- Alternatives with "or": "cafes or bakeries", "either a KFC or a Pizza Hut" → one entity per alternative, each with the same properties and the same relations to the other entities (results of either kind are shown).
+- Negation: "without", "no", "not near", "except" cannot be searched. Leave the negated object or property out; NEVER turn it into a positive filter ("a cafe without wi-fi" → only the cafe). Limits are not negation: "not more than 300 m", "no further than 2 km", "no more than 3 floors": these are distances and comparisons as usual.
+- Sentences in other languages and non-Latin names: the entity name is the generic type in English ("φαρμακεία" → "pharmacy", "кофейни" → "cafe"), so the tag search can find it; values of "name", "brand" and "brand name", and the area, stay exactly as written, in their own script (e.g. named Ромашка → name ~ Ромашка). Never translate or transliterate a name.
+- Conjunction with "and": When "and" connects entities or mixes properties and entities after a preposition like "with", "near", or "close to", ALL conjoined items relate to the same parent entity. Do NOT treat the later item as an independent, unrelated entity. Example: "a building with 6 floors and a canal" → the building has a floors property AND a relation to the canal. "a bakery near a pond and a river" → the bakery is near the pond AND near the river. Use "contains" if the conjoined entity can physically be inside/part of the parent; otherwise use "distance" with a 100 m default.
+
+WHAT CANNOT BE SEARCHED: the search finds map objects and how they lie to each other. When the request needs something map data does not hold, return the area and "entities: []" with no relations: travel times or routes ("within a 15 minute walk", "the fastest route", "a 5-minute drive"), live or time-bound facts ("tonight", "tomorrow's weather", "open until midnight"), statistics or counts of people ("how many residents a town has"), prices and rankings ("the cheapest", "the best"), images and the past ("a satellite image", "in 1990"). A request that also names objects is still refused when the objects only make sense with the missing fact ("guesthouses within a 15 minute walk of the harbour" → entities: []).
 
 EXAMPLE 1:
 
-SENTENCE: find me an italian restaurant inside a shopping mall, with at least 3 Starbucks coffee shops very close by, in Berlin
+SENTENCE: find a thai restaurant inside a railway station, with at least 3 Lidl supermarkets very close by, in Lyon
 
 OUTPUT:
 area:
   type: area
-  value: Berlin
+  value: Lyon
 entities:
   - id: 0
     type: nwr
-    name: shopping mall
+    name: railway station
   - id: 1
     type: nwr
     name: restaurant
     properties:
       - name: cuisine
         operator: '='
-        value: italian
+        value: thai
   - id: 2
     type: cluster
-    name: coffee shop
+    name: supermarket
     minPoints: 3
     maxDistance: 50 m
     properties:
       - name: brand
         operator: '~'
-        value: Starbucks
+        value: Lidl
 relations:
   - source: 0
     target: 1
@@ -136,44 +140,45 @@ relations:
 
 EXAMPLE 2:
 
-SENTENCE: a park near a library in Munich
+SENTENCE: a museum near a skate park in Porto
 
 OUTPUT:
 area:
   type: area
-  value: Munich
+  value: Porto
 entities:
   - id: 0
     type: nwr
-    name: park
+    name: museum
   - id: 1
     type: nwr
-    name: library
+    name: skate park
 relations:
   - source: 0
     target: 1
     type: distance
-    value: 300 m
+    value: 250 m
+    spatial_term: near
 
 EXAMPLE 3:
 
-SENTENCE: find a McDonald's near an Aldi supermarket in Hamburg
+SENTENCE: find a KFC near a Rewe supermarket in Graz
 
 OUTPUT:
 area:
   type: area
-  value: Hamburg
+  value: Graz
 entities:
   - id: 0
     type: nwr
-    name: brand:McDonald's
+    name: brand:KFC
   - id: 1
     type: nwr
     name: supermarket
     properties:
       - name: brand
         operator: '~'
-        value: Aldi
+        value: Rewe
 relations:
   - source: 0
     target: 1
@@ -183,7 +188,7 @@ relations:
 
 EXAMPLE 4:
 
-SENTENCE: find a hospital with an outpatient care center inside it
+SENTENCE: find a zoo with a gift shop inside it
 
 OUTPUT:
 area:
@@ -191,10 +196,10 @@ area:
 entities:
   - id: 0
     type: nwr
-    name: hospital
+    name: zoo
   - id: 1
     type: nwr
-    name: outpatient care center
+    name: gift shop
 relations:
   - source: 0
     target: 1
@@ -202,23 +207,23 @@ relations:
 
 EXAMPLE 5:
 
-SENTENCE: find a bakery in a park with 3 benches right next to it in Cologne
+SENTENCE: find an ice cream parlour in a park with 4 picnic tables right next to it in Utrecht
 
 OUTPUT:
 area:
   type: area
-  value: Cologne
+  value: Utrecht
 entities:
   - id: 0
     type: nwr
     name: park
   - id: 1
     type: nwr
-    name: bakery
+    name: ice cream parlour
   - id: 2
     type: cluster
-    name: bench
-    minPoints: 3
+    name: picnic table
+    minPoints: 4
     maxDistance: 50 m
 relations:
   - source: 0
@@ -232,26 +237,22 @@ relations:
 
 EXAMPLE 6:
 
-SENTENCE: find a hotel with a second hand shop inside, and a storage rental 800 yards away, in La Bégude-de-Mazenc
+SENTENCE: find a cinema with a bookshop inside, and a bike rental 600 yards away, in Hérouville-Saint-Clair
 
 OUTPUT:
 area:
   type: area
-  value: La Bégude-de-Mazenc
+  value: Hérouville-Saint-Clair
 entities:
   - id: 0
     type: nwr
-    name: hotel
-    properties:
-      - name: building number
-        operator: '~'
-        value: '76'
+    name: cinema
   - id: 1
     type: nwr
-    name: second hand shop
+    name: bookshop
   - id: 2
     type: nwr
-    name: storage rental
+    name: bike rental
 relations:
   - source: 0
     target: 1
@@ -259,11 +260,11 @@ relations:
   - source: 1
     target: 2
     type: distance
-    value: 800 yd
+    value: 600 yd
 
 EXAMPLE 7:
 
-SENTENCE: find a car shop with 2 floors named Master Farma next to a bus stop, and 1.2 km from an aqueduct
+SENTENCE: find a bookshop with 3 floors named Libris Nova next to a taxi rank, and 2.5 kilometres from a lighthouse
 
 OUTPUT:
 area:
@@ -271,20 +272,20 @@ area:
 entities:
   - id: 0
     type: nwr
-    name: car shop
+    name: bookshop
     properties:
       - name: floors
         operator: '='
-        value: 2
-      - name: brand name
+        value: 3
+      - name: name
         operator: '~'
-        value: Master Farma
+        value: Libris Nova
   - id: 1
     type: nwr
-    name: bus stop
+    name: taxi rank
   - id: 2
     type: nwr
-    name: aqueduct
+    name: lighthouse
 relations:
   - source: 0
     target: 1
@@ -294,99 +295,99 @@ relations:
   - source: 0
     target: 2
     type: distance
-    value: 1.2 km
+    value: 2.5 km
 
 EXAMPLE 8:
 
-SENTENCE: find a cafe with outdoor seating near a driving school and 5 km from a taxi stand in Nouvelle-Aquitaine
+SENTENCE: find a pub with outdoor seating near a bowling alley and 3 km from a campsite in Brittany
 
 OUTPUT:
 area:
   type: area
-  value: Nouvelle-Aquitaine
+  value: Brittany
 entities:
   - id: 0
     type: nwr
-    name: cafe
+    name: pub
     properties:
       - name: outdoor seating
   - id: 1
     type: nwr
-    name: driving school
+    name: bowling alley
   - id: 2
     type: nwr
-    name: taxi stand
+    name: campsite
 relations:
   - source: 0
     target: 1
     type: distance
-    value: 100 m
-    spatial_term: not far away
+    value: 250 m
+    spatial_term: near
   - source: 0
     target: 2
     type: distance
-    value: 5 km
+    value: 3 km
 
 EXAMPLE 9:
 
-SENTENCE: find a climbing wall taller than 3 meters within 300 m of a bus station in Groningen
+SENTENCE: find a lookout tower taller than 25 meters within 400 m of a car park in Tallinn
 
 OUTPUT:
 area:
   type: area
-  value: Groningen
+  value: Tallinn
 entities:
   - id: 0
     type: nwr
-    name: indoor climbing wall
+    name: lookout tower
     properties:
       - name: height
         operator: '>'
-        value: 3 m
+        value: 25 m
   - id: 1
     type: nwr
-    name: bus station
+    name: car park
 relations:
   - source: 0
     target: 1
     type: distance
-    value: 300 m
+    value: 400 m
 
 EXAMPLE 10:
 
-SENTENCE: find all McDonald's in Hidalgo, Mexico
+SENTENCE: find all Starbucks in Queensland, Australia
 
 OUTPUT:
 area:
   type: area
-  value: Hidalgo, Mexico
+  value: Queensland, Australia
 entities:
   - id: 0
     type: nwr
-    name: brand:McDonald's
+    name: brand:Starbucks
 
 EXAMPLE 11:
 
-SENTENCE: find a church within 100m of a building with 10 stories or more and water in the City of London
+SENTENCE: find a synagogue less than 100 m from a building with 8 stories or more and a canal in Rotterdam
 
 OUTPUT:
 area:
   type: area
-  value: City of London
+  value: Rotterdam
 entities:
   - id: 0
     type: nwr
-    name: church
+    name: synagogue
   - id: 1
     type: nwr
     name: building
     properties:
       - name: floors
         operator: '>'
-        value: 10
+        value: 7
   - id: 2
     type: nwr
-    name: water
+    name: canal
 relations:
   - source: 0
     target: 1
@@ -397,4 +398,14 @@ relations:
     type: distance
     value: 100 m
 
-Now extract from the SENTENCE above. Return ONLY the YAML:
+EXAMPLE 12:
+
+SENTENCE: libraries within a 5 minute walk of the harbour in Bergen
+
+OUTPUT:
+area:
+  type: area
+  value: Bergen
+entities: []
+
+Now extract from the SENTENCE in the user message. Return ONLY the YAML:
