@@ -51,12 +51,43 @@ const searchTag = async (word: string, deadline?: number): Promise<TagSearchResu
   });
 };
 
-const colourValues = (colour: string): string[] => {
+// British and other spellings of the colour words the bundles write in US
+// English, as the tag search's colour lookup reads them.
+const COLOUR_SPELLINGS: Record<string, string> = {
+  grey: "gray",
+  greyish: "grayish",
+  colour: "color",
+  aluminium: "aluminum",
+};
+
+// A colour as the bundles write their descriptors: lower case, hyphens and
+// underscores as spaces, single spaces, "grey" as "gray".
+export const normaliseColour = (colour: string): string =>
+  colour
+    .toLowerCase()
+    .replace(/[-_]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => COLOUR_SPELLINGS[word] ?? word)
+    .join(" ");
+
+// The OSM colour values of a colour: its bundle's, found by the normalised
+// colour or else by its last word ("dark grey" finds gray, "dark-blue" blue);
+// a colour no bundle knows is searched as written, in lower case, as the
+// NLP API does. "grey" used to find no bundle and searched only "grey".
+export const colourValues = (colour: string): string[] => {
   const key = colour.trim().toLowerCase();
-  return (
-    COLOUR_BUNDLES.find(({ descriptors }) => descriptors.includes(key))
-      ?.values ?? [key]
-  );
+  const normalised = normaliseColour(colour);
+  const words = normalised.split(" ");
+  const candidates =
+    words.length > 1 ? [normalised, words[words.length - 1]] : [normalised];
+  for (const candidate of candidates) {
+    const bundle = COLOUR_BUNDLES.find(({ descriptors }) =>
+      descriptors.includes(candidate)
+    );
+    if (bundle) return bundle.values;
+  }
+  return [key];
 };
 
 const isFilter = (node: FilterNode): node is Filter => "key" in node;
@@ -202,5 +233,5 @@ export const chatQueryToSpotQuery = async (
   // The chat API writes relations in SpotQuery's edge format already.
   const edges = (query.relations ?? []) as Edge[];
 
-  return { area, nodes, edges };
+  return { area, nodes: uniqueNodeNames(nodes), edges };
 };

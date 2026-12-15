@@ -114,6 +114,10 @@ export const needsAreaLookup = (area: SpotQuery["area"] | undefined): boolean =>
  * Merges the SpotQuery of a chat turn into the current one. Entities the turn
  * left unchanged keep their current node, so filters edited in the panel
  * survive, and an unchanged area keeps its selected geometry.
+ *
+ * `areaChanged` says the area has to be set again: the chat changed it, or
+ * the current query has none yet (the chat's first answer was a question
+ * back, so nothing was searched and no area was picked).
  */
 export const mergeChatTurn = ({
   current,
@@ -126,7 +130,8 @@ export const mergeChatTurn = ({
   received: ChatQuery;
   imr: SpotQuery;
 }): { spotQuery: SpotQuery; areaChanged: boolean } => {
-  const areaChanged = !_.isEqual(sent.area, received.area);
+  const areaChanged =
+    !_.isEqual(sent.area, received.area) || !hasSearchArea(current.area);
   const sentById = new Map(sent.entities.map((e) => [e.id, e]));
 
   const nodes = imr.nodes.map((node) => {
