@@ -75,9 +75,9 @@
   "name": "SPOT-benchmark",
   "url": "https://github.com/dw-innovation/SPOT-benchmark",
   "folder": "benchmark",
-  "main": "ff6da1ae740deb73c3742c97d10b50d9be453447",
-  "tree": "0d72ca56e8e6507960f0b7c9f979ca4a8f446df9",
-  "imported": "76d6cff208045026c6a4ee12edba2635bb46e801"
+  "main": "d01400ee93628c3adb11e3bc0dd934989b721cb3",
+  "tree": "44dc64689657a162fad54555a81156bd3fe0f1a9",
+  "imported": "885046c319c0b37c788aacadaa4b07f901e53b07"
  },
  {
   "name": "SPOT-osm2pgsql-docker",
