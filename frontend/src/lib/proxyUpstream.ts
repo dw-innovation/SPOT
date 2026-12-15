@@ -59,6 +59,7 @@ export const proxyUpstream = async ({
       stack,
       prompt,
       spotQuery,
+      requestId,
       userId: anonymizeUser(session),
     });
 
@@ -89,7 +90,7 @@ export const proxyUpstream = async ({
       }
 
       return NextResponse.json(
-        { status: "error", message },
+        { status: "error", errorType, message, requestId },
         { status: response.status }
       );
     }
@@ -106,6 +107,9 @@ export const proxyUpstream = async ({
       error instanceof Error ? error.stack : undefined
     );
 
-    return NextResponse.json({ status: "error", message }, { status: 500 });
+    return NextResponse.json(
+      { status: "error", errorType: "upstreamUnreachable", message, requestId },
+      { status: 500 }
+    );
   }
 };

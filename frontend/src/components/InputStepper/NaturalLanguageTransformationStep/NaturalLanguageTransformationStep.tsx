@@ -70,6 +70,7 @@ const NaturalLanguageTransformationStep = () => {
   }, [
     isSuccess,
     data,
+    naturalLanguageSentence,
     setSpotQuery,
     setChat,
     resetChat,

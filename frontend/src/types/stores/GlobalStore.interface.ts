@@ -76,7 +76,7 @@ export default interface GlobalStoreInterface {
   errorDetail: string;
   setError: (
     type: string,
-    details?: { message?: string; stack?: string }
+    details?: { message?: string; stack?: string; requestId?: string }
   ) => Promise<void>;
   clearError: () => void;
   youTubeConsent: boolean;

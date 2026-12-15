@@ -3,6 +3,8 @@ import { getServerSession, Session } from "next-auth";
 
 import { authOptions } from "@/lib/auth";
 import { proxyUpstream } from "@/lib/proxyUpstream";
+import { readJsonObject } from "@/lib/requestBody";
+import { requestIdFrom } from "@/lib/requestContext";
 
 type JsonBody = Record<string, unknown>;
 
@@ -48,7 +50,10 @@ export const createUpstreamRoute =
       return unauthenticated();
     }
 
-    const data: JsonBody = await req.json();
+    const requestId = requestIdFrom(req.headers);
+    const parsed = await readJsonObject(req);
+    if (!parsed.ok) return parsed.response;
+    const data: JsonBody = parsed.data;
     const body = buildBody ? buildBody(data, session) : data;
 
     if (logRequestBody) console.log(body);
@@ -58,6 +63,7 @@ export const createUpstreamRoute =
       url: url(),
       body,
       session,
+      requestId,
       ...errorContext?.(data),
     });
   };
