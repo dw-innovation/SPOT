@@ -23,7 +23,9 @@ Interactive docs are at `http://localhost:8000/docs` when `SPOT_DEBUG=1` is set.
 | `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` | the language model endpoint |
 | `LLM_MODELS` | comma-separated models a request may choose with `model`; default: only `LLM_MODEL` |
 | `SPOT_TAG_SEARCH_URL` | SPOT's tag search, default `https://tags.findthatspot.io/api/search` |
-| `SPOT_API_KEY` | if set, every request needs the header `X-API-Key: <value>` |
+| `SPOT_TAG_CANDIDATES` | `on` (default) or `off`: the tag search's candidates for a name in the tools' notes and in `tag_candidates` (CAP-c1) |
+| `SERVICE_TOKEN_SECRET`, `SERVICE_AUTH` | the service token (FE1): `/chat` and `/validate` need `Authorization: Bearer <token>` signed with this secret (16+ characters); `SERVICE_AUTH=off` is for local development only; the server does not start without a secret or `SPOT_API_KEY` |
+| `SPOT_API_KEY` | the older way: a request may carry the header `X-API-Key: <value>` instead of the token |
 | `SPOT_CORS_ORIGINS` | comma-separated origins for browser calls, default `*` |
 | `SPOT_RATE_LIMIT` | `/chat` calls per minute, default `30`; `0` turns it off. Counted per user if the caller sends the key and an `X-Spot-User` header, otherwise per client address |
 | `LLM_TURN_TIMEOUT` | seconds one `/chat` call may take before it ends with 504; default off. Set it below the timeout of whatever calls this API (`50` for the SPOT frontend). While it is set, failed model calls are not retried automatically |
@@ -53,8 +55,11 @@ numbers. Send it if the frontend knows it, e.g. from a site setting or the regio
 browser's language (`navigator.language` "en-DE" gives "DE"); leave it out otherwise. Anything
 other than two letters is refused with 422. It is not logged.
 
-Limits: `message` up to 2,000 characters, `history` up to 200 messages with the roles `user`
-and `assistant` only, the whole request up to 256 kB. The model reads the latest 20 messages of
+The SPOT frontend also sends `X-Spot-Log-Consent: yes|no`, whether the user agreed that what they
+type is stored. This API logs no text either way, so it does not read the header.
+
+Limits: `message` up to 2,000 characters, `history` up to 200 messages of up to 4,000 characters
+each, with the roles `user` and `assistant` only, the whole request up to 256 kB. The model reads the latest 20 messages of
 `history`, so a frontend with very long chats can drop the oldest ones before sending.
 
 Response:
@@ -238,10 +243,10 @@ Every error has the same body, in the shape the other SPOT services use:
 |---|---|
 | 200 | fine |
 | 400 | empty message, a `model` the server does not offer, the query you sent is invalid, or an assistant message in `history` was changed or not written by this server (`message` says what) |
-| 401 | `SPOT_API_KEY` is set and the `X-API-Key` header is missing or wrong |
+| 401 | no valid service token (`Authorization: Bearer`) and no right `X-API-Key` |
 | 411 | the request has no `Content-Length` header (browsers and HTTP libraries send it) |
 | 413 | the request is larger than 256 kB |
-| 422 | a field has the wrong shape: a `history` role other than `user`/`assistant`, a message over 2,000 characters, more than 200 history messages (`message` names the fields in one line, `detail` lists them) |
+| 422 | a field has the wrong shape: a `history` role other than `user`/`assistant`, a message over 2,000 characters, a history message over 4,000, more than 200 history messages (`message` names the fields in one line, `detail` lists them) |
 | 429 | too many messages from this user or client; the `Retry-After` header says how many seconds to wait |
 | 502 | the language model could not be reached. `message` is a fixed sentence you can show; the reason is in the server log |
 | 503 | the chat is switched off (`SPOT_CHAT_ENABLED=false`). `message` is a fixed sentence you can show; `/health` says `"chat": "off"`, so you can also hide the chat window |

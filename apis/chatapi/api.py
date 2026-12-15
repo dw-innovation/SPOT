@@ -33,6 +33,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from spot_chat.agent import ErrorEvent, ReplyEvent, ToolEvent, run_turn
 from spot_chat.config import load_settings, make_client
 from spot_chat.descriptors import get_descriptors
+from spot_chat import service_auth
 from spot_chat.guard import classify
 from spot_chat.policy import for_country, lock_in
 from spot_chat.query import QueryError, build_query, empty_query, from_yaml, to_export, to_yaml
@@ -56,18 +57,22 @@ guard_pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="guard") if GU
 # Signs the assistant turns in the history, so a client cannot invent them or remove a lock
 # marker from one. Without its own secret the key is derived from SPOT_API_KEY; with neither,
 # histories are not signed.
-_SECRET = os.getenv("SPOT_HISTORY_SECRET", "").strip() or (f"history:{API_KEY}" if API_KEY else "")
+_SECRET = (os.getenv("SPOT_HISTORY_SECRET", "").strip() or (f"history:{API_KEY}" if API_KEY else "")
+           or (f"history:{service_auth.secret()}" if service_auth.enabled() and service_auth.secret() else ""))
 HISTORY_KEY = hashlib.sha256(_SECRET.encode()).digest() if _SECRET else b""
 
 MAX_BODY_BYTES = 256_000        # one request, including history and query
 MAX_MESSAGE_CHARS = 2_000
 MAX_HISTORY_MESSAGES = 200      # the model only sees the latest ones (Settings.history_turns)
+MAX_HISTORY_CHARS = 4_000       # one message of the history: a user message or a reply
 MAX_USER_CHARS = 80             # of the X-Spot-User header, see check_rate
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("spot.api")
-if not API_KEY:
-    log.warning("SPOT_API_KEY is not set: anyone who can reach this server can use it.")
+if not API_KEY and not service_auth.enabled():
+    log.warning("SPOT_API_KEY is not set and SERVICE_AUTH is off: anyone who can reach this server can use it.")
+if not API_KEY and service_auth.startup_problem():
+    raise RuntimeError(service_auth.startup_problem() + ", or set SPOT_API_KEY")
 if not HISTORY_KEY:
     log.warning("Neither SPOT_HISTORY_SECRET nor SPOT_API_KEY is set: the chat history is not "
                 "signed, so a client can forge assistant turns and remove the lock.")
@@ -130,7 +135,8 @@ app.add_middleware(
 
 class Message(BaseModel):
     role: Literal["user", "assistant"]
-    content: str
+    content: str = Field(max_length=MAX_HISTORY_CHARS,
+                         description="A user message is at most as long as `message`; a reply a little longer.")
     refusal: str | None = Field(
         default=None, max_length=40,
         description="Set by the server on the reply of a declined turn. Send it back unchanged: "
@@ -215,9 +221,21 @@ class ValidateResponse(BaseModel):
 # Helpers
 # --------------------------------------------------------------------------- #
 
-def check_key(given: str | None) -> None:
-    if API_KEY and not hmac.compare_digest((given or "").encode(), API_KEY.encode()):
-        raise HTTPException(status_code=401, detail="Missing or wrong X-API-Key header.")
+def check_key(given: str | None, authorization: str | None = None) -> dict:
+    """Who is calling: the claims of a valid service token (`Authorization: Bearer ...`), or
+    {"sub": "api-key"} for the SPOT_API_KEY header, or {"sub": "anonymous"} when neither is
+    configured and SERVICE_AUTH is off (local development). Anything else is a 401."""
+    token = service_auth.bearer({"authorization": authorization}) if authorization else None
+    if token and service_auth.enabled() and service_auth.secret():
+        try:
+            return service_auth.verify(token, service_auth.secret())
+        except service_auth.ServiceTokenError:
+            pass
+    if API_KEY and given and hmac.compare_digest(given.encode(), API_KEY.encode()):
+        return {"sub": "api-key", "scope": "service"}
+    if not API_KEY and not service_auth.enabled():
+        return {"sub": "anonymous", "scope": "service"}
+    raise HTTPException(status_code=401, detail="Missing or wrong service token (Authorization: Bearer) or X-API-Key header.")
 
 
 class RateLimiter:
@@ -247,13 +265,15 @@ class RateLimiter:
 rate_limiter = RateLimiter()
 
 
-def check_rate(request: Request, user: str | None = None) -> None:
+def check_rate(request: Request, user: str | None = None, caller_known: bool | None = None) -> None:
     """Counts per user if the caller names one, otherwise per client address. The name is only
     believed from a caller that has shown the API key: behind the SPOT frontend all requests
     come from the frontend's server, so the address says nothing about the user."""
     if RATE_LIMIT <= 0:
         return
-    if API_KEY and user and user.strip():
+    # caller_known (a verified key or token) says whether the user name is believed; None: only
+    # when an API key is set.
+    if (API_KEY if caller_known is None else caller_known) and user and user.strip():
         client_id = "user:" + user.strip()[:MAX_USER_CHARS]
     else:
         client_id = request.client.host if request.client else "unknown"
@@ -331,13 +351,14 @@ def health() -> dict:
 
 @app.post("/chat", response_model=ChatResponse)
 def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(default=None),
-         x_spot_user: str | None = Header(default=None)) -> ChatResponse:
+         x_spot_user: str | None = Header(default=None),
+         authorization: str | None = Header(default=None)) -> ChatResponse:
     """One chat turn: runs the tools and returns the updated query and reply."""
-    check_key(x_api_key)
+    caller = check_key(x_api_key, authorization)
     if not CHAT_ENABLED:
         log.warning("chat outcome=switched_off")
         raise HTTPException(status_code=503, detail=CHAT_OFF)
-    check_rate(http, x_spot_user)
+    check_rate(http, x_spot_user, caller["sub"] != "anonymous")
     if not request.message.strip():
         raise HTTPException(status_code=400, detail="message must not be empty.")
     if request.model and request.model not in settings.models:
@@ -377,6 +398,9 @@ def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(def
         guard_pool.submit(run_guard, conversation, request.message, query,
                           refusal.category if refusal else "ok")
 
+    # A reply is kept within what the history accepts back, else building it fails (a 500) and a
+    # client that keeps it would be refused on every later turn.
+    reply = reply[:MAX_HISTORY_CHARS]
     # The refusal marker on the reply is how a lock travels: run_turn finds it in the history.
     answer = Message(role="assistant", content=reply, refusal=refusal.category if refusal else None)
     if HISTORY_KEY:
@@ -398,9 +422,10 @@ def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(def
 
 
 @app.post("/validate", response_model=ValidateResponse)
-def validate(request: ValidateRequest, x_api_key: str | None = Header(default=None)) -> ValidateResponse:
+def validate(request: ValidateRequest, x_api_key: str | None = Header(default=None),
+             authorization: str | None = Header(default=None)) -> ValidateResponse:
     """Check and normalise a query the user edited by hand (or in a graph editor)."""
-    check_key(x_api_key)
+    check_key(x_api_key, authorization)
     try:
         query = read_query(request.query, request.query_yaml)
     except HTTPException as exc:

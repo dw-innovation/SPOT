@@ -25,7 +25,7 @@ const LegendItem = ({ set: { visible, name, id }, index }: Props) => {
   useDisableMapInteraction(checkBoxRef);
 
   const handleToggle = (id: string) => {
-    trackAction("mapLegend", "toggleSet", id);
+    trackAction("mapLegend", "toggleSet");
     toggleVisible(id);
   };
 

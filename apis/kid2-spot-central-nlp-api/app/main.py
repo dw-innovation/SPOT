@@ -1,21 +1,28 @@
 import asyncio
 import os
-from datetime import datetime
+import re
+import time
+from datetime import datetime, timezone
 from typing import Dict, List, Optional
 
+import httpx
+from adopt_generation import AdoptFuncError, TagSearchError, close_tag_search_client
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request, Response, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+import disk_limit
+import health as health_checks
 from health import run_health_checks
-from llama_inference import LlamaInference
+from imr_check import SCHEMA as IMR_SCHEMA, imr_problem
+import log_consent
+import service_auth
 from llmhub_inference import LLMHubInference
 from loguru import logger
 from pydantic import BaseModel
 from pymongo import MongoClient
-from sagemaker_inference import SageMakerInference
-from t5_inference import T5Inference
+from yaml_parser import ModelOutputError
 
 load_dotenv()
 
@@ -23,6 +30,67 @@ app = FastAPI()
 client = MongoClient(os.getenv("MONGO_URI"))
 db = client[os.getenv("MONGO_DB_NAME")]
 collection = db[os.getenv("MONGO_COLLECTION_NAME")]
+
+# Records are kept with no expiry until the store reaches LOG_DISK_LIMIT; then the oldest are deleted
+# first (disk_limit.py).
+DISK_LIMIT = disk_limit.limit_from_env()  # junk, zero or negative stops the start (ValueError)
+pruner = disk_limit.StorePruner(collection, DISK_LIMIT)
+
+# How long an answer waits for its record to be written (seconds). The write goes on in the
+# background after that: a database that does not answer (the driver waits 30 s to pick a server)
+# never holds up the answer.
+LOG_WAIT_SECONDS = float(os.getenv("LOG_WAIT_SECONDS", "0.25"))
+# Strong references to running record writes: the event loop keeps only weak ones, so a task
+# could be collected before it finishes.
+_background: set = set()
+
+
+def ensure_created_at_index(target) -> str:
+    """The index on `createdAt` the pruning sorts by (without it every batch of the
+    prune read the whole largest store). Never raises; returns "plain" or "failed" (for the tests
+    and the log)."""
+    try:
+        target.create_index("createdAt", name="createdAt_1")
+        return "plain"
+    except Exception as exc:  # noqa: BLE001 - logging must not stop the service
+        logger.error(f"Could not make the createdAt index: {exc}")
+        return "failed"
+
+
+@app.on_event("startup")
+async def check_secret_and_build_index() -> None:
+    problem = service_auth.startup_problem()
+    if problem:
+        raise RuntimeError(problem)
+    # in the background: building an index on a large store must not hold up the start
+    task = asyncio.ensure_future(asyncio.to_thread(ensure_created_at_index, collection))
+    _background.add(task)
+    task.add_done_callback(_background.discard)
+
+
+@app.on_event("shutdown")
+async def close_clients() -> None:
+    await close_tag_search_client()
+
+# Routes that need no token: the health check (an uptime checker has no credentials; it exposes no data).
+OPEN_PATHS = ("/health", "/live")
+
+
+@app.middleware("http")
+async def require_service_token(request: Request, call_next):
+    """Every route but /health needs the service token; a monitor token is read-only
+    and the one route here (a transformation) changes nothing but the request log."""
+    # A browser's CORS preflight (OPTIONS) carries no credentials: it passes.
+    if request.method != "OPTIONS" and request.url.path not in OPEN_PATHS:
+        try:
+            claims = service_auth.authorize(request.headers)
+        except service_auth.ServiceTokenError as exc:
+            return JSONResponse(status_code=status.HTTP_401_UNAUTHORIZED, content={
+                "status": "error", "errorType": "unauthenticated", "message": f"unauthenticated: {exc}"})
+        request.state.caller = claims["sub"]
+        request.state.scope = claims.get("scope")
+    return await call_next(request)
+
 
 origins = ["*"]
 app.add_middleware(
@@ -90,6 +158,35 @@ class RequestBody(BaseModel):
     environment: str
 
 
+# What one request may hold: the sentence goes to the LLM hub and into the logs, the
+# other fields into the logs. A model is only ever one of MODEL_INFERENCES' keys (checked below).
+MAX_SENTENCE_CHARS = int(os.getenv("MAX_SENTENCE_CHARS", "2000"))
+MAX_FIELD_CHARS = 128
+
+
+def input_problem(body: "RequestBody") -> Optional[str]:
+    """Why the request is refused before the model is asked, or None."""
+    if len(body.sentence) > MAX_SENTENCE_CHARS:
+        return f"the sentence has {len(body.sentence)} characters, at most {MAX_SENTENCE_CHARS} are read"
+    for name in ("model", "username", "environment"):
+        if len(getattr(body, name)) > MAX_FIELD_CHARS:
+            return f"{name} has more than {MAX_FIELD_CHARS} characters"
+    return None
+
+
+MONITOR_USER = "monitor"
+
+
+def username_of(request: Optional[Request], body: "RequestBody") -> str:
+    """The name the record carries: the monitor's calls (a token with the scope `monitor`, or the
+    subject `monitor`) are always recorded as `monitor`, whatever the body says, so the analytics can
+    leave them out (by the scope too: a monitor token minted with another
+    subject is still the monitor's)."""
+    state = getattr(request, "state", None)
+    monitor = getattr(state, "caller", None) == MONITOR_USER or getattr(state, "scope", None) == MONITOR_USER
+    return MONITOR_USER if monitor else body.username
+
+
 @app.get("/health")
 async def health() -> JSONResponse:
     """
@@ -129,10 +226,9 @@ async def http_exception_handler(request: Request, exc: HTTPException):
     )
 
 
+# The T5, Llama and SageMaker paths were removed: production has used the LLM hub since
+# August 2026, the last T5 request was logged in September 2024.
 MODEL_INFERENCES = {
-    "llama": LlamaInference(),
-    "t5": T5Inference(),
-    # "sagemaker": SageMakerInference(),
     "llmhub": LLMHubInference(),
 }
 

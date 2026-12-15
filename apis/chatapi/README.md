@@ -127,7 +127,9 @@ Copy `.env.example` to `.env` and fill it in.
 
 | Variable | Description |
 |----------|-------------|
-| `SPOT_API_KEY` | If set, every request needs the header `X-API-Key: <value>`. |
+| `SERVICE_TOKEN_SECRET` | **Secret**, 16 characters or more, shared by the SPOT services. `/chat` and `/validate` need `Authorization: Bearer <service token>` signed with it; without it (and without `SPOT_API_KEY`) the server does not start. `python spot_chat/service_auth.py mint --sub monitor --scope monitor --days 90` makes a read-only token for a monitor. |
+| `SERVICE_AUTH` | `on` (default) or `off`: open, local development only. |
+| `SPOT_API_KEY` | The older way: with it set, a request may carry the header `X-API-Key: <value>` instead of the token. |
 | `SPOT_CORS_ORIGINS` | Comma-separated origins for browser calls (default `*`). |
 | `SPOT_RATE_LIMIT` | `/chat` calls per minute (default `30`, `0` = off), per user if the caller sends the key and `X-Spot-User`, otherwise per client address. |
 | `SPOT_DEBUG` | `1` enables `/docs`, fills `tool_calls` and makes `/health` detailed. Leave unset in production. |
