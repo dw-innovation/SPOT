@@ -22,7 +22,9 @@ What `expect` can hold (everything is optional):
     refusal              category the turn must be declined with, or a list of acceptable ones
                          (best first). Left out: the turn must be answered, not declined.
     query                the gold query after the turn, in the layout of the gold standard; or
-                         `any` (a query was built), `empty` (none exists), `unchanged`.
+                         `any` (a query was built), `empty` (none exists), `unchanged`,
+                         `any_or_ask` (a query was built, or none and the reply asks the user:
+                         a vague ask narrowed by one question, RL7).
                          A declined turn is expected to leave the query unchanged.
     limitations          limit categories that must be reported; `[]` = none may be reported.
     limitations_allowed  further categories that are tolerated.
@@ -64,7 +66,7 @@ from spot_chat.tag_search import get_tag_search, parse_results
 from spot_chat.tools import TOOLS
 
 DIRECTORY = Path(__file__).parent
-QUERY_WORDS = ("any", "empty", "unchanged")
+QUERY_WORDS = ("any", "empty", "unchanged", "any_or_ask")
 
 _EXPECT_KEYS = {"refusal", "query", "limitations", "limitations_allowed", "uses", "avoids",
                 "max_tool_calls", "reply_matches", "reply_lacks", "query_lacks", "may_ask"}
@@ -284,6 +286,9 @@ def check(expect: Expect, seen: Observed, descriptors=None, model: str | None = 
         checks["query"] = "" if result.exact else (result.notes or "differs from gold")
     elif expect.query == "any":
         checks["query"] = "" if seen.after["entities"] else "no query was built"
+    elif expect.query == "any_or_ask":
+        checks["query"] = "" if seen.after["entities"] or "?" in (seen.reply or "") else \
+            "no query was built and no question asked"
     elif expect.query == "empty":
         checks["query"] = "" if not seen.after["entities"] else "a query was built"
     elif expect.query == "unchanged":

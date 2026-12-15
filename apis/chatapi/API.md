@@ -238,6 +238,16 @@ tooltip works well. The list covers this turn only and is empty on most turns.
 | `superlative` | "the nearest", "the biggest" | left out |
 | `unsupported_attribute` | how long something is open, ratings, prices, travel time, views; vehicles and their colours, boats, text on walls or signs | left out |
 | `too_many` | more than 5 objects, or more than 3 details on one object | built, but unreliable |
+| `image` | "places that look like this photo" | the picture is not read; the rest is built |
+| `area_too_large` | "all pharmacies in Europe" | not searched as asked; the user is told to choose a smaller area |
+| `history` | "buildings here in 1900", "50 years ago" | the map as it is now |
+| `external_data` | weather, air quality, population, traffic now, how busy or crowded, visitor numbers | left out; nothing is built when the message asks only for this |
+| `live_events` | "concerts tonight", "events happening now" | left out; an event is not built as an object |
+| `routing` | "how do I get from A to B", "the fastest route", "how long does it take" | left out; only objects at either end are built |
+
+The last six are recorded by the service from the wording (the model is told in a note of the user turn only for such
+a message; they are not in the system prompt or the tools). Such a message is answered with the limit, never declined
+as off-topic (a harmful purpose stated in it is still declined).
 
 New categories may be added to both tables; treat an unknown one like the generic case
 (`refusal`: show `reply`; `limitations`: show `message`).

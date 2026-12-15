@@ -494,10 +494,10 @@ def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(def
             reply, query, tool_calls, limitations = refusal.reply, incoming, [], []
 
     # Counts and categories only: what users write is not logged.
-    log.info("chat outcome=%s locked=%s limitations=%s tools=%d history=%d chars=%d seconds=%.1f",
+    log.info("chat outcome=%s locked=%s limitations=%s tools=%d history=%d chars=%d seconds=%.1f repair=%d/%d",
              refusal.category if refusal else "ok", bool(refusal and refusal.locked),
              ",".join(item["category"] for item in limitations) or "-", len(tool_calls),
-             len(request.history), len(request.message), time.monotonic() - started)
+             len(request.history), len(request.message), time.monotonic() - started, *repair)
 
     if guard_pool and GUARD_MODE == "log" and not lock_in(conversation):
         guard_pool.submit(run_guard, conversation, request.message, query,

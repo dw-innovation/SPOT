@@ -66,6 +66,7 @@ def run_sentence(client, settings, sentence: str, model: str | None, force_tool:
     question) it continues the chat and asks the model to build its best interpretation."""
     query, tools, errors, reply, reasons = empty_query(), [], 0, "", []
     refusal, limitations = "", []
+    repair_notes, repair_left = [], []     # RL6-repair: the coverage check's notes, and those left at the end
     conversation, message = [], sentence
     started = time.time()
     for attempt in range(1, retries + 2):
@@ -81,6 +82,8 @@ def run_sentence(client, settings, sentence: str, model: str | None, force_tool:
                     turn_reply = event.text
                     refusal = event.refusal.category if event.refusal else ""
                     limitations += [item["category"] for item in event.limitations]
+                    repair_notes += event.repair_notes
+                    repair_left = event.repair_left
                 elif isinstance(event, ErrorEvent):
                     turn_reply = f"ERROR: {event.detail or event.text}"
         except Exception as exc:  # one broken sentence must not stop the run
@@ -102,6 +105,7 @@ def run_sentence(client, settings, sentence: str, model: str | None, force_tool:
         "attempts": attempt, "retry_reasons": ", ".join(reasons),
         "refusal": refusal, "limitations": ", ".join(dict.fromkeys(limitations)),
         "seconds": round(time.time() - started, 1),
+        "repair_notes": repair_notes, "repair_left": repair_left,
     }
 
 
@@ -187,6 +191,8 @@ def main() -> None:
             "attempts": run["attempts"],
             "retry_reasons": run["retry_reasons"],
             "seconds": run["seconds"],
+            "repair_notes": "\n".join(run["repair_notes"]),
+            "repair_left": "\n".join(run["repair_left"]),
         })
     out = pd.DataFrame(rows)
 
@@ -203,6 +209,10 @@ def main() -> None:
     print(f"  {'no YAML produced':<22} {int(out['empty_result'].sum())} (after all retries)")
     print(f"  {'declined':<22} {int((out['refusal'] != '').sum())} (over-blocking: gold sentences are all harmless)")
     print(f"  {'reported a limit':<22} {int((out['limitations'] != '').sum())}")
+    fired = out["repair_notes"] != ""
+    print(f"  {'repair round':<22} {int(fired.sum())} "
+          f"(notes all settled: {int((fired & (out['repair_left'] == '')).sum())}, "
+          f"right afterwards: {int((fired & out['exact']).sum())})")
     print(f"  {'avg seconds':<22} {out['seconds'].mean():.1f}")
 
     with open(args.jsonl, "w", encoding="utf-8") as handle:
