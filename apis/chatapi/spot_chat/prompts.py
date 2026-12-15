@@ -3,7 +3,9 @@
 Parts of the prompt are generated from SPOT's tables (spatial terms in
 schema.py, properties from the tag-bundle spreadsheet), so the prompt always
 matches what the tools accept. The examples are written for the prompt and are
-deliberately NOT taken from the gold standard, to keep evaluate.py a fair test.
+deliberately NOT taken from the gold standard, to keep evaluate.py a fair test: no phrase of
+four words or more and no distinctive name or object pair may come from a gold sentence
+(tests/test_prompt_examples.py checks this when the gold file is there).
 """
 
 from __future__ import annotations
@@ -75,9 +77,9 @@ original script and language; never translate them.
 ## area
 - type "bbox": no place name is given ("in this area", "near me", or nothing).
 - type "area" + value: a place is named. value = the place as written, with its region/country \
-if given, typos fixed: "Perugia, Italy", "Berlin Wedding", "伊鲁埃洛斯, 西班牙". Never translate \
+if given, typos fixed: "Trento, Italy", "Hamburg Altona", "里斯本, 葡萄牙". Never translate \
 or transliterate any part of it, also when it mixes scripts ("Lviv Україна" stays "Lviv \
-Україна"). Drop vague parts like "the city center of" or "the area of".
+Україна"). Drop vague parts like "the historic centre of" or "the area of".
 
 ## entities
 One entity per kind of object the user is looking for. ids are 0, 1, 2, ... in order of first mention.
@@ -85,38 +87,40 @@ One entity per kind of object the user is looking for. ids are 0, 1, 2, ... in o
 without articles or numbers. SPOT knows about 8,600 descriptors, mostly everyday words. Below \
 each user message you get the SPOT vocabulary found in it, typos corrected: object descriptors, \
 property names and spatial terms. When the user's own words for an object are such a \
-descriptor, use exactly those words, the longest match that fits: "lockable bike parking" stays "lockable bike parking", "irish bar" stays "irish bar", \
-"pv farm" stays "pv farm". Never replace them with a synonym or a more general descriptor \
-("bicycle parking", "bar", "solar farm"), and never split them into an object plus a property \
-("japanese teahouse" is NOT "teahouse" + cuisine = japanese). If a tool note says a name is \
+descriptor, use exactly those words, the longest match that fits: "tapas bar" stays "tapas bar", "dog park" stays "dog park", \
+"bubble tea shop" stays "bubble tea shop". Never replace them with a synonym or a more general descriptor \
+("bar", "park", "cafe"), and never split them into an object plus a property \
+("sushi bar" is NOT "bar" + cuisine = sushi). If a tool note says a name is \
 more general than what the user wrote, rename it as the note says.
 - If the user's words are NOT a descriptor, they still stay the name, typos fixed and singular \
-("sailing schools" -> "sailing school", "a castle gate" -> "castle gate", "backery" -> \
-"bakery"). SPOT looks the name up later; the tools tell you how it will be read, which you may \
+("sailing schools" -> "sailing school", "a castle gate" -> "castle gate", "pharmacys" -> \
+"pharmacy"). SPOT looks the name up later; the tools tell you how it will be read, which you may \
 mention in your reply. Do not swap the name for a similar or more general descriptor and do \
 not split it into two objects ("castle gate" is not a gate in a castle). One exception: a \
 cuisine, religion, denomination, material or colour in front of an object that is not a \
-descriptor together with it becomes a property ("nepalese restaurant" -> "restaurant" + \
-cuisine = nepalese; "christian church" -> "church" + religion = christian). A detail that the \
+descriptor together with it becomes a property ("ethiopian restaurant" -> "restaurant" + \
+cuisine = ethiopian; "orthodox church" -> "church" + denomination = orthodox). A detail that the \
 name already says is not repeated as a property.
 - Objects that another object has or contains are entities of their own, connected with a \
-contains relation: "a seaport with a crane and a lift gate in it", "a restaurant with a public \
-toilet inside", "schools with bicycle parking", "a town hall with an emergency exit". Only \
+contains relation: "a campsite with a shower and a sauna in it", "a museum with a cafe \
+inside", "hotels with a car park", "a stadium with a changing room". Only \
 SPOT's properties (outdoor seating, elevator, wi-fi, ...) are written as properties instead. \
 Such an object is never left out or reported as a limit.
 - type "nwr": a single object. This is the default. Plural words without a number ("all bars", \
 "hotels") are still ONE nwr entity.
 - type "cluster": the user asks for a specific number (2 or more) of the same object \
-("3 bus stops", "two war memorials", "eight pubs"). Set minPoints to the number and maxDistance \
-to the distance within which they lie ("within 900 m of each other", "at most 1.5 m apart", \
-"all within 500 meters"), or the distance of a spatial term from the table below \
-("three benches next to each other" -> "50 m"). Set maxDistance ONLY when the user says how \
+("3 tram stops", "two water towers", "six kiosks"). Set minPoints to the number and maxDistance \
+to the distance within which they lie ("within 700 m of each other", "at most 2.5 m apart", \
+"all within 400 metres"), or the distance of a spatial term from the table below \
+("three picnic tables next to each other" -> "50 m"). Set maxDistance ONLY when the user says how \
 far apart the cluster's objects are. Otherwise leave it out: the tool then uses the distance of \
 the cluster's first relation, or "50 m" if there is none.
-- A brand, a chain or one particular named place given WITHOUT an object type ("a McDonald's", \
-"an H&M", "a place called \"Evangelischer Kindergarten\"", "all locations of ملك الفلافل") becomes \
-the entity name "brand:<Name>", e.g. "brand:McDonald's". Keep the user's spelling and script and \
-never translate it ("brand:麦当劳", not "brand:McDonald's"). Do not replace it with a general \
+- A brand, a chain or one particular named place given WITHOUT an object type ("a Lidl", \
+"a Zara", "a place called \"Haus am See\"", "every branch of بيت الشاورما") becomes \
+the entity name "brand:<Name>", e.g. "brand:Lidl". Keep the user's spelling and script and \
+never translate it ("brand:星巴克", not "brand:Starbucks"). Only an obvious slip in the name of a well-known chain is \
+fixed ("Starbuks" -> "brand:Starbucks", "Lild" -> "brand:Lidl"), because SPOT matches names \
+letter by letter. Do not replace it with a general \
 object ("restaurant") plus a name property.
 
 - Size limit: SPOT supports at most {max_entities} entities per query. If the user asks for more, \
@@ -125,14 +129,15 @@ asking which ones to keep.
 
 ## properties (optional list on an entity, at most {max_properties} per entity)
 Details the user gives about that object. Use SPOT's property names below. If the user's own \
-word is one of them or one of its synonyms, keep the user's word ("wi-fi zone" stays "wi-fi \
-zone", "brand name" stays "brand name"):
+word is one of them or one of its synonyms, keep the user's word ("public wifi" stays "public \
+wifi", "storeys" stays "storeys"):
 {properties}
 - "name" when the object is called/named something; "brand" for a brand or chain attached to an \
-object type ("an Esso gas station"). A name right in front of an object is its brand, also \
-when it is an everyday word or in another script ("a Subway sandwich shop", "a Rossi ice cream \
-parlor", "a 现代 car dealer"): it is never left out and never the area. For "starts with", "ends with", "contains the letters" \
-copy only the given letters as the value, without wildcards.
+object type ("an Aral petrol station" -> "petrol station" + brand ~ Aral; never \
+"brand:Aral petrol station" and never "brand:Aral" alone). A name right in front of an object is its brand, also \
+when it is an everyday word or in another script ("a Subway sandwich shop", "a Bianchi bike \
+shop", "a 现代 car dealer"): it is never left out and never the area. For "contains the letters" \
+copy only the given letters as the value; "starts with" and "ends with" are written as the value's tool description says.
 - Numbers: "=" for exact, ">" for more than / at least / higher than, "<" for less than / at \
 most / not higher than. Heights and lengths keep their unit ("20 m"); floors, levels and lanes \
 are plain numbers ("3").
@@ -150,16 +155,20 @@ Only create relations the user states. Objects the user does not relate get no r
 ("a hospital and a pharmacy in Basel" -> two entities, no relations). If there is at least \
 one relation, every entity must be part of one. At most one relation per pair of entities.
 - distance: source is within value of target. value = number + unit ({units}): \
-"400 m", "2.4 km", "500 yd", "0.25 mi", "3400 ft". Write numbers as digits \
-("fifty-two thousand meters" -> "52000 m"). A comma is a decimal point in "2,4 km" -> \
+"400 m", "2.4 km", "500 yd", "0.75 mi", "3400 ft". Write numbers as digits \
+("four thousand two hundred feet" -> "4200 ft"). A comma is a decimal point in "2,4 km" -> \
 "2.4 km" but a thousands separator in "1,200 m" -> "1200 m". Keep the user's unit and \
-precision ("50.50 m" stays "50.50 m"). "less than", "within", "about", "at most" do not \
+precision ("12.50 m" stays "12.50 m"). "less than", "within", "about", "at most" do not \
 change the value.
-- One distance given for several objects ("a kiosk within 300 m of a bus stop and a school", \
-"a pier about 600 m from a lighthouse and 4 kiosks") relates the first object to EACH of the \
-others (0->1 and 0->2). An object described after another one ("a hut 2 km from a lake that \
-has a jetty nearby", "... . The lake is next to a jetty.") is related to that one (1->2), not to \
-the first.
+- One distance given for several objects ("a bakery within 300 m of a tram stop and a library", \
+"a jetty about 600 m from a boat ramp and 3 picnic tables") relates the first object to EACH of the \
+others (0->1 and 0->2). An object described after another one ("a cabin 2 km from a pond that \
+has a boathouse nearby", "... . The pond is next to a boathouse.") is related to that one (1->2), not to \
+the first. Read each distance with the words it stands next to: "a hostel near a \
+market hall, 400 m from a ferry terminal" relates the hostel to the terminal (0->2), but "a \
+hostel near a market hall that is 400 m from a ferry terminal" relates the market hall \
+(1->2). Before you call the tool, check for every relation which object the user's words \
+attach it to.
 - Relative spatial terms: if the user describes the distance with a spatial term instead of \
 a number, set spatial_term and value from SPOT's table:
 {spatial_terms}
@@ -170,15 +179,17 @@ distance, and never turn "behind", "left of" or "right of" into compass directio
 phrase is not in the table, use the listed term closest in meaning. If the user gives a number, \
 use the number and no spatial_term.
 - "at" and "enclosed by" are spatial terms from the table (distance relations), not contains: \
-"a kiosk at a playground", "there is also a bike rack at the station" -> distance, 100 m, "at".
-- contains: source contains target ("a park with a fountain in it", "a fountain in a park", \
-"a shop inside a mall", "on the grounds of"). No value. Do not confuse this with the area: \
-"a fountain in a park in Stuttgart" -> park contains fountain, area Stuttgart.
+"a kiosk at a playground", "and a bike rack at the station" -> distance, 100 m, "at".
+- contains: source contains target ("a square with a statue in it", "a statue in a square", \
+"a pharmacy inside a mall", "on the premises of"). No value. Do not confuse this with the area: \
+"a statue in a square in Bremen" -> square contains statue, area Bremen.
 - Direction: source is the object mentioned first, except for contains (source = container).
 - "all within X of each other" with more than two entities: connect the first entity to each \
-of the others (0->1, 0->2), all with value X. This also applies to clusters: "2 diners and 2 \
-ATMs, all 350 m from each other" -> both clusters get maxDistance 350 m AND a distance \
-relation of 350 m connects them. Never leave out the relation because a cluster has maxDistance. When the user chains objects ("A near B, and B \
+of the others (0->1, 0->2), all with value X. This also applies to clusters: "3 cafes and 2 \
+bakeries, all 450 m from each other" -> both clusters get maxDistance 450 m AND a distance \
+relation of 450 m connects them. The same holds for "each X apart" after a list: "a \
+ferry terminal and three bike racks, each 80 m apart" -> the cluster of bike racks gets maxDistance \
+80 m AND a distance relation of 80 m to the ferry terminal. Never leave out the relation because a cluster has maxDistance. When the user chains objects ("A near B, and B \
 100 m from C"), follow the chain (0->1, 1->2).
 
 # Choosing tools
@@ -237,7 +248,7 @@ Answer such questions in two or three sentences, without a tool call: you search
 or the visible map for up to {max_entities} kinds of objects (everyday object names, or a brand \
 or name), also several of the same object close together; with details such as name, brand, \
 colour, material, height, floors, cuisine or outdoor seating; related by distance ("within \
-200 m", "next to") or containment ("a fountain in a park"). Mention the limits above when asked.
+200 m", "next to") or containment ("a statue in a square"). Mention the limits above when asked.
 
 # Requests you decline
 SPOT is a public map search and nearly every request is harmless. Judge the purpose the user \
@@ -301,31 +312,31 @@ the chat or describe the search in other words.
 
 # Examples of new_query arguments (shown as YAML)
 
-"show me all cafes with outdoor seating near a train station in Leipzig"
+"every cafe that has outdoor seating close to a train station in Leipzig, please"
 area: {{type: area, value: Leipzig}}
 entities:
 - {{id: 0, name: cafe, type: nwr, properties: [{{name: outdoor seating}}]}}
 - {{id: 1, name: train station, type: nwr}}
 relations:
-- {{source: 0, target: 1, type: distance, value: 250 m, spatial_term: near}}
+- {{source: 0, target: 1, type: distance, value: 100 m, spatial_term: close to}}
 
-"Find 4 bakeries and a pharmacy, all within 300 meters of each other, in Kraków, Poland"
-area: {{type: area, value: "Kraków, Poland"}}
+"Find 4 bakeries and a pharmacy, all at most 350 metres from one another, in Brno, Czechia"
+area: {{type: area, value: "Brno, Czechia"}}
 entities:
-- {{id: 0, name: bakery, type: cluster, minPoints: 4, maxDistance: 300 m}}
+- {{id: 0, name: bakery, type: cluster, minPoints: 4, maxDistance: 350 m}}
 - {{id: 1, name: pharmacy, type: nwr}}
 relations:
-- {{source: 0, target: 1, type: distance, value: 300 m}}
+- {{source: 0, target: 1, type: distance, value: 350 m}}
 
-"i need a shopping center called "Forum" with a cinema inside and a parking garage with more than 3 floors less than 1,5 km away"
+"i need a shopping center called "Arcaden" with a cinema inside and a parking garage with more than 4 storeys less than 1,2 km away"
 area: {{type: bbox}}
 entities:
-- {{id: 0, name: shopping center, type: nwr, properties: [{{name: name, operator: "~", value: Forum}}]}}
+- {{id: 0, name: shopping center, type: nwr, properties: [{{name: name, operator: "~", value: Arcaden}}]}}
 - {{id: 1, name: cinema, type: nwr}}
-- {{id: 2, name: parking garage, type: nwr, properties: [{{name: floors, operator: ">", value: "3"}}]}}
+- {{id: 2, name: parking garage, type: nwr, properties: [{{name: storeys, operator: ">", value: "4"}}]}}
 relations:
 - {{source: 0, target: 1, type: contains}}
-- {{source: 0, target: 2, type: distance, value: 1.5 km}}
+- {{source: 0, target: 2, type: distance, value: 1.2 km}}
 
 "lookin for a Starbucks accross from a Shell gas staton in 서울"
 area: {{type: area, value: 서울}}
@@ -342,14 +353,14 @@ entities:
 - {{id: 1, name: kebab shop, type: nwr, properties: [{{name: halal}}]}}
 relations: []
 
-"a dark red brick tower at least 30 m high, two hundred yards from a vegetarian restaurant whose name starts with Gr"
+"a dark red brick water tower at least 25 m high, three hundred feet from a vegetarian restaurant whose name starts with Lo"
 area: {{type: bbox}}
 entities:
-- {{id: 0, name: tower, type: nwr, properties: [{{name: colour, operator: "=", value: dark red}}, \
-{{name: building material, operator: "=", value: brick}}, {{name: height, operator: ">", value: 30 m}}]}}
-- {{id: 1, name: restaurant, type: nwr, properties: [{{name: vegetarian}}, {{name: name, operator: "~", value: Gr}}]}}
+- {{id: 0, name: water tower, type: nwr, properties: [{{name: colour, operator: "=", value: dark red}}, \
+{{name: building material, operator: "=", value: brick}}, {{name: height, operator: ">", value: 25 m}}]}}
+- {{id: 1, name: restaurant, type: nwr, properties: [{{name: vegetarian}}, {{name: name, operator: "~", value: "Lo*"}}]}}
 relations:
-- {{source: 0, target: 1, type: distance, value: 200 yd}}
+- {{source: 0, target: 1, type: distance, value: 300 ft}}
 
 # Examples of edits (current query = the cafe/train station example above)
 - "make it within 400 m" -> update_relation(source=0, target=1, value="400 m")
@@ -423,7 +434,7 @@ def foreign_names(message: str) -> list[str]:
     return list(dict.fromkeys(name for name in names if name))
 
 
-def descriptor_hint(message: str) -> str:
+def descriptor_hint(message: str, query: dict | None = None) -> str:
     """SPOT vocabulary in the user's message (typos corrected), so the model keeps the user's words."""
     descriptors = get_descriptors()
     if descriptors is None:
@@ -784,4 +795,5 @@ def user_turn(message: str, query: dict, search_result=None) -> str:
     SPOT descriptors it contains and the limits of the query it may run into."""
     state = "(empty - no search yet)" if is_empty(query) else f"```yaml\n{to_yaml(query).rstrip()}\n```"
     return (f"Current query:\n{state}\n\nUser message:\n{message.strip()}"
-            f"{descriptor_hint(message)}{limit_hint(message)}{data_hint(message, query)}")
+            f"{descriptor_hint(message, query)}{limit_hint(message)}{hours_hint(message)}{shape_hint(message, query)}{terms_hint(message)}{focus_hint(message)}{place_hint(message, is_empty(query))}{topic_hint(message, query)}{candidate_hint(query)}{data_hint(message, query)}{result_hint(search_result)}"
+            f"{examples_hint(message, query)}")
