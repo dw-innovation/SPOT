@@ -14,6 +14,14 @@ const ITEMS = [
     content: "tai",
   },
   {
+    text: "How the chat works",
+    content: "howitworks",
+  },
+  {
+    text: "Usage rules",
+    content: "usage",
+  },
+  {
     text: "Legal & Privacy",
     content: "legal",
   },

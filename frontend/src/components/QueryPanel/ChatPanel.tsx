@@ -6,7 +6,7 @@ import ReactMarkdown, { Components } from "react-markdown";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { fetchChatTurn, sendFlagReport, validateSpotQuery } from "@/lib/apiServices";
-import { mergeChatTurn, needsAreaLookup, syncChatQuery } from "@/lib/chat";
+import { clearLastSearch, mergeChatTurn, needsAreaLookup, syncChatQuery } from "@/lib/chat";
 import { FLAG_TEXT } from "@/lib/consent";
 import { helpCardFor } from "@/lib/helpCard";
 import { searchBox } from "@/lib/mapBounds";
@@ -179,6 +179,9 @@ const ChatPanel = () => {
   const goToStep = useGlobalStore((state) => state.goToStep);
   const setSearchActive = useGlobalStore((state) => state.setSearchActive);
 
+  // The message the card is about: the user's last one (kept in the history, never stored by SPOT).
+  const lastUserMessage = [...history].reverse().find((m) => m.role === "user")?.content ?? "";
+
   const [inputValue, setInputValue] = useState("");
   const [error, setError] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -215,7 +218,12 @@ const ChatPanel = () => {
         return;
       }
 
-      setChat(data.history, data.query);
+      // The state before this change, for "Undo".
+      useChatStore.getState().setPrevious({ history, chatQuery: sent.query, spotQuery: current });
+      // The changed search replaces the old one at once: its "no results" line, its dots and the marker of a
+      // place shown before go, and the summary shows the new query (setChat clears the line).
+      clearLastSearch();
+      setChat(data.history, data.query, null, data.model);
       setSpotQuery(spotQuery);
       // A new area has to be picked again; otherwise just rerun the query.
       goToStep(

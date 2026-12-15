@@ -6,6 +6,7 @@ import useGlobalStore from "@/stores/useGlobalStore";
 
 import Dialog from "../Dialog";
 import LegalButton from "./LegalButton";
+import PageLink from "./PageLink";
 import PrivacyManager from "./PrivacyManager";
 import TAIButton from "./TAIButton";
 
@@ -37,6 +38,20 @@ const COMPONENTS = {
         <p>
           {parts[0]}
           <TAIButton />
+          {parts[1]}
+        </p>
+      );
+    }
+    if (
+      typeof props.children === "string" &&
+      props.children.includes("[[HOW_IT_WORKS]]")
+    ) {
+      const parts = props.children.split("[[HOW_IT_WORKS]]");
+
+      return (
+        <p>
+          {parts[0]}
+          <PageLink page="howitworks" label="How the chat assistant works" />
           {parts[1]}
         </p>
       );

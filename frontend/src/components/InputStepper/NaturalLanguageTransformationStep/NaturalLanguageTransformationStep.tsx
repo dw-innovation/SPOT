@@ -6,6 +6,7 @@ import {
   fetchNLToSpotQueryTransformation,
   validateSpotQuery,
 } from "@/lib/apiServices";
+import { candidateOptions } from "@/lib/interface36";
 import { searchBox } from "@/lib/mapBounds";
 import useChatStore from "@/stores/useChatStore";
 import useGlobalStore from "@/stores/useGlobalStore";
@@ -46,7 +47,8 @@ const NaturalLanguageTransformationStep = () => {
           setSpotQuery(spotQuery);
           // Only the chat API returns a history; it starts a new chat.
           if (data.history) {
-            setChat(data.history, data.query);
+            setChat(data.history, data.query, null, data.model);
+            useChatStore.getState().setCandidates(candidateOptions(data.tag_candidates));
           } else {
             resetChat();
           }
