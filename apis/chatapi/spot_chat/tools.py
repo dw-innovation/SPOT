@@ -20,6 +20,7 @@ from .query import (
     QueryError,
     TOP_BY,
     build_query,
+    check_tops,
     check_new_relation,
     fill_cluster_distances,
     find_relation,
@@ -335,6 +336,7 @@ def add_entities(query, entities):
     start = len(query["entities"])
     new = [normalize_entity(e, start + i) for i, e in enumerate(entities)]
     query["entities"].extend(new)
+    check_tops(query)
     notes = fill_cluster_distances(query)
     added = ", ".join(f"{e['id']} ({e['name']})" for e in new)
     return f"Added entities {added}." + (f" Note: {'; '.join(notes)}." if notes else "")
@@ -372,9 +374,16 @@ def update_entity(query, entity_id, name=None, type=None, minPoints=None, maxDis
         raw["minPoints"] = minPoints
     if maxDistance is not None:
         raw["maxDistance"] = maxDistance
+    if size is not None:
+        raw["size"] = size
+    if top is not None:
+        raw["top"] = top
+    if alternatives is not None:
+        raw["alternatives"] = alternatives          # [] takes them away
     updated = normalize_entity(raw, entity_id)
     entity.clear()
     entity.update(updated)
+    check_tops(query)
     fill_cluster_distances(query)
     if kept and type is None and minPoints is None and maxDistance is None and size is None and top is None \
             and alternatives is None:
@@ -394,6 +403,9 @@ def remove_entities(query, entity_ids):
     query["relations"] = [
         r for r in query["relations"] if r["source"] not in doomed and r["target"] not in doomed
     ]
+    for entity in query["entities"]:
+        if entity.get("top", {}).get("to") in doomed:
+            entity.pop("top")                  # the nearest to an entity that is gone
     mapping = renumber(query)
     msg = f"Removed entities {', '.join(map(str, sorted(doomed)))} and their relations."
     if mapping:
@@ -491,7 +503,8 @@ def add_relations(query, relations):
     },
     required=["source", "target"],
 )
-def update_relation(query, source, target, type=None, value=None, spatial_term=None, reverse=False):
+def update_relation(query, source, target, type=None, value=None, spatial_term=None, reverse=False,
+                    direction=None, min_value=None, negate=None, min_count=None, max_count=None):
     index = find_relation(query, source, target)
     raw = dict(query["relations"][index])
     if type is not None:
@@ -503,6 +516,10 @@ def update_relation(query, source, target, type=None, value=None, spatial_term=N
             raw["value"] = value
         if spatial_term:
             raw["spatial_term"] = spatial_term
+    for key, given in (("direction", direction), ("min_value", min_value), ("negate", negate),
+                       ("min_count", min_count), ("max_count", max_count)):
+        if given is not None:
+            raw[key] = given
     if raw.get("type") == "distance" and not raw.get("value") and not raw.get("spatial_term"):
         raise QueryError("a distance relation needs a value or a spatial_term")
     if reverse:

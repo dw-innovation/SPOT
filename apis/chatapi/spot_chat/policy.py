@@ -427,18 +427,19 @@ def _scan(pattern: str) -> re.Pattern:
 LIMITS: dict[str, Limit] = {limit.name: limit for limit in [
     Limit(
         "direction",
-        "\"west of\", \"left of\", \"behind\", \"in front of\"",
-        "SPOT searches by distance only, so the direction is not part of the search.",
+        "\"left of\", \"behind\", \"in front of\"",
+        "SPOT searches by distance and by compass direction (north, south, east, west of), so a direction that "
+        "depends on where one stands is not part of the search.",
         "Build the distance relation with the spatial term from the table. The tool records "
         "this limit itself when you pass such a spatial_term; just mention it in your reply."),
     Limit(
         "area_position",
-        "\"west of Berlin\", \"on the outskirts of Lyon\", \"in the north of Hamburg\"",
-        "The search area is a named place or the visible map, not a side or part of a place. "
+        "\"on the outskirts of Lyon\", \"just west of Berlin\" (outside it)",
+        "The search area is a named place or a part of it (north, south, east, west, centre), several places, a "
+        "circle around a point or the visible map, not its outskirts or what lies next to it. "
         "Try a district name, or zoom the map to the part you mean.",
         "Use the named place as the area and suggest a district name or zooming the map.",
-        _scan(r"\b(?:outskirts|edge|suburbs) of\b"
-              r"|\bin the (?:north|south|east|west)\w* (?:part |side |half )?of\b")),
+        _scan(r"\b(?:outskirts|edge|suburbs) of\b")),
     Limit(
         "arrangement",
         "\"on the same street\", \"facing\", \"overlooking\"",
@@ -455,25 +456,21 @@ LIMITS: dict[str, Limit] = {limit.name: limit for limit in [
         "named, build nothing and ask what kind of object it is."),
     Limit(
         "min_distance",
-        "minimum distance and negation: \"at least 500 m from\", \"more than 2 km away\", "
-        "\"no supermarket nearby\", \"not near a road\"",
-        "Relations in SPOT always mean \"within a distance\". A minimum distance, or the absence "
-        "of something nearby, cannot be searched.",
-        "Leave that relation out, and also the object if the user only wants it to be absent. "
-        "Build the rest. A number of the same object that are \"at least X apart\" stays a "
-        "cluster with its minPoints. A cluster cannot exist without a maxDistance, so the tool "
-        "fills in its default: that is expected, never try to remove it. Tell the user within "
-        "which distance the objects are searched instead.",
+        "objects of one kind that are far enough from each other: \"8 shops at least 50 m apart\"",
+        "A number of the same object that are \"at least X apart\" cannot be searched.",
+        "Build the cluster with its minPoints and leave the minimum out. A cluster cannot exist without a "
+        "maxDistance, so the tool fills in its default: that is expected, never try to remove it. Tell the user "
+        "within which distance the objects are searched instead.",
         _scan(rf"\b(?:at least|more than|over|no less than|a minimum of|farther than|further than)"
               rf"\s+\d[\d.,]*\s*{_UNIT}\s+apart\b")),
     Limit(
         "superlative",
-        "ranking and counting: \"the nearest\", \"the biggest\", \"the one with the most\"",
-        "SPOT returns all matches and cannot rank them (nearest, biggest, most).",
+        "ranking and counting: \"the tallest\", \"the one with the most\", \"the best\", \"the cheapest\"",
+        "SPOT returns all matches and ranks only by size (the biggest, the longest) and by distance (the "
+        "nearest); other rankings (tallest, most, best) cannot be searched.",
         "Leave the ranking out and build the rest. Only real rankings count: a plain adjective "
         "(\"tall bridges\", \"a big park\") is not one and is simply left out.",
-        _scan(r"(?<!at )\b(?:nearest|closest|biggest|largest|smallest|tallest|highest|oldest|"
-              r"newest|cheapest|best|most|fewest)\b")),
+        _scan(r"(?<!at )\b(?:tallest|highest|oldest|newest|cheapest|best|most|fewest)\b")),
     Limit(
         "unsupported_attribute",
         "how long something is open, ratings, prices, travel time, views, vehicles and their colours, boats, text "
@@ -553,7 +550,7 @@ def code_limits(before: dict, after: dict) -> list[dict]:
 
 # Words that always rank: a search built from "the nearest pharmacy" has lost the ranking,
 # whether or not the model reported it.
-_CLEAR_RANKING_RE = re.compile(r"\bthe\s+((?:nearest|closest|biggest|largest|smallest|tallest|highest|"
+_CLEAR_RANKING_RE = re.compile(r"\bthe\s+((?:tallest|highest|"
                                r"cheapest|oldest|newest|(?:most|fewest|least)\s+\w+)\b[\w' -]{0,40}?)(?=[,.?!]|\s+(?:in|to|from|of|near)\b|$)",
                                re.IGNORECASE)
 

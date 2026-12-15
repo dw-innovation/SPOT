@@ -125,9 +125,14 @@ def normalize_area(raw) -> dict:
             raise QueryError("the area radius must be more than 0")
         return {"type": area_type, "value": value, "radius": radius}
     if value:                                   # a place name always wins over 'bbox'
-        return {"type": "area", "value": value}
+        area = {"type": "area", "value": value}
+        if raw.get("part") not in (None, ""):
+            area["part"] = normalize_part(raw["part"])
+        return area
     if area_type == "area":
         raise QueryError("area of type 'area' needs a value (the place name)")
+    if raw.get("part") not in (None, ""):
+        raise QueryError("a part ('north', 'center', ...) belongs to a named place: give the place as the value")
     return {"type": "bbox"}
 
 
@@ -652,6 +657,10 @@ def renumber(query: dict) -> dict[int, int]:
         entity["id"] = mapping[entity["id"]]
     for rel in query["relations"]:
         rel["source"], rel["target"] = mapping[rel["source"]], mapping[rel["target"]]
+    for entity in query["entities"]:
+        # top.to is an entity id like the ends of a relation, so it follows the new numbers.
+        if entity.get("top", {}).get("to") in mapping:
+            entity["top"]["to"] = mapping[entity["top"]["to"]]
     return {old: new for old, new in mapping.items() if old != new}
 
 
@@ -715,6 +724,7 @@ def build_query(area, entities, relations) -> dict:
         check_new_relation(query, relation)
         query["relations"].append(relation)
     fill_cluster_distances(query)
+    check_tops(query)
     return query
 
 
@@ -722,8 +732,9 @@ def build_query(area, entities, relations) -> dict:
 # YAML
 # --------------------------------------------------------------------------- #
 
-_ENTITY_KEY_ORDER = ("id", "name", "type", "minPoints", "maxDistance", "properties")
-_RELATION_KEY_ORDER = ("source", "target", "type", "value") + (
+_ENTITY_KEY_ORDER = ("id", "name", "alternatives", "type", "minPoints", "maxDistance", "size", "top", "properties")
+_RELATION_KEY_ORDER = ("source", "target", "type", "value", "direction", "min_value", "negate", "min_count",
+                       "max_count") + (
     ("spatial_term",) if INCLUDE_SPATIAL_TERM else ())
 
 

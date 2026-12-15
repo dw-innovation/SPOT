@@ -198,7 +198,8 @@ def test_growing_beyond_the_size_limit_is_recorded_once():
     ("a hotel with no supermarket nearby", set()),                # absence is a negated relation
     ("a campsite at least 2 km from a motorway", set()),
     ("a cafe or a bar in Vienna", set()),                      # one entity with alternatives
-    ("the nearest pharmacy", {"superlative"}),
+    ("the nearest pharmacy", set()),                             # the nearest n
+    ("the tallest tower", {"superlative"}),
     ("a bakery at the intersection of Main Street and Oak Avenue", set()),     # 'intersects'
     ("a cafe and a book shop on the same street", {"arrangement"}),
     ("a restaurant open until midnight on the outskirts of Lyon", {"unsupported_attribute", "area_position"}),
@@ -346,15 +347,16 @@ def test_an_off_topic_refusal_in_text_is_classified():
 
 def test_a_clear_ranking_is_recorded_even_if_the_model_does_not():
     from spot_chat.policy import limitation, missed_limits
-    assert [x["detail"] for x in missed_limits("the nearest pharmacy to Cologne Cathedral", [])] == ["nearest pharmacy"]
+    assert [x["detail"] for x in missed_limits("the cheapest pharmacy to Cologne Cathedral", [])] == ["cheapest pharmacy"]
+    assert missed_limits("the nearest pharmacy to Cologne Cathedral", []) == []
     assert [x["detail"] for x in missed_limits("the street with the most bars in Dublin", [])] == ["most bars"]
     assert missed_limits("a tall tower in Tallinn", []) == []
-    assert missed_limits("the nearest pharmacy", [limitation("superlative", "nearest")]) == []
+    assert missed_limits("the cheapest pharmacy", [limitation("superlative", "cheapest")]) == []
 
     llm = FakeLLM([tool_call_message(("new_query", {"area": {"type": "area", "value": "Lyon"},
                                                     "entities": [{"id": 0, "name": "pharmacy", "type": "nwr"}]})),
                    SimpleNamespace(content="Pharmacies in Lyon.", tool_calls=None)])
-    events = turn(llm, "the nearest pharmacy in Lyon")
+    events = turn(llm, "the cheapest pharmacy in Lyon")
     assert [x["category"] for x in events[-1].limitations] == ["superlative"]
 
 

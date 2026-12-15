@@ -149,12 +149,14 @@ def canon_relation(rel: dict, id_map: dict) -> tuple | None:
         return ("intersects", *(sorted((source, target)) if not extras else (source, target)), None, extras or None)
     pair = (source, target) if extras else tuple(sorted((source, target)))     # distance is symmetric
     # Only the distance counts; the spatial term's word is informational (see schema.py).
-    return ("distance", *pair, norm_distance(rel.get("value", "")), None)
+    return ("distance", *pair, norm_distance(rel.get("value", "")), extras or None)
 
 
 def canon_area(area: dict | None) -> tuple:
     area = area or {}
     if area.get("type") == "area" and area.get("value"):
+        if area.get("part"):
+            return "area", norm_text(area["value"]), area["part"]       # CAP-c8
         return "area", norm_text(area["value"])
     if area.get("type") in ("circle", "along") and area.get("value"):
         return area["type"], norm_text(area["value"]), norm_distance(area.get("radius", ""))
@@ -218,8 +220,10 @@ def _best_assignment(pred: list[dict], gold: list[dict]) -> dict[int, int]:
 def compare(pred_query: dict, gold_query: dict, descriptors: Descriptors | None = None) -> Comparison:
     pred_entities = pred_query.get("entities") or []
     gold_entities = gold_query.get("entities") or []
-    pred = [canon_entity(e, descriptors) for e in pred_entities]
-    gold = [canon_entity(e, descriptors) for e in gold_entities]
+    pred_names = {e.get("id"): norm_text(e.get("name", "")) for e in pred_entities}
+    gold_names = {e.get("id"): norm_text(e.get("name", "")) for e in gold_entities}
+    pred = [canon_entity(e, descriptors, pred_names) for e in pred_entities]
+    gold = [canon_entity(e, descriptors, gold_names) for e in gold_entities]
     assignment = _best_assignment(pred, gold)              # pred position -> gold position
     pairs = [(pred[p], gold[g]) for p, g in assignment.items()]
     same_count = len(pred) == len(gold)

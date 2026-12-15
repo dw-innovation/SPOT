@@ -452,10 +452,11 @@ def run_turn(
                              detail=f"turn limit of {settings.turn_timeout:g} s reached in round {round_no + 1}")
             return
         try:
+            specs = tool_specs(terms_wanted(user_message), alternatives=_edits_alternatives(user_message, start_query))
             response = client.chat.completions.create(
                 model=model or settings.model,
                 messages=messages,
-                tools=tool_specs(),
+                tools=[*specs, SHOW_ON_MAP] if candidate else specs,
                 # Force a tool call on the first round if asked (used by the benchmark).
                 **({"tool_choice": "required"} if require_tool and round_no == 0 else {}),
                 **({"timeout": min(settings.timeout, time_left)} if time_left is not None else {}),

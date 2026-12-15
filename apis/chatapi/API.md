@@ -302,6 +302,17 @@ On 429, 502 and 504, keep the user's message in the input field and let them sen
 - `query.entities[].id` is stable inside one query, and relations refer to those ids. After a
   deletion, entities are renumbered, so always redraw from the returned query.
 - Cluster entities have `type: "cluster"` with `minPoints` and `maxDistance`.
+- An entity may have `alternatives`, a list of other object names that count as the same entity ("a cafe or a bar":
+  `name: cafe`, `alternatives: [bar]`); a client turns them into one `or` of the tag filters.
+- A relation has `type` `distance` (with `value`), `contains` (source contains target) or `intersects` (the two
+  meet or cross: a street and the river it crosses, two streets at a corner; no value).
+- Finer terms (CAP-c8 to CAP-c14, all optional, the same names as in imr.v2): a distance relation may have `direction`
+  (`north` ... `northwest`: the source lies in that compass direction of the target, within 45 degrees; a table term
+  like "north of" sets it), `min_value` (at least that far apart), and any relation `negate` (no object of the target
+  is in that relation to the source: "a hotel with no nightclub nearby"), `min_count` / `max_count` (at least / at most
+  so many); an entity may have `size` (`min_area`, `max_area` as "1 ha", "5000 m2"; `min_length`, `max_length`) and `top`
+  (`n`, `by` area / length / distance, `order`, `to` = an entity id for "nearest to"); an area of type `area` may have
+  `part` (`north` ... `northwest`, `center`). Only a message with such wording gets these fields in the tools' schemas.
 - Relative spatial terms ("next to") are converted into their distance; only the distance is in
   the query. Set `SPOT_INCLUDE_SPATIAL_TERM=1` to also get the wording.
 - The query names objects and properties; it has no OSM tags. Turning it into the query the
