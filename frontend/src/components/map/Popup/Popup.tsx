@@ -1,5 +1,6 @@
 import { EyeOpenIcon } from "@radix-ui/react-icons";
 import { Feature } from "geojson";
+import React from "react";
 
 import { Button } from "@/components/ui/button";
 import { trackAction } from "@/lib/utils";
@@ -45,6 +46,7 @@ const Popup = ({ feature }: Props) => {
               feature.properties.center.coordinates[1],
               feature.properties.center.coordinates[0],
             ]}
+            tags={feature.properties.tags}
           />
         )}
       </div>

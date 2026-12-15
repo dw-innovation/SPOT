@@ -4,6 +4,7 @@ import { createRoot, Root } from "react-dom/client";
 import Popup from "@/components/map/Popup";
 import { Set } from "@/types/stores/ResultsStore.interface";
 
+import { setColor } from "./setColors";
 import { trackAction } from "./utils";
 
 export const getSetIndex = (setName: string | undefined, sets: Set[]) =>
@@ -81,7 +82,7 @@ export const styleFunction = (
   }
 
   let styleOptions: L.PathOptions = {
-    fillColor: sets[setIndex]?.fillColor ?? "#000",
+    fillColor: setColor(sets, feature.properties?.set_name),
     color: getSetColor(setIndex, feature.properties?.osm_ids, sets, spotNodes),
     weight: getWeight(setIndex, feature.properties?.osm_ids, sets, spotNodes),
     opacity: 1,
@@ -94,7 +95,7 @@ export const styleFunction = (
       ...styleOptions,
       weight: 2,
       opacity: 0.8,
-      color: sets[setIndex]?.fillColor ?? "#000",
+      color: setColor(sets, feature.properties?.set_name),
     };
   }
 
@@ -126,10 +127,10 @@ export const pointToLayer = (
   latlng: L.LatLng,
   sets: Set[]
 ) => {
-  const setIndex = getSetIndex(_.properties?.set_name, sets);
   const markerOptions: L.CircleMarkerOptions = {
     radius: 12,
-    fillColor: sets[setIndex].fillColor,
+    // A feature of a set the legend does not know no longer crashes the map.
+    fillColor: setColor(sets, _.properties?.set_name),
     color: "#fff",
     weight: 5,
     opacity: 1,
