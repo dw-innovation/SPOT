@@ -86,7 +86,34 @@ def _is_cuisine(prop: dict, descriptors: Descriptors | None) -> bool:
     return (spec is not None and spec == cuisine) or norm_text(prop.get("name", "")) == "cuisine"
 
 
-def canon_entity(entity: dict, descriptors: Descriptors | None = None) -> dict:
+_AREA_FACTORS = {"m2": 1.0, "ha": 10_000.0, "km2": 1_000_000.0, "acre": 4046.8564}
+
+
+def _canon_size(size: dict | None) -> frozenset:
+    """The size limits of an entity as numbers: areas in m2, lengths as a distance."""
+    found = []
+    for key, value in (size or {}).items():
+        if "area" in key:
+            number, _, unit = str(value).partition(" ")
+            try:
+                found.append((key, round(float(number) * _AREA_FACTORS.get(unit or "m2", 1.0), 3)))
+            except ValueError:
+                found.append((key, norm_text(value)))
+        else:
+            found.append((key, norm_distance(value)))
+    return frozenset(found)
+
+
+def _canon_top(top: dict | None, names: dict) -> tuple | None:
+    """"The 3 biggest" / "the nearest to X" with the entity it is measured to by its name."""
+    if not top:
+        return None
+    # No order given: the nearest first for a distance, the biggest or longest first otherwise.
+    order = top.get("order") or ("asc" if top.get("by") == "distance" else "desc")
+    return (top.get("n"), top.get("by"), order, names.get(top.get("to")) if top.get("by") == "distance" else None)
+
+
+def canon_entity(entity: dict, descriptors: Descriptors | None = None, names: dict | None = None) -> dict:
     is_cluster = entity.get("type") == "cluster"
     props = entity.get("properties") or []
     name = norm_text(entity.get("name", ""))

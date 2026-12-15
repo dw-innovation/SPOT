@@ -11,7 +11,7 @@ import re
 
 import yaml
 
-from .descriptors import get_descriptors
+from .descriptors import get_descriptors, norm
 from .schema import (
     DEFAULT_CLUSTER_DISTANCE,
     INCLUDE_SPATIAL_TERM,
@@ -68,6 +68,28 @@ def is_empty(query: dict) -> bool:
 # Area
 # --------------------------------------------------------------------------- #
 
+AREA_KINDS = ("bbox", "area", "circle", "along", "areas")
+MAX_AREAS = 10            # several areas at once (imr.v2 takes 2 to 10)
+
+# A part of a named area ("the north of Hamburg"): a half or a quarter of its bounding box, or its middle third
+PARTS = ("north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest", "center")
+_PART_WORDS = {"centre": "center", "central": "center", "middle": "center", "downtown": "center",
+               "northern": "north", "southern": "south", "eastern": "east", "western": "west"}
+
+
+def normalize_part(raw) -> str:
+    """The part of an area as one of `PARTS` ("north-east", "Northern", "centre" are read)."""
+    word = " ".join(str(raw).lower().replace("-", " ").replace("_", " ").split())
+    word = word.replace("north east", "northeast").replace("north west", "northwest")
+    word = word.replace("south east", "southeast").replace("south west", "southwest")
+    for old, new in (("northern", "north"), ("southern", "south"), ("eastern", "east"), ("western", "west")):
+        word = word.replace(old, new)
+    word = _PART_WORDS.get(word, word)
+    if word not in PARTS:
+        raise QueryError(f"the part of the area '{raw}' is none of {', '.join(PARTS)}")
+    return word
+
+
 def normalize_area(raw) -> dict:
     if not isinstance(raw, dict):
         raise QueryError("area must be an object like {type: 'area', value: 'Cologne'}")
@@ -80,6 +102,28 @@ def normalize_area(raw) -> dict:
     if area_type == "area":
         raise QueryError("area of type 'area' needs a value (the place name)")
     return {"type": "bbox"}
+
+
+def area_names(area: dict | None) -> list[str]:
+    """The place names of an area: its value, or each of several areas."""
+    area = area or {}
+    if area.get("type") == "areas":
+        return [str(v) for v in area.get("values") or [] if v]
+    return [str(area["value"])] if area.get("value") else []
+
+
+def describe_area(area: dict | None) -> str:
+    """The area in a few words: "Bonn", "Bonn and Siegburg", "within 2 km of X", "within 200 m of
+    the Rhine" ("" for the visible map)."""
+    area = area or {}
+    names = area_names(area)
+    if area.get("type") in ("circle", "along"):
+        return f"within {area.get('radius')} of {names[0]}"
+    if len(names) > 1:
+        return ", ".join(names[:-1]) + " and " + names[-1]
+    if names and area.get("part"):
+        return f"the {area['part']} of {names[0]}" if area["part"] != "center" else f"the center of {names[0]}"
+    return names[0] if names else ""
 
 
 # --------------------------------------------------------------------------- #
@@ -128,7 +172,7 @@ def normalize_property(raw) -> dict:
         return {"name": name}
     if key in TEXT_PROPERTIES:
         operator = "~"
-        value = value.strip("*").strip()          # "starts with Zren*" -> "Zren"
+        value = text_value(value)                 # "Zren*" starts with, "*Zren" ends with, "*Zren*" -> "Zren"
     elif operator is None:
         operator = "="
     if operator not in OPERATORS:
@@ -140,9 +184,96 @@ def normalize_property(raw) -> dict:
     return {"name": name, "operator": operator, "value": value}
 
 
+def text_value(value: str) -> str:
+    """A text value as SPOT's query API reads it: one "*" at the end means "starts with", one at the
+    start "ends with"; a "*" on both sides, or in the middle, is just "contains" the letters, so "*Zren*" is
+    "Zren". Only the letters stay otherwise."""
+    text = value.strip()
+    core = text.strip("*").strip()
+    if not core:
+        return text
+    starts, ends = text.endswith("*"), text.startswith("*")
+    if starts and not ends:
+        return core + "*"
+    if ends and not starts:
+        return "*" + core
+    return core
+
+
+def plain_text_values(query: dict) -> dict:
+    """A copy of the query with every text value as the letters alone ("Zren*" -> "Zren"): the official
+    benchmark's gold writes "starts with" and "ends with" as the plain value, so its scorer reads this form."""
+    out = copy.deepcopy(query)
+    for entity in out.get("entities", []):
+        for prop in entity.get("properties", []):
+            if prop.get("operator") == "~" and isinstance(prop.get("value"), str):
+                prop["value"] = prop["value"].strip("*").strip() or prop["value"]
+    return out
+
+
+_DAY_NAMES = {0: ("monday", "mon", "mo"), 1: ("tuesday", "tues", "tue", "tu"), 2: ("wednesday", "wed", "we"),
+              3: ("thursday", "thurs", "thur", "thu", "th"), 4: ("friday", "fri", "fr"),
+              5: ("saturday", "sat", "sa"), 6: ("sunday", "sun", "su")}
+_DAY_OF = {word: number for number, words in _DAY_NAMES.items() for word in words}
+_CLOCK_RE = re.compile(r"^(\d{1,2})(?::(\d{2}))?(am|pm)?$")
+
+
+def opening_need(value: str) -> str:
+    """The opening-hours need of a value, in the form the query API reads: "open now", "open sunday",
+    "open 14:30", "open sunday 14:30" (a day name, English, and a 24-hour time; "3 pm" is read). Raises QueryError
+    for anything else, with the forms that work."""
+    words = [w for w in " ".join(str(value).lower().replace(",", " ").split()).split()
+             if w not in ("open", "on", "at", "is", "from")]
+    tokens, index = [], 0
+    while index < len(words):
+        if index + 1 < len(words) and words[index + 1] in ("am", "pm") and words[index].isdigit():
+            tokens.append(words[index] + words[index + 1])
+            index += 2
+        else:
+            tokens.append(words[index])
+            index += 1
+    day = clock = None
+    is_now = False
+    for token in tokens:
+        match = _CLOCK_RE.match(token)
+        if token == "now":
+            is_now = True
+        elif token in _DAY_OF and day is None:
+            day = _DAY_OF[token]
+        elif match and (match.group(2) or match.group(3)) and clock is None:
+            hour, minute, suffix = int(match.group(1)), int(match.group(2) or 0), match.group(3)
+            if suffix:
+                # 12 am is 00:00, 12 pm is 12:00; an am/pm hour outside 1-12 becomes 99, which fails the
+                # range check below.
+                hour = hour % 12 + (12 if suffix == "pm" else 0) if 1 <= hour <= 12 else 99
+            if hour > 24 or minute > 59:
+                # False: a time out of range (None: no time given); it raises after the loop.
+                clock = False
+            else:
+                clock = f"{hour:02d}:{minute:02d}"
+        else:
+            raise QueryError(f"'{value}' is not an opening-hours need: use 'open now', 'open 14:30', "
+                             "'open sunday' or 'open sunday 14:30' (a weekday name and a time; other dates cannot "
+                             "be searched, report them as a limit)")
+    if clock is False or (not is_now and day is None and clock is None) or (is_now and (day is not None or clock)):
+        raise QueryError(f"'{value}' is not an opening-hours need: use 'open now', 'open 14:30', "
+                         "'open sunday' or 'open sunday 14:30'")
+    if is_now:
+        return "open now"
+    return " ".join(["open", *([_DAY_NAMES[day][0]] if day is not None else []), *([clock] if clock else [])])
+
+
+def _is_opening_hours(spec) -> bool:
+    return any(norm(n) == "opening hours" for n in spec.names)
+
+
 def _apply_property_spec(spec, name: str, operator, value) -> dict:
     """Enforce the value type SPOT's tag table defines for this property."""
     if spec.kind == "flag":                       # fixed value, e.g. "outdoor seating"
+        if value is not None and _is_opening_hours(spec):      # "open now", "open sunday 14:30" (CAP-c4)
+            if re.search(r"24\s*/\s*7|24 hours|around the clock|always", str(value).lower()):
+                return {"name": "open 24/7"}
+            return {"name": name, "operator": "=", "value": opening_need(value)}
         return {"name": name}
     if value is None:
         example = "'20 m' or '3'" if spec.kind == "numeric" else "'red'" if spec.is_colour else "'italian'"
@@ -157,7 +288,7 @@ def _apply_property_spec(spec, name: str, operator, value) -> dict:
             value = normalize_distance(value)     # "20 meters" -> "20 m"
         return {"name": name, "operator": operator, "value": value}
     if spec.operator == "~":
-        value = value.strip("*").strip()          # "starts with Zren*" -> "Zren"
+        value = text_value(value)                 # "Zren*" starts with, "*Zren" ends with, "*Zren*" -> "Zren"
     if spec.is_colour:
         value = value.lower()
     return {"name": name, "operator": spec.operator, "value": value}
@@ -176,6 +307,97 @@ def merge_properties(existing: list[dict], new: list[dict]) -> list[dict]:
 # --------------------------------------------------------------------------- #
 
 NOT_AN_OBJECT = frozenset({"something", "anything", "thing", "object", "stuff", "item"})
+
+
+MAX_ALTERNATIVES = 4      # "a cafe, a bar, a pub or a club": one name and up to four others
+
+
+def _alternatives(raw, name: str) -> list[str]:
+    """The other object kinds of "A or B": one entity that is any of them. Names as for
+    an entity name, without repeats and without the entity's own."""
+    if raw in (None, "", []):
+        return []
+    if not isinstance(raw, list):
+        raise QueryError(f"alternatives of '{name}' must be a list of object names")
+    found = []
+    for item in raw:
+        other = _text(item or "", "an alternative name")
+        if not other or other.lower() == name.lower() or other.lower() in (f.lower() for f in found):
+            continue
+        if "=" in other or ":" in other:
+            raise QueryError(f"alternative '{other}' looks like an OpenStreetMap tag; use the user's words in singular")
+        found.append(other)
+    if len(found) > MAX_ALTERNATIVES:
+        raise QueryError(f"at most {MAX_ALTERNATIVES} alternatives of one object")
+    return found
+
+
+SIZE_KEYS = ("min_area", "max_area", "min_length", "max_length")
+_AREA_RE = re.compile(r"^\s*(\d+(?:[.,]\d+)?)\s*(m2|m²|sqm|sq m|ha|hectares?|km2|km²|sq km|acres?)?\s*$", re.IGNORECASE)
+TOP_BY = ("area", "length", "distance")
+MAX_TOP = 100
+
+
+def _size(raw, name: str) -> dict:
+    """The size limits of an entity: areas as '1 ha', '5000 m2', '2 km2', lengths as a distance."""
+    if not isinstance(raw, dict):
+        raise QueryError(f"size of '{name}' must be an object with min_area, max_area, min_length or max_length")
+    size = {}
+    for key, value in raw.items():
+        if key not in SIZE_KEYS:
+            raise QueryError(f"size of '{name}' has no '{key}'; use {', '.join(SIZE_KEYS)}")
+        if value in (None, ""):
+            continue
+        if "area" in key:
+            found = _AREA_RE.match(str(value))
+            if not found:
+                raise QueryError(f"{key} of '{name}' must be an area like '1 ha', '5000 m2' or '2 km2', got '{value}'")
+            number = found.group(1).replace(",", ".")
+            unit = (found.group(2) or "m2").lower().replace("m²", "m2").replace("km²", "km2").replace("sqm", "m2")
+            unit = {"sq m": "m2", "sq km": "km2", "hectare": "ha", "hectares": "ha", "acres": "acre"}.get(unit, unit)
+            size[key] = f"{number} {unit}"
+        else:
+            size[key] = _distance(value, f"{key} of '{name}'")
+    return size
+
+
+def _top(raw, name: str) -> dict:
+    """"The 3 biggest", "the longest", "the nearest to X": n, by area / length / distance, order, and for
+    a distance the id of the entity it is measured to."""
+    if not isinstance(raw, dict):
+        raise QueryError(f"top of '{name}' must be an object like {{n: 3, by: 'area'}}")
+    try:
+        count = int(raw.get("n", 1))
+    except (TypeError, ValueError):
+        raise QueryError(f"top.n of '{name}' must be a whole number") from None
+    if not 1 <= count <= MAX_TOP:
+        raise QueryError(f"top.n of '{name}' must be from 1 to {MAX_TOP}")
+    by = str(raw.get("by") or "").strip().lower()
+    by = {"size": "area", "biggest": "area", "nearest": "distance", "closest": "distance"}.get(by, by)
+    if by not in TOP_BY:
+        raise QueryError(f"top.by of '{name}' must be one of {', '.join(TOP_BY)}")
+    top = {"n": count, "by": by}
+    order = str(raw.get("order") or "").strip().lower()
+    if order:
+        if order not in ("asc", "desc"):
+            raise QueryError(f"top.order of '{name}' must be asc or desc")
+        top["order"] = order
+    if by == "distance":
+        try:
+            top["to"] = int(raw["to"])
+        except (KeyError, TypeError, ValueError):
+            raise QueryError(f"top.by 'distance' of '{name}' needs 'to': the id of the entity it is nearest to") from None
+    return top
+
+
+def check_tops(query: dict) -> None:
+    """A 'nearest to' needs another entity of the query (raises QueryError)."""
+    ids = {e["id"] for e in query["entities"]}
+    for entity in query["entities"]:
+        top = entity.get("top")
+        if top and top["by"] == "distance" and (top["to"] not in ids or top["to"] == entity["id"]):
+            raise QueryError(f"'{entity['name']}' is the nearest to entity {top['to']}, which must be another entity "
+                             f"of the query (ids: {', '.join(map(str, sorted(ids)))})")
 
 
 def normalize_entity(raw, entity_id: int) -> dict:
@@ -215,6 +437,18 @@ def normalize_entity(raw, entity_id: int) -> dict:
         entity["minPoints"] = min_points
         if raw.get("maxDistance"):
             entity["maxDistance"] = _cluster_distance(raw["maxDistance"], name)
+
+    alternatives = _alternatives(raw.get("alternatives"), name)
+    if alternatives:
+        entity["alternatives"] = alternatives
+    if raw.get("size"):
+        if entity_type == "cluster":
+            raise QueryError(f"a size belongs to a single object, not to the cluster '{name}'")
+        size = _size(raw["size"], name)
+        if size:
+            entity["size"] = size
+    if raw.get("top"):
+        entity["top"] = _top(raw["top"], name)
 
     props = raw.get("properties") or []
     if not isinstance(props, list):

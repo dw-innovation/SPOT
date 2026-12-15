@@ -170,13 +170,13 @@ def test_direction_is_recorded_by_the_tool_itself():
     query, result = execute_tool(empty_query(), "new_query", json.dumps({
         "area": {"type": "bbox"},
         "entities": [{"id": 0, "name": "cafe", "type": "nwr"}, {"id": 1, "name": "church", "type": "nwr"}],
-        "relations": [{"source": 0, "target": 1, "type": "distance", "spatial_term": "west of"}]}))
-    assert result.ok and query["relations"][0]["value"] == "1500 m"
-    assert result.limitations == [{"category": "direction", "detail": "west of",
+        "relations": [{"source": 0, "target": 1, "type": "distance", "spatial_term": "left of"}]}))
+    assert result.ok and query["relations"][0]["value"] == "100 m"
+    assert result.limitations == [{"category": "direction", "detail": "left of",
                                    "message": LIMITS["direction"].message}]
     assert "Limit:" in result.for_model(query)
     # The model reporting the same part in its own words does not double it.
-    merged = merge_limitations(result.limitations, [{"category": "direction", "detail": "west of the church",
+    merged = merge_limitations(result.limitations, [{"category": "direction", "detail": "left of the church",
                                                      "message": LIMITS["direction"].message}])
     assert len(merged) == 1
     # An edit that leaves the relation alone does not report it again.
