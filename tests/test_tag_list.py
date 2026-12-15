@@ -67,7 +67,7 @@ class Workflows(unittest.TestCase):
     def test_the_docs_point_at_the_one_list(self):
         for name in ("README.md", "CONTRIBUTING.md"):
             text = (ROOT / name).read_text(encoding="utf-8")
-            self.assertIn("kid2-spot-osm-tag-search-api", text, name)
+            self.assertIn("apis/osmtagsearch/datasets/SPOT_OSM-tag-bundles.csv", text, name)
             self.assertNotRegex(text, r"\]\(\.\./SPOT_OSM-tag-bundles\.csv\)", name)
 
 
