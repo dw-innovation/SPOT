@@ -1,0 +1,50 @@
+name: Tests (apis/osmtagsearch)
+
+# The test suite needs no Elasticsearch, model or network; the tag list
+# (datasets/SPOT_OSM-tag-bundles.csv, the one list of SPOT) is checked row by row and the
+# index file against it; a pull request gets a summary of the bundles it adds, removes or alters.
+
+on:
+  push:
+    paths: ['apis/osmtagsearch/**', '.github/workflows/apis-osmtagsearch-tests.yml']
+    branches: [main, staging]
+  pull_request:
+    paths: ['apis/osmtagsearch/**', '.github/workflows/apis-osmtagsearch-tests.yml']
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: apis/osmtagsearch
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: The tag list passes its checks and the index file is not stale
+        run: python -m app.search_engine.bundle_sheet --check
+
+      - name: What this pull request changes in the tag list
+        if: github.event_name == 'pull_request' && always()
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_REF"
+          git show "FETCH_HEAD:apis/osmtagsearch/datasets/SPOT_OSM-tag-bundles.csv" > "$RUNNER_TEMP/base.csv" 2>/dev/null || : > "$RUNNER_TEMP/base.csv"
+          python -m app.search_engine.bundle_sheet --changes "$RUNNER_TEMP/base.csv" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Install
+        run: |
+          pip install --index-url https://download.pytorch.org/whl/cpu torch
+          pip install -r requirements.txt pytest "httpx<0.28" openpyxl
+
+      - name: Test
+        run: python -m pytest -q

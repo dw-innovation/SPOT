@@ -2,6 +2,7 @@ import { PlusIcon } from "@radix-ui/react-icons";
 import React from "react";
 
 import { Button } from "@/components/ui/button";
+import { NEW_GROUP } from "@/lib/spotQuery";
 import useSpotQueryStore from "@/stores/useSpotQueryStore";
 
 import Connectors from "./Connectors";
@@ -46,7 +47,7 @@ const AddBar = ({ nodeId, pathString, path }: Props) => {
         {path.length < 2 && (
           <Button
             onClick={() =>
-              handleAddRuleOrGroup(nodeId, pathString, { and: [] })
+              handleAddRuleOrGroup(nodeId, pathString, NEW_GROUP())
             }
             variant="secondary"
             size="fit"

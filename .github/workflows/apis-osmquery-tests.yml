@@ -1,0 +1,41 @@
+name: Tests (apis/osmquery)
+
+# The unit tests need no network, model or database; tests that need a database or a live service
+# skip themselves. The images are built by build-image.yml, so a pull request is checked twice: it builds
+# and it passes.
+
+on:
+  push:
+    paths: ['apis/osmquery/**', '.github/workflows/apis-osmquery-tests.yml']
+    branches: [main, staging]
+  pull_request:
+    paths: ['apis/osmquery/**', '.github/workflows/apis-osmquery-tests.yml']
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: apis/osmquery
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: apis/osmquery/app/requirements.txt
+
+      - name: Install
+        run: |
+          grep -v '^psycopg2==' app/requirements.txt > /tmp/requirements.txt
+          pip install -r /tmp/requirements.txt psycopg2-binary pytest
+
+      - name: Test
+        run: |
+          cd app
+          python -m pytest -q tests

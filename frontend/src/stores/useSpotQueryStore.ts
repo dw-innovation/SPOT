@@ -1,10 +1,12 @@
 import { create } from "zustand";
 
 import { initialSpotQuery } from "@/lib/const/spotQuery";
+import { sendSignal } from "@/lib/signals";
 import {
   addRuleOrGroup,
   removeRuleOrGroup,
   switchOperatorAtPath,
+  updateClusterSetting,
   updateNodeDisplayName,
   updateRuleValue,
   updateSearchAreaName,
@@ -36,16 +38,19 @@ const useSpotQueryStore = create<SpotQueryInterface>((set) => ({
       spotQuery: updateSearchGeometry(state.spotQuery, geometry),
     })),
   removeRuleOrGroup: (nodeId, pathString) => {
+    sendSignal("handEdit");
     set((state) => ({
       spotQuery: removeRuleOrGroup(state.spotQuery, nodeId, pathString),
     }));
   },
   addRuleOrGroup: (nodeId, pathString, newObject) => {
+    sendSignal("handEdit");
     set((state) => ({
       spotQuery: addRuleOrGroup(state.spotQuery, nodeId, pathString, newObject),
     }));
   },
   updateRuleValue: (nodeId, pathString, keyToUpdate, newValue) => {
+    sendSignal("handEdit");
     set((state) => ({
       spotQuery: updateRuleValue(
         state.spotQuery,
@@ -57,16 +62,25 @@ const useSpotQueryStore = create<SpotQueryInterface>((set) => ({
     }));
   },
   updateNodeDisplayName: (nodeId, displayName) => {
+    sendSignal("handEdit");
     set((state) => ({
       spotQuery: updateNodeDisplayName(state.spotQuery, nodeId, displayName),
     }));
   },
+  updateClusterSetting: (nodeId, field, raw) => {
+    sendSignal("handEdit");
+    set((state) => ({
+      spotQuery: updateClusterSetting(state.spotQuery, nodeId, field, raw),
+    }));
+  },
   switchOperatorAtPath: (nodeId, pathString) => {
+    sendSignal("handEdit");
     set((state) => ({
       spotQuery: switchOperatorAtPath(state.spotQuery, nodeId, pathString),
     }));
   },
-  setRelationValue: (index, key, value) =>
+  setRelationValue: (index, key, value) => {
+    sendSignal("handEdit");
     set((state) => ({
       spotQuery: {
         ...state.spotQuery,
@@ -74,7 +88,8 @@ const useSpotQueryStore = create<SpotQueryInterface>((set) => ({
           idx === index ? { ...edge, [key]: value } : edge
         ),
       },
-    })),
+    }));
+  },
   initialize: (initialData) =>
     set(() => ({
       spotQuery: initialData.spotQuery,
