@@ -9,6 +9,7 @@ import MapEvents from "./MapEvents";
 import MapInterface from "./MapInterface";
 import MapKeyEvents from "./MapKeyEvents";
 import MapResizeHandler from "./MapResizeHandler";
+import FocusMarker from "./results/FocusMarker";
 import GeoJSONResults from "./results/GeoJSONResults";
 import HeatLayer from "./results/HeatLayer";
 import SearchArea from "./results/SearchArea";
@@ -38,6 +39,7 @@ const MapContainer = () => {
           <GeoJSONResults />
           <HeatLayer />
           <SearchArea />
+          <FocusMarker />
         </LeafletMapContainer>
       </div>
     </>
