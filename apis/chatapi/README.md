@@ -408,6 +408,16 @@ python -m pytest -q
 Covers the tools, validation, the chat loop, the tag search integration and the API, and that the
 behaviour test sets load and are scored as described (without calling the model). The gold
 round-trip test additionally needs `goldstandard_testing_dataset.xlsx` in the repository root.
+`tests/test_prompt_examples.py` keeps phrases of the gold sentences out of the prompt and the
+tool descriptions (examples taken from the gold flatter the official benchmark); with
+`data/goldstandard_testing_dataset.xlsx` present it also compares every four-word run.
+
+`schemas/imr.v2.json` is a byte-identical copy of the IMR schema that the query API owns
+(`kid2-spot-osm-query-api/app/schemas/imr.v2.json`, the contract for the searches the frontend
+builds from the chat's answers). `tests/test_imr_schema.py` checks that the chat's operators,
+relation types and cluster sizes fit it, and fails when the copy differs from a query API
+checkout next to this one or from the file `IMR_SCHEMA_SOURCE` names (it skips that part when
+neither is there).
 
 ---
 

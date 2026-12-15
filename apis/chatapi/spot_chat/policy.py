@@ -441,13 +441,11 @@ LIMITS: dict[str, Limit] = {limit.name: limit for limit in [
               r"|\bin the (?:north|south|east|west)\w* (?:part |side |half )?of\b")),
     Limit(
         "arrangement",
-        "\"at the intersection of X and Y\", \"on the same street\", \"between A and B\", \"facing\"",
-        "SPOT relates objects only by \"within a distance\" and \"contains\". Intersections, "
-        "\"between\", \"on the same street\" or \"facing\" are approximated by a short distance.",
-        "Use the closest distance relation (an intersection of two streets = two street entities "
-        "with those names within 50 m of each other) and say that it is an approximation.",
-        _scan(r"\b(?:intersection|corner|crossing|junction) of\b|\bon the same (?:street|road)\b"
-              r"|\bbetween (?:a|an|the|two)\b|\bfacing\b|\boverlooking\b")),
+        "\"on the same street\", \"facing\", \"overlooking\"",
+        "SPOT relates objects by \"within a distance\", \"contains\" and \"meets or crosses\"; "
+        "\"on the same street\" or \"facing\" are approximated by a short distance.",
+        "Use a short distance relation (50 m) and say that it is an approximation.",
+        _scan(r"\bon the same (?:street|road)\b|\bfacing\b|\boverlooking\b")),
     Limit(
         "appearance",
         "shapes and visual impressions: \"a brown-ish hexagon with a purple triangle\", \"looks modern\"",
@@ -467,16 +465,7 @@ LIMITS: dict[str, Limit] = {limit.name: limit for limit in [
         "fills in its default: that is expected, never try to remove it. Tell the user within "
         "which distance the objects are searched instead.",
         _scan(rf"\b(?:at least|more than|over|no less than|a minimum of|farther than|further than)"
-              rf"\s+\d[\d.,]*\s*{_UNIT}\s+(?:away|apart|from|of)\b"
-              r"|\b(?:no|without (?:a|an|any))\s+[\w' -]{1,40}?\s+(?:nearby|near it|around|close by)\b"
-              r"|\bnot (?:near|close to|next to)\b")),
-    Limit(
-        "alternatives",
-        "\"a cafe or a bar\", \"either a school or a kindergarten\"",
-        "Every object in a search is required, so \"A or B\" needs two separate searches.",
-        "Build the query with the first option and ask which one the user wants, or offer to "
-        "search for the other one next.",
-        _scan(r"\b(?:a|an)\s+[\w'-]+(?:\s+[\w'-]+)?\s+or\s+(?:a|an)\s+[\w'-]+|\beither\b")),
+              rf"\s+\d[\d.,]*\s*{_UNIT}\s+apart\b")),
     Limit(
         "superlative",
         "ranking and counting: \"the nearest\", \"the biggest\", \"the one with the most\"",

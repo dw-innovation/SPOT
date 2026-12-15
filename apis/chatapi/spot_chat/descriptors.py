@@ -750,6 +750,14 @@ def notes_for(query: dict, message: str | None = None) -> list[str]:
             notes.append(note)
         if local:
             notes += local.property_notes(entity, label)
+        for other in entity.get("alternatives") or []:        # CAP-c12: the other kinds of "A or B"
+            if other.lower().startswith("brand:") or (local and local.knows_entity(other)):
+                continue
+            matches = remote.search(other) if remote else None
+            note = (remote_entity_note(other, f"{label} alternative", matches) if matches is not None
+                    else local.entity_note(other, f"{label} alternative") if local else None)
+            if note:
+                notes.append(note)
     return notes
 
 

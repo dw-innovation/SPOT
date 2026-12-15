@@ -12,8 +12,10 @@ import re
 import unicodedata
 from functools import lru_cache
 
+from .results import result_hint
 from .descriptors import ORDER_RE as _ORDER_RE, get_descriptors, tag_candidates
 from .coverage import lost_objects
+from .examples import examples_hint
 from .focus import focus_hint, focus_place, place_hint
 from .policy import _UNIT, LIMITS, REFUSAL_CATEGORIES, limit_hints, limits_prompt, refusal_prompt
 from .query import area_names, is_empty, to_yaml
@@ -211,8 +213,8 @@ suggestion fits.
 - Questions about the query or about SPOT need no tool call. Answer briefly.
 
 # What the query cannot express
-The query holds one area, up to {max_entities} kinds of objects with their properties, and two \
-kinds of relation: "within a distance of" and "contains". When the user asks for something \
+The query holds one search area (see the area tools), up to {max_entities} kinds of objects with their properties, and two \
+kinds of relation: "within a distance of", "contains" and "meets or crosses". When the user asks for something \
 from the list below, ALWAYS build the part that can be expressed, and in the same reply call \
 report_limitations with one item per part you left out or approximated (detail = the user's \
 words for it). Then name in your reply what is missing and offer the alternative. Only if \
@@ -715,8 +717,7 @@ _QUOTED_RE = re.compile(r'"([^"]{3,300})"|\u201c([^\u201d]{3,300})\u201d|\u00ab(
 
 
 def _query_texts(query: dict) -> list[str]:
-    area = query.get("area") or {}
-    texts = [str(area.get("value") or "")]
+    texts = area_names(query.get("area"))
     for entity in query.get("entities") or []:
         texts.append(str(entity.get("name") or ""))
         texts += [str(p.get("value") or "") for p in entity.get("properties") or []]

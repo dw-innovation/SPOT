@@ -91,12 +91,39 @@ def normalize_part(raw) -> str:
 
 
 def normalize_area(raw) -> dict:
+    """The search area: the visible map (`bbox`), a named place (`area` + value), and, since
+    imr.v2, a circle of `radius` around a point named by `value` (an address, coordinates,
+    a place), a band of `radius` along a line named by `value` (a road, a river), or several named
+    places at once (`areas` + `values`)."""
     if not isinstance(raw, dict):
         raise QueryError("area must be an object like {type: 'area', value: 'Cologne'}")
     area_type = str(raw.get("type") or "").strip().lower()
+    if area_type and area_type not in AREA_KINDS:
+        raise QueryError(f"unknown area type '{area_type}'; use one of {', '.join(AREA_KINDS)}")
+    if area_type == "areas" or (not area_type and raw.get("values")):
+        values = raw.get("values")
+        if not isinstance(values, list):
+            raise QueryError("an area of type 'areas' needs values: the list of place names")
+        names = list(dict.fromkeys(v for v in (_text(v or "", "a place name") for v in values) if v))
+        # A list with one place (or repeats of it) is the plain 'area', not 'areas'.
+        if len(names) == 1:
+            return {"type": "area", "value": names[0]}
+        if not names:
+            raise QueryError("an area of type 'areas' needs values: the list of place names")
+        if len(names) > MAX_AREAS:
+            raise QueryError(f"at most {MAX_AREAS} places can be searched at once")
+        return {"type": "areas", "values": names}
     value = _text(raw.get("value") or "", "the area value")
-    if area_type not in ("", "bbox", "area"):
-        raise QueryError(f"unknown area type '{area_type}'; use 'bbox' or 'area'")
+    if area_type in ("circle", "along"):
+        what = "the point the circle is around" if area_type == "circle" else "the road, river or line"
+        if not value:
+            raise QueryError(f"an area of type '{area_type}' needs a value: {what}, as the user wrote it")
+        if raw.get("radius") in (None, ""):
+            raise QueryError(f"an area of type '{area_type}' needs a radius, e.g. '500 m'")
+        radius = _distance(raw["radius"], "the area radius")
+        if float(radius.split()[0]) <= 0:
+            raise QueryError("the area radius must be more than 0")
+        return {"type": area_type, "value": value, "radius": radius}
     if value:                                   # a place name always wins over 'bbox'
         return {"type": "area", "value": value}
     if area_type == "area":
@@ -501,9 +528,11 @@ def normalize_relation(raw, entity_ids: set[int]) -> dict:
     if not rel_type:
         rel_type = "distance" if raw.get("value") or raw.get("spatial_term") else ""
     if rel_type == "contains":
-        return {"source": source, "target": target, "type": "contains"}
+        return _relation_options(raw, {"source": source, "target": target, "type": "contains"})
+    if rel_type == "intersects":                   # CAP-c6: they meet or cross; no distance, no direction
+        return _relation_options(raw, {"source": source, "target": target, "type": "intersects"})
     if rel_type != "distance":
-        raise QueryError(f"relation type '{rel_type}' is not allowed; use 'distance' or 'contains'")
+        raise QueryError(f"relation type '{rel_type}' is not allowed; use 'distance', 'contains' or 'intersects'")
 
     relation = {"source": source, "target": target, "type": "distance"}
     term, default = (None, None)
@@ -521,6 +550,60 @@ def normalize_relation(raw, entity_ids: set[int]) -> dict:
         raise QueryError("a distance relation needs a value like '400 m' or a spatial_term like 'next to'")
     if term:
         relation["spatial_term"] = term
+        if raw.get("direction") in (None, "") and term in COMPASS_TERMS:
+            raw = {**raw, "direction": COMPASS_TERMS[term]}      # "a pharmacy north of a church": source lies north
+    return _relation_options(raw, relation)
+
+
+# The compass terms of the table are a direction now, not only a distance
+COMPASS_TERMS = {"north of": "north", "south of": "south", "east of": "east", "west of": "west",
+                 "north-east of": "northeast", "north-west of": "northwest",
+                 "south-east of": "southeast", "south-west of": "southwest"}
+COMPASS = tuple(COMPASS_TERMS.values())
+
+
+def _count(raw, what: str) -> int:
+    try:
+        if isinstance(raw, bool) or (isinstance(raw, str) and not raw.strip().isdigit()) or int(raw) < 0:
+            raise ValueError(raw)
+        return int(raw)
+    except (TypeError, ValueError):
+        raise QueryError(f"{what} must be a whole number, 0 or more") from None
+
+
+def _relation_options(raw: dict, relation: dict) -> dict:
+    """The finer terms of a relation: `direction` (the source lies in that compass
+    direction of the target), `min_value` (at least this far apart), `negate` (no object of the target in that
+    relation), `min_count` / `max_count` (at least / at most so many of the target)."""
+    direction = raw.get("direction")
+    if direction not in (None, ""):
+        word = " ".join(str(direction).lower().replace("_", " ").replace("-", " ").split())
+        word = {"north east": "northeast", "north west": "northwest", "south east": "southeast",
+                "south west": "southwest"}.get(word, word)
+        if relation["type"] != "distance":
+            raise QueryError("a direction belongs on a distance relation")
+        if word not in COMPASS:
+            raise QueryError(f"direction '{direction}' is none of {', '.join(COMPASS)}")
+        relation["direction"] = word
+    if raw.get("min_value") not in (None, ""):
+        if relation["type"] != "distance":
+            raise QueryError("a minimum distance belongs on a distance relation")
+        relation["min_value"] = _distance(raw["min_value"], "relation min_value")
+    negate = raw.get("negate")
+    if isinstance(negate, str):
+        negate = negate.strip().lower() in ("true", "yes", "1")
+    if negate:
+        relation["negate"] = True
+    for key in ("min_count", "max_count"):
+        if raw.get(key) not in (None, ""):
+            relation[key] = _count(raw[key], key)
+    low, high = relation.get("min_count"), relation.get("max_count")
+    if relation.get("negate") and (low or 0) > 0:
+        raise QueryError("'negate' means none: do not give a min_count above 0 with it")
+    if low is not None and high is not None and low > high:
+        raise QueryError(f"min_count {low} is above max_count {high}")
+    if relation.get("negate") and relation.get("direction"):
+        raise QueryError("a direction cannot be given for objects that are to be absent")
     return relation
 
 

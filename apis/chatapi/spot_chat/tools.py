@@ -47,13 +47,33 @@ AREA_SCHEMA = {
     "description": "Where to search.",
     "properties": {
         "type": {
-            "type": "string", "enum": ["bbox", "area"],
-            "description": "'area' if the user names a place, otherwise 'bbox' (the visible map).",
+            "type": "string", "enum": ["bbox", "area", "circle", "along", "areas"],
+            "description": (
+                "'area' if the user names a place, otherwise 'bbox' (the visible map). Only for these "
+                "three, when the search area itself is drawn around something: 'circle' = everything within "
+                "a distance of an address or coordinates, or around a town ('within 2 km of Hauptstr. 5, "
+                "Bonn', 'within 500 m of 50.73, 7.10', 'within 10 km around Siegburg'); 'along' = "
+                "everything within a distance along a named road, river or railway line that is the only "
+                "place named ('within 300 m of the Ahr', 'along the A3, at most 1 km from it'); 'areas' = "
+                "two or more places named for the same search ('in Bonn and Siegburg'). An object or a "
+                "landmark the user relates objects to stays an entity with a distance relation ('cafes "
+                "within 200 m of a pharmacy', 'bars 1 km from the cathedral in Cologne', 'within 300 m of "
+                "each other'), and so does a river or road in a named place ('cafes by the Rhine in Bonn')."),
         },
         "value": {
             "type": "string",
-            "description": "Only for type 'area': the place name as the user wrote it, "
-                           "e.g. 'Perugia, Italy'. Keep non-Latin scripts as they are.",
+            "description": "For 'area': the place name as the user wrote it, e.g. 'Trento, Italy'. For "
+                           "'circle': the address, coordinates or town as written. For 'along': the "
+                           "road, river or line as written. Keep non-Latin scripts as they are.",
+        },
+        "radius": {
+            "type": "string",
+            "description": "Only for 'circle' and 'along': the distance the user gave, with its unit, "
+                           "e.g. '2 km'.",
+        },
+        "values": {
+            "type": "array", "items": {"type": "string"},
+            "description": "Only for 'areas': each place name as written, e.g. ['Bonn', 'Siegburg'].",
         },
     },
     "required": ["type"],
@@ -95,7 +115,12 @@ def _entity_schema(with_id: bool) -> dict:
             "type": "string",
             "description": "The object in singular, in the user's words (typos fixed), e.g. 'bar', "
                            "'train station'. For a bare brand without object type: "
-                           "'brand:<Brand>', e.g. 'brand:McDonald's'.",
+                           "'brand:<Brand>', e.g. 'brand:Lidl'.",
+        },
+        "alternatives": {
+            "type": "array", "items": {"type": "string"},
+            "description": "Other object kinds that count as the same entity ('a cafe or a bar': name "
+                           "'cafe', alternatives ['bar']).",
         },
         "type": {
             "type": "string", "enum": ["nwr", "cluster"],
@@ -122,11 +147,11 @@ RELATION_SCHEMA = {
     "properties": {
         "source": {"type": "integer", "description": "Entity id. For 'contains': the container."},
         "target": {"type": "integer", "description": "Entity id. For 'contains': the contained object."},
-        "type": {"type": "string", "enum": ["distance", "contains"]},
+        "type": {"type": "string", "enum": ["distance", "contains", "intersects"]},
         "value": {
             "type": "string",
             "description": f"Distance only: number + unit ({', '.join(UNITS)}), e.g. '400 m'. "
-                           "Omit for 'contains'.",
+                           "Omit for 'contains' and 'intersects'.",
         },
         "spatial_term": {
             "type": "string",
@@ -290,14 +315,15 @@ def new_query(query, area, entities, relations=None):
 
 
 @tool(
-    "Change where to search: a named place (type 'area' + value) or the visible map ('bbox').",
-    {"type": AREA_SCHEMA["properties"]["type"], "value": AREA_SCHEMA["properties"]["value"]},
+    "Change where to search: a named place (type 'area' + value), the visible map ('bbox'), a circle "
+    "around a point or a band along a line ('circle' / 'along' + value + radius), or several places "
+    "('areas' + values).",
+    {key: AREA_SCHEMA["properties"][key] for key in ("type", "value", "radius", "values")},
     required=["type"],
 )
-def set_area(query, type, value=None):
-    query["area"] = normalize_area({"type": type, "value": value})
-    area = query["area"]
-    return f"Area set to {area.get('value', 'the visible map (bbox)')}."
+def set_area(query, type, value=None, radius=None, values=None, part=None):
+    query["area"] = normalize_area({"type": type, "value": value, "radius": radius, "values": values, "part": part})
+    return f"Area set to {describe_area(query['area']) or 'the visible map (bbox)'}."
 
 
 @tool(

@@ -129,6 +129,9 @@ def canon_entity(entity: dict, descriptors: Descriptors | None = None, names: di
         "minPoints": int(entity["minPoints"]) if is_cluster and entity.get("minPoints") else None,
         "maxDistance": norm_distance(entity["maxDistance"]) if is_cluster and entity.get("maxDistance") else None,
         "properties": frozenset(canon_property(p, descriptors) for p in props),
+        "alternatives": frozenset(norm_text(a) for a in entity.get("alternatives") or []),     # CAP-c12
+        "size": _canon_size(entity.get("size")),                                                # CAP-c10
+        "top": _canon_top(entity.get("top"), names or {}),                                      # CAP-c13
     }
 
 
@@ -136,9 +139,15 @@ def canon_relation(rel: dict, id_map: dict) -> tuple | None:
     source, target = id_map.get(rel.get("source")), id_map.get(rel.get("target"))
     if source is None or target is None:
         return None
+    # the finer terms make a relation point from the source to the target
+    extras = tuple(sorted((key, norm_distance(rel[key]) if key == "min_value" else rel[key])
+                          for key in ("direction", "min_value", "negate", "min_count", "max_count")
+                          if rel.get(key) not in (None, False)))
     if rel.get("type") == "contains":
-        return ("contains", source, target, None, None)
-    pair = tuple(sorted((source, target)))                 # distance is symmetric
+        return ("contains", source, target, None, extras or None)
+    if rel.get("type") == "intersects":
+        return ("intersects", *(sorted((source, target)) if not extras else (source, target)), None, extras or None)
+    pair = (source, target) if extras else tuple(sorted((source, target)))     # distance is symmetric
     # Only the distance counts; the spatial term's word is informational (see schema.py).
     return ("distance", *pair, norm_distance(rel.get("value", "")), None)
 
@@ -147,6 +156,10 @@ def canon_area(area: dict | None) -> tuple:
     area = area or {}
     if area.get("type") == "area" and area.get("value"):
         return "area", norm_text(area["value"])
+    if area.get("type") in ("circle", "along") and area.get("value"):
+        return area["type"], norm_text(area["value"]), norm_distance(area.get("radius", ""))
+    if area.get("type") == "areas" and area.get("values"):
+        return "areas", tuple(sorted(norm_text(v) for v in area["values"]))
     return ("bbox", None)
 
 
@@ -218,8 +231,14 @@ def compare(pred_query: dict, gold_query: dict, descriptors: Descriptors | None 
         (p["type"], p["minPoints"], p["maxDistance"]) == (g["type"], g["minPoints"], g["maxDistance"])
         for p, g in pairs
     )
-    props = same_count and all(p["properties"] == g["properties"] for p, g in pairs)
+    props = same_count and all(p["properties"] == g["properties"] and p["alternatives"] == g["alternatives"]
+                               and p["size"] == g["size"] and p["top"] == g["top"] for p, g in pairs)
     for p, g in pairs:
+        if p["alternatives"] != g["alternatives"]:
+            notes.append(f"alternatives of '{g['name']}': {sorted(p['alternatives'])} vs gold {sorted(g['alternatives'])}")
+        if p["size"] != g["size"] or p["top"] != g["top"]:
+            notes.append(f"size/top of '{g['name']}': {sorted(map(str, p['size']))} {p['top']} vs gold "
+                         f"{sorted(map(str, g['size']))} {g['top']}")
         if p["name"] != g["name"]:
             same = " (same bundle)" if p["bundles"] & g["bundles"] else ""
             notes.append(f"name: '{p['name']}' vs gold '{g['name']}'{same}")
