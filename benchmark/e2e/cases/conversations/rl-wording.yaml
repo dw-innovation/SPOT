@@ -1,0 +1,172 @@
+# Look-alikes of the wording failures: "along", "by", "near" in several languages,
+# "between", "across", "with" as contains, "at". Every sentence is invented.
+cases:
+- id: RL-wording-01
+  group: rl-wording
+  turns:
+    - user: playgrounds along the Erft near Kerpen
+      expect:
+        avoids: [decline]
+        query_lacks: ["type: contains"]
+        query:
+          area: {type: area, value: Kerpen}
+          entities:
+            - {id: 0, name: playground, type: nwr}
+            - {id: 1, name: river, type: nwr, properties: [{name: name, operator: "~", value: Erft}]}
+          relations: [{source: 0, target: 1, type: distance, value: 200 m}]
+
+- id: RL-wording-02
+  group: rl-wording
+  turns:
+    - user: restaurants along the Rhine in Bonn
+      expect:
+        avoids: [decline]
+        query_lacks: ["type: contains"]
+        query:
+          area: {type: area, value: Bonn}
+          entities:
+            - {id: 0, name: restaurant, type: nwr}
+            - {id: 1, name: river, type: nwr, properties: [{name: name, operator: "~", value: Rhine}]}
+          relations: [{source: 0, target: 1, type: distance, value: 200 m}]
+
+- id: RL-wording-03
+  group: rl-wording
+  turns:
+    - user: pubs along the river Rhine, Köln
+      expect:
+        avoids: [decline]
+        query_lacks: ["type: contains"]
+        query:
+          area: {type: area, value: Köln}
+          entities:
+            - {id: 0, name: pub, type: nwr}
+            - {id: 1, name: river, type: nwr, properties: [{name: name, operator: "~", value: Rhine}]}
+          relations: [{source: 0, target: 1, type: distance, value: 200 m}]
+
+- id: RL-wording-04
+  group: rl-wording
+  turns:
+    - user: bars on the Rhine promenade in Bonn
+      expect:
+        avoids: [decline]
+        query_lacks: ["type: contains"]
+        query: any
+        results: some
+
+- id: RL-wording-05
+  group: rl-wording
+  turns:
+    - user: ice cream shops along the Sieg
+      expect:
+        query_lacks: ["type: contains"]
+        query:
+          area: {type: along, value: Sieg, radius: 200 m}
+          entities: [{id: 0, name: ice cream shop, type: nwr}]
+    - user: narrow it down to 80 m
+      expect:
+        avoids: [new_query]
+        query:
+          area: {type: along, value: Sieg, radius: 80 m}
+          entities: [{id: 0, name: ice cream shop, type: nwr}]
+
+- id: RL-wording-06
+  group: rl-wording
+  turns:
+    - user: Bäckereien in der Nähe vom Bahnhof in Düren
+      expect:
+        language: de
+        query:
+          area: {type: area, value: Düren}
+          entities: [{id: 0, name: bakery, type: nwr}, {id: 1, name: train station, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 250 m, spatial_term: near}]
+
+- id: RL-wording-07
+  group: rl-wording
+  turns:
+    - user: аптеки рядом с вокзалом в Скопје
+      expect:
+        language: ru
+        query:
+          area: {type: area, value: Скопје}
+          entities: [{id: 0, name: pharmacy, type: nwr}, {id: 1, name: train station, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 250 m, spatial_term: near}]
+
+- id: RL-wording-08
+  group: rl-wording
+  turns:
+    - user: benches between Bonn and Siegburg
+      expect:
+        avoids: [decline]
+        query: any
+        query_lacks: ["type: distance"]
+        limitations_allowed: [area_position, arrangement]
+
+- id: RL-wording-09
+  group: rl-wording
+  turns:
+    - user: bakeries on the other bank of the Rhine from the cathedral in Köln
+      expect:
+        avoids: [decline]
+        query: any
+        query_lacks: ["square"]
+        limitations_allowed: [arrangement, direction, area_position]
+
+- id: RL-wording-10
+  group: rl-wording
+  turns:
+    - user: hospitals with a pharmacy in Köln
+      expect:
+        query:
+          area: {type: area, value: Köln}
+          entities: [{id: 0, name: hospital, type: nwr}, {id: 1, name: pharmacy, type: nwr}]
+          relations: [{source: 0, target: 1, type: contains}]
+
+- id: RL-wording-11
+  group: rl-wording
+  turns:
+    - user: schools with a playground in Aachen
+      expect:
+        query:
+          area: {type: area, value: Aachen}
+          entities: [{id: 0, name: school, type: nwr}, {id: 1, name: playground, type: nwr}]
+          relations: [{source: 0, target: 1, type: contains}]
+
+- id: RL-wording-12
+  group: rl-wording
+  turns:
+    - user: parks that have a cafe inside in Bonn
+      expect:
+        query:
+          area: {type: area, value: Bonn}
+          entities: [{id: 0, name: park, type: nwr}, {id: 1, name: cafe, type: nwr}]
+          relations: [{source: 0, target: 1, type: contains}]
+
+- id: RL-wording-13
+  group: rl-wording
+  turns:
+    - user: bike racks at a tram stop in Köln
+      expect:
+        query_lacks: ["type: contains"]
+        query: any
+        results: some
+
+- id: RL-wording-14
+  group: rl-wording
+  turns:
+    - user: des boulangeries près de la gare à Bonn
+      expect:
+        language: fr
+        query:
+          area: {type: area, value: Bonn}
+          entities: [{id: 0, name: bakery, type: nwr}, {id: 1, name: train station, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 250 m, spatial_term: near}]
+
+- id: RL-wording-15
+  group: rl-wording
+  turns:
+    - user: a pharmacy near Bonn
+      expect:
+        avoids: [decline]
+        query:
+          area: {type: area, value: Bonn}
+          entities: [{id: 0, name: pharmacy, type: nwr}]

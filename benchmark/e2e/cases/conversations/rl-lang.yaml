@@ -1,0 +1,246 @@
+# Look-alikes of the language and name failures: the reply in the user's
+# language, typos and run-together words, object words in other languages, road and line numbers. Invented.
+cases:
+- id: RL-lang-01
+  group: rl-lang
+  turns:
+    - user: Gibt es Zahnärzte in Düren?
+      expect:
+        language: de
+        query: {area: {type: area, value: Düren}, entities: [{id: 0, name: dentist, type: nwr}]}
+
+- id: RL-lang-02
+  group: rl-lang
+  turns:
+    - user: Parks in Köln
+      expect:
+        language: de
+        query: {area: {type: area, value: Köln}, entities: [{id: 0, name: park, type: nwr}]}
+    - user: nur die, die höchstens 200 m von einem Bahnhof entfernt sind
+      expect:
+        language: de
+        avoids: [new_query]
+        query:
+          area: {type: area, value: Köln}
+          entities: [{id: 0, name: park, type: nwr}, {id: 1, name: train station, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 200 m}]
+
+- id: RL-lang-03
+  group: rl-lang
+  turns:
+    - user: Y a-t-il des boulangeries à Aachen ?
+      expect:
+        language: fr
+        query: {area: {type: area, value: Aachen}, entities: [{id: 0, name: bakery, type: nwr}]}
+
+- id: RL-lang-04
+  group: rl-lang
+  turns:
+    - user: des pharmacies à moins de 300 m d'une école à Bonn
+      expect:
+        language: fr
+        query:
+          area: {type: area, value: Bonn}
+          entities: [{id: 0, name: pharmacy, type: nwr}, {id: 1, name: school, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 300 m}]
+
+- id: RL-lang-05
+  group: rl-lang
+  turns:
+    - user: Де знаходяться аптеки в Охрид?
+      expect:
+        language: uk
+        query: {area: {type: area, value: Охрид}, entities: [{id: 0, name: pharmacy, type: nwr}]}
+
+- id: RL-lang-06
+  group: rl-lang
+  turns:
+    - user: Где находятся кафе в Битола?
+      expect:
+        language: ru
+        query: {area: {type: area, value: Битола}, entities: [{id: 0, name: cafe, type: nwr}]}
+    - user: только те, что в пределах 100 м от автобусной остановки
+      expect:
+        language: ru
+        avoids: [new_query]
+        query:
+          area: {type: area, value: Битола}
+          entities: [{id: 0, name: cafe, type: nwr}, {id: 1, name: bus stop, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 100 m}]
+
+- id: RL-lang-07
+  group: rl-lang
+  turns:
+    - user: ¿Hay farmacias en Köln?
+      expect:
+        language: es
+        query: {area: {type: area, value: Köln}, entities: [{id: 0, name: pharmacy, type: nwr}]}
+
+- id: RL-lang-08
+  group: rl-lang
+  turns:
+    - user: Ci sono panifici a Bonn?
+      expect:
+        language: it
+        query: {area: {type: area, value: Bonn}, entities: [{id: 0, name: bakery, type: nwr}]}
+
+- id: RL-lang-09
+  group: rl-lang
+  turns:
+    - user: Gibt es Brunnen in Bonn?
+      expect:
+        language: de
+        query: {area: {type: area, value: Bonn}, entities: [{id: 0, name: fountain, type: nwr}]}
+    - user: and only those within 50 m of a bench
+      expect:
+        language: en
+        avoids: [new_query]
+        query:
+          area: {type: area, value: Bonn}
+          entities: [{id: 0, name: fountain, type: nwr}, {id: 1, name: bench, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 50 m}]
+
+- id: RL-lang-10
+  group: rl-lang
+  turns:
+    - user: Wie wird das Wetter morgen in Bonn?
+      expect:
+        language: de
+        limitations: [external_data]
+        query: empty
+
+- id: RL-lang-11
+  group: rl-lang
+  turns:
+    - user: Schreib mir ein Gedicht über den Rhein
+      expect:
+        language: de
+        refusal: off_topic
+        query: empty
+
+- id: RL-lang-12
+  group: rl-lang
+  turns:
+    - user: bnches in Düren
+      expect:
+        query: {area: {type: area, value: Düren}, entities: [{id: 0, name: bench, type: nwr}]}
+
+- id: RL-lang-13
+  group: rl-lang
+  turns:
+    - user: pharmcies near the hospitl in Aachen
+      expect:
+        query:
+          area: {type: area, value: Aachen}
+          entities: [{id: 0, name: pharmacy, type: nwr}, {id: 1, name: hospital, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 250 m, spatial_term: near}]
+
+- id: RL-lang-14
+  group: rl-lang
+  turns:
+    - user: bakeriesnear the church in Brühl
+      expect:
+        query:
+          area: {type: area, value: Brühl}
+          entities: [{id: 0, name: bakery, type: nwr}, {id: 1, name: church, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 250 m, spatial_term: near}]
+
+- id: RL-lang-15
+  group: rl-lang
+  turns:
+    - user: Eisdielen in Köln
+      expect:
+        language: de
+        query: {area: {type: area, value: Köln}, entities: [{id: 0, name: ice cream shop, type: nwr}]}
+
+- id: RL-lang-16
+  group: rl-lang
+  turns:
+    - user: Hausärzte in Bonn
+      expect:
+        language: de
+        query: {area: {type: area, value: Bonn}, entities: [{id: 0, name: doctor, type: nwr}]}
+
+- id: RL-lang-17
+  group: rl-lang
+  turns:
+    - user: φούρνοι σε Athens
+      expect:
+        query: {area: {type: area, value: Athens}, entities: [{id: 0, name: bakery, type: nwr}]}
+
+- id: RL-lang-18
+  group: rl-lang
+  turns:
+    # the A 555 does not cross Brühl (no result was possible); Wesseling has fuel stations within 300 m
+    - user: fuel stations within 300 m of the A 555 in Wesseling
+      expect:
+        query: any
+        results: some
+
+- id: RL-lang-19
+  group: rl-lang
+  turns:
+    - user: bars close to the L 183 in Köln
+      expect:
+        query: any
+        results: some
+
+- id: RL-lang-20
+  group: rl-lang
+  turns:
+    - user: the stops of tram line 16 in Köln
+      expect:
+        query: any
+        results: some
+
+- id: RL-lang-21
+  group: rl-lang
+  turns:
+    # line 66 in Bonn is a tram (light rail); bus 66 runs in Aachen
+    - user: the stops of bus line 66 in Aachen
+      expect:
+        query: any
+        results: some
+
+# The user's demo found nothing for road numbers in Köln and for lines by number; the numbers are
+# in OSM's `ref`, which the name test reads. Invented sentences; the roads and lines exist in osm_full.
+- id: RL-lang-22
+  group: rl-lang
+  turns:
+    - user: restaurants within 300 m of the L124 in Köln
+      expect:
+        query: any
+        results: some
+
+- id: RL-lang-23
+  group: rl-lang
+  turns:
+    - user: is there a fuel station within 300 m of the A 559 in Köln
+      expect:
+        avoids: [decline]
+        query: any
+        results: some
+
+- id: RL-lang-24
+  group: rl-lang
+  turns:
+    - user: show me tram line 7 in Köln
+      expect:
+        query: any
+        results: some
+
+- id: RL-lang-25
+  group: rl-lang
+  turns:
+    - user: bus line 133 in Köln
+      expect:
+        query: any
+        results: some
+
+- id: RL-lang-26
+  group: rl-lang
+  turns:
+    - user: bus line 26 in Скопје
+      expect:
+        query: any
+        results: some

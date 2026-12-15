@@ -206,6 +206,7 @@ services:
       LLM_MODEL: ${LLM_MODEL:?set by stack.sh from the chat .env}
       LLM_NO_CACHE: "1"
       SPOT_RATE_LIMIT: "0"       # the benchmark sends many turns from one client
+      SPOT_DEBUG: "1"            # the answer lists the tools a turn called (the conversation suite checks them)
       SPOT_TAG_SEARCH_URL: http://127.0.0.1:5810/search_osm_tag_v2
       SPOT_API_KEY: ${LODESTAR_CHAT_KEY:-lodestar-local-only}   # the older key still works next to the token
       SERVICE_TOKEN_SECRET: *service-secret

@@ -1,0 +1,617 @@
+{
+ "about": "Hand-checked fixes behind bundle_lab.lint (session 4 of the tag bundles plan). Each entry becomes a change-list row; the lint adds taginfo counts as evidence and refuses an entry whose `before` is not in the sheet. Bundles are named by their id (UUID) in the base sheet; `name` is for reading only. Rules: a deprecated tag goes when its replacement is in the bundle and it has fewer than 1,000 uses (else it stays, the replacement is added if missing); a tag with no use goes when it is a typo (replaced by the used value) or when a used tag of the same meaning is in the bundle.",
+ "rows": [
+  {
+   "group": "descriptors",
+   "kind": "fix",
+   "bundle": "9a80e160-8d41-4072-9cf0-7407facaa419",
+   "name": "freemasonry",
+   "field": "descriptors",
+   "before": "freemasonry, masonic order, masonry, the craft, masonic fraternity, masonic brotherhood",
+   "after": "freemasonry|masonic order|masonry|the craft|masonic fraternity|masonic brotherhood",
+   "why": "commas instead of | : six descriptors indexed as one"
+  },
+  {
+   "group": "descriptors",
+   "kind": "fix",
+   "bundle": "6d66e02b-1053-427a-adb6-94da48bb5559",
+   "name": "Public Prosecutor's Office",
+   "field": "descriptors",
+   "before": "attorney general, district attorney",
+   "after": "attorney general|district attorney",
+   "why": "comma instead of | : two descriptors indexed as one"
+  },
+  {
+   "group": "descriptors",
+   "kind": "fix",
+   "bundle": "e1ff0bb6-3701-4df3-8733-3acd16032666",
+   "name": "kiosk",
+   "field": "descriptors",
+   "before": "7/11 I cigarette shop",
+   "after": "7/11|cigarette shop",
+   "why": "an I typed for | : two descriptors indexed as one"
+  },
+  {
+   "group": "descriptors",
+   "kind": "fix",
+   "bundle": "b5a91361-db37-45b1-a4df-5ffa72130c4a",
+   "name": "Tram Stop",
+   "field": "descriptors",
+   "before": "Tram Platformsubway stop",
+   "after": "Tram Platform|subway stop",
+   "why": "missing | between two descriptors"
+  },
+  {
+   "group": "descriptors",
+   "kind": "fix",
+   "bundle": "8f242f80-bdac-4f5e-bb2a-c55a69ee6bd3",
+   "name": "bus station",
+   "field": "descriptors",
+   "before": "bus interchangeterminus",
+   "after": "bus interchange|bus terminus",
+   "why": "missing | between two descriptors"
+  },
+  {
+   "group": "descriptors",
+   "kind": "fix",
+   "bundle": "37254e0e-6881-45d1-9eae-93d1a1c0c283",
+   "name": "stadium",
+   "field": "descriptors",
+   "before": "(sport) field",
+   "after": "sport field",
+   "why": "parentheses in a descriptor"
+  },
+  {
+   "group": "descriptors",
+   "kind": "fix",
+   "bundle": "7bb4f870-6e50-42fd-b6c2-2ae0fb3bfa05",
+   "name": "(building) colour",
+   "field": "descriptors",
+   "before": "(building) colour|(wall) color",
+   "after": "building colour|wall color",
+   "why": "parentheses in a descriptor"
+  },
+  {
+   "group": "descriptors",
+   "kind": "fix",
+   "bundle": "9083d438-b890-409a-b80f-ef388927fbde",
+   "name": "animal shelter",
+   "field": "descriptors",
+   "before": "anaimal rescue center",
+   "after": "animal rescue center",
+   "why": "typo"
+  },
+  {
+   "group": "descriptors",
+   "kind": "descriptor_remove",
+   "bundle": "c3240bd0-d53b-4fea-a02a-80ac43c32797",
+   "name": "doctor",
+   "field": "descriptors",
+   "before": "surgeo",
+   "after": "",
+   "why": "typo; the right spelling is taken: the surgeon bundle (healthcare:speciality=surgery) has 'surgeon'"
+  },
+  {
+   "group": "descriptors",
+   "kind": "fix",
+   "bundle": "6e757709-4d9b-4bc6-ae44-5c25b6fd5887",
+   "name": "city wall",
+   "field": "descriptors",
+   "before": "bounday wall",
+   "after": "boundary wall",
+   "why": "typo"
+  },
+  {
+   "group": "descriptors",
+   "kind": "fix",
+   "bundle": "313e1180-db9a-4d7e-9ad9-afdc12469801",
+   "name": "fire hose",
+   "field": "descriptors",
+   "before": "fire supression hose",
+   "after": "fire suppression hose",
+   "why": "typo"
+  },
+  {
+   "group": "descriptors",
+   "kind": "fix",
+   "bundle": "f4d5cac1-0f2d-454d-be63-81de1244c68f",
+   "name": "moraine",
+   "field": "descriptors",
+   "before": "glacial depposit",
+   "after": "glacial deposit",
+   "why": "typo"
+  },
+  {
+   "group": "descriptors",
+   "kind": "descriptor_remove",
+   "bundle": "e3898b2b-60d7-4288-a4c6-d6837d7a3613",
+   "name": "spike strip",
+   "field": "descriptors",
+   "before": "mororcycle barrier",
+   "after": "",
+   "why": "typo; the right spelling is taken: the motorcycle barrier bundle (barrier=motorcycle_barrier) has 'motorcycle barrier'"
+  },
+  {
+   "group": "descriptors",
+   "kind": "fix",
+   "bundle": "da32d39d-1843-4279-872f-f25a43728bac",
+   "name": "Tunnel Area",
+   "field": "descriptors",
+   "before": "Underground passgae",
+   "after": "underground passage",
+   "why": "typo"
+  },
+  {
+   "group": "descriptors",
+   "kind": "fix",
+   "bundle": "c6a4b0ee-cab1-4198-bdfe-160856058594",
+   "name": "communication antenna",
+   "field": "descriptors",
+   "before": "radio anntenna telescope",
+   "after": "radio antenna telescope",
+   "why": "typo"
+  },
+  {
+   "group": "descriptors",
+   "kind": "fix",
+   "bundle": "da88a593-6997-4fe5-bfbd-6f1266786896",
+   "name": "kosher",
+   "field": "descriptors",
+   "before": "osher-Only",
+   "after": "kosher-only",
+   "why": "typo (first letter lost)"
+  },
+  {
+   "group": "descriptors",
+   "kind": "fix",
+   "bundle": "a58ee85a-a337-4d1d-89ea-087dfdd66b95",
+   "name": "milk churn stand",
+   "field": "descriptors",
+   "before": "Millk vending machine",
+   "after": "milk vending machine",
+   "why": "typo"
+  },
+  {
+   "group": "descriptors",
+   "kind": "fix",
+   "bundle": "38def211-c7ba-4615-8933-b3eb551358f9",
+   "name": "green buoy",
+   "field": "descriptors",
+   "before": "green hannel marker buoy",
+   "after": "green channel marker buoy",
+   "why": "typo"
+  },
+  {
+   "group": "descriptors",
+   "kind": "fix",
+   "bundle": "c07c7e34-99e6-4c94-9bff-faad572b231b",
+   "name": "Chinese restaurant",
+   "field": "descriptors",
+   "before": "Chlinese rice bowl place",
+   "after": "chinese rice bowl place",
+   "why": "typo"
+  },
+  {
+   "group": "descriptors",
+   "kind": "fix",
+   "bundle": "be3d0734-ebcf-479c-b686-28afdab79d98",
+   "name": "clothes shop",
+   "field": "descriptors",
+   "before": "fashion accessorie store",
+   "after": "fashion accessories store",
+   "why": "typo"
+  },
+  {
+   "group": "descriptors",
+   "kind": "fix",
+   "bundle": "0e2b98a3-7539-4cf9-91a8-bfdfa3f16574",
+   "name": "woodlands",
+   "field": "descriptors",
+   "before": "tiimberland",
+   "after": "timberland",
+   "why": "typo"
+  },
+  {
+   "group": "descriptors",
+   "kind": "descriptor_remove",
+   "bundle": "acf35b71-1c3c-44fe-bd59-a901a5e560ed",
+   "name": "religious area",
+   "field": "descriptors",
+   "before": "sipirtual sanctuary",
+   "after": "",
+   "why": "typo; the right spelling is taken: the monastery bundle has 'spiritual sanctuary'"
+  },
+  {
+   "group": "descriptors",
+   "kind": "fix",
+   "bundle": "e2f23265-d454-47e0-8cef-f52a0ecf8a2f",
+   "name": "Korean traditional gate",
+   "field": "descriptors",
+   "before": "Iljuman",
+   "after": "iljumun",
+   "why": "typo: the gate type is iljumun (ceremonial_gate=iljumun)"
+  },
+  {
+   "group": "descriptors",
+   "kind": "descriptor_move",
+   "bundle": "e3898b2b-60d7-4288-a4c6-d6837d7a3613",
+   "name": "spike strip",
+   "target": "9f665da1-423a-4496-879c-401a4fd0520f",
+   "field": "descriptors",
+   "before": "bump gate|drive through gate",
+   "why": "the general barrier bundle (barrier=yes, fences, rails) holds two names of barrier=bump_gate; the bump gate bundle has 'drive-through gate', the same name in another spelling (one descriptor in two bundles)"
+  },
+  {
+   "group": "descriptors",
+   "kind": "descriptor_move",
+   "bundle": "752b9898-7c2a-4430-8775-4fb95a8cd5e9",
+   "name": "community centre",
+   "target": "4465904b-7f37-4c0c-a742-805eba72b10b",
+   "field": "descriptors",
+   "before": "civic centre",
+   "why": "'civic center' is in the building=civic bundle, 'civic centre' in the community centre bundle: one name in two bundles by spelling"
+  },
+  {
+   "group": "descriptors",
+   "kind": "descriptor_remove",
+   "bundle": "d1357759-671b-4399-9d26-17d44737abf7",
+   "name": "bus guideway",
+   "field": "descriptors",
+   "before": "lane",
+   "after": "",
+   "why": "'lane' alone names the bus lane bundle; the lanes property bundle has 'lanes', and users ask for bike lanes, turn lanes, lanes of a road"
+  },
+  {
+   "group": "descriptors",
+   "kind": "descriptor_move",
+   "bundle": "b430134e-917c-4c3a-894f-3df07d073cb8",
+   "name": "Furnishing Store",
+   "target": "6d6eac6d-44a4-4693-9b04-06ae3cd74823",
+   "field": "descriptors",
+   "before": "luggage shop",
+   "why": "shop=luggage is deprecated for shop=bag (iD); the luggage shop belongs with the bag shop bundle"
+  },
+  {
+   "group": "tag_syntax",
+   "kind": "fix",
+   "bundle": "a486c588-e833-4d0d-897e-d6109a79c360",
+   "name": "chicken wings",
+   "field": "tags",
+   "before": "amentity=**any** AND cuisine=wings",
+   "after": "amenity=***any*** AND cuisine=wings",
+   "check": [
+    "cuisine=wings"
+   ],
+   "why": "key typo 'amentity' and '**any**' (two stars: matched literally, the query API reads only ***any*** as 'any value')"
+  },
+  {
+   "group": "tag_syntax",
+   "kind": "fix",
+   "bundle": "b80fb0b2-69d3-4c18-8a95-b9e258ed132e",
+   "name": "road bridge",
+   "field": "tags",
+   "before": "highway=road AND bridge=*",
+   "after": "highway=motorway AND bridge=***any***, highway=trunk AND bridge=***any***, highway=primary AND bridge=***any***, highway=secondary AND bridge=***any***, highway=tertiary AND bridge=***any***, highway=unclassified AND bridge=***any***, highway=residential AND bridge=***any***, highway=service AND bridge=***any***, highway=living_street AND bridge=***any***, highway=road AND bridge=***any***",
+   "check": [
+    "highway=road",
+    "bridge=yes"
+   ],
+   "why": "bridge=* is matched literally (no object has the value '*'), and highway=road is the rare 'unknown road class' tag: the bundle matches nothing today; road bridges are the road classes with a bridge tag"
+  },
+  {
+   "group": "deprecated",
+   "kind": "fix",
+   "bundle": "ede9eab8-294c-4f1b-8d7a-3cf5c868b223",
+   "name": "Embassy",
+   "field": "tags",
+   "before": "amenity=embassy",
+   "after": "",
+   "why": "deprecated (iD, wiki) for office=diplomatic + diplomatic=embassy, which the bundle has"
+  },
+  {
+   "group": "deprecated",
+   "kind": "fix",
+   "bundle": "549f4ad2-2406-44f7-a856-5e954b401c57",
+   "name": "refugee site",
+   "field": "tags",
+   "before": "amenity=refugee_housing",
+   "after": "",
+   "why": "deprecated (wiki status) for amenity=refugee_site, which the bundle has"
+  },
+  {
+   "group": "deprecated",
+   "kind": "fix",
+   "bundle": "eec1fb73-8236-4035-9e59-bc9e42fb80d8",
+   "name": "Pedestrian crossing",
+   "field": "tags",
+   "before": "crossing=[\"uncontrolled\"|\"marked\"|\"traffic_signals\"|\"zebra\"|\"pedestrian_signals\"|\"island\"]",
+   "after": "crossing=[\"uncontrolled\"|\"marked\"|\"traffic_signals\"|\"zebra\"|\"pedestrian_signals\"]",
+   "why": "crossing=island is deprecated (iD) for crossing:island=yes, which the bundle has; crossing=zebra is deprecated too but stays (364,698 uses)"
+  },
+  {
+   "group": "deprecated",
+   "kind": "fix",
+   "bundle": "e9214eb3-3a58-4a3f-b7cc-94802daca3d8",
+   "name": "lake",
+   "field": "tags",
+   "before": "landuse=pond",
+   "after": "",
+   "why": "deprecated (iD, wiki) for natural=water + water=pond; no use; the bundle has water=pond"
+  },
+  {
+   "group": "deprecated",
+   "kind": "fix",
+   "bundle": "e7dac284-f6f3-47b5-8d3d-7a4e99c1c16f",
+   "name": "harbour",
+   "field": "tags",
+   "before": "landuse=port",
+   "after": "",
+   "why": "deprecated (iD) for landuse=industrial + industrial=port; 2 uses; the bundle has industrial=port (and listed landuse=port twice)"
+  },
+  {
+   "group": "deprecated",
+   "kind": "fix",
+   "bundle": "11d71f16-a52c-4de6-b125-81e55b26f3e6",
+   "name": "Torii",
+   "field": "tags",
+   "before": "man_made=torii",
+   "after": "",
+   "why": "deprecated (iD, wiki) for man_made=ceremonial_gate + ceremonial_gate=torii; the bundle has ceremonial_gate=torii"
+  },
+  {
+   "group": "deprecated",
+   "kind": "fix",
+   "bundle": "be3d0734-ebcf-479c-b686-28afdab79d98",
+   "name": "clothes shop",
+   "field": "tags",
+   "before": "shop=fashion",
+   "after": "",
+   "why": "deprecated (iD) for shop=clothes, which the bundle has; shop=boutique is deprecated too but stays (8,435 uses)"
+  },
+  {
+   "group": "deprecated",
+   "kind": "fix",
+   "bundle": "b430134e-917c-4c3a-894f-3df07d073cb8",
+   "name": "Furnishing Store",
+   "field": "tags",
+   "before": "shop=luggage",
+   "after": "",
+   "why": "deprecated (iD) for shop=bag; 9 uses; the descriptor 'luggage shop' moves to the bag shop bundle (row above)"
+  },
+  {
+   "group": "deprecated",
+   "kind": "fix",
+   "bundle": "55d64984-00b8-41cc-ae02-b70722520c6e",
+   "name": "traffic monitoring cabinet",
+   "field": "tags",
+   "before": "",
+   "after": "man_made=street_cabinet AND utility=power, man_made=street_cabinet AND utility=telecom",
+   "check": [
+    "utility=power",
+    "utility=telecom"
+   ],
+   "why": "street_cabinet=power / telecom are deprecated (iD, wiki) for utility=power / telecom; the old tags stay (21,986 and 12,254 uses), the replacements are added"
+  },
+  {
+   "group": "unused",
+   "kind": "fix",
+   "bundle": "75b26677-542a-4c08-bb82-84aaf7686132",
+   "name": "nightclub",
+   "field": "tags",
+   "before": "amenity=night_club",
+   "after": "amenity=nightclub",
+   "check": [
+    "amenity=nightclub"
+   ],
+   "why": "typo: amenity=night_club has no use; the nightclub bundle matches no nightclub today"
+  },
+  {
+   "group": "unused",
+   "kind": "fix",
+   "bundle": "9120d978-b1e1-42f5-b8d2-7a288b4f869d",
+   "name": "bicycle route",
+   "field": "tags",
+   "before": "route=bicyle",
+   "after": "route=bicycle",
+   "check": [
+    "route=bicycle"
+   ],
+   "why": "typo: route=bicyle has no use"
+  },
+  {
+   "group": "unused",
+   "kind": "fix",
+   "bundle": "e1ff0bb6-3701-4df3-8733-3acd16032666",
+   "name": "kiosk",
+   "field": "tags",
+   "before": "shop=cigarette",
+   "after": "shop=tobacco",
+   "check": [
+    "shop=tobacco"
+   ],
+   "why": "shop=cigarette has 4 uses; tobacco shops are shop=tobacco, which no bundle holds ('tobacco shop' is among the most frequent wrong user phrases)"
+  },
+  {
+   "group": "unused",
+   "kind": "fix",
+   "bundle": "318b8e1a-a00b-45bc-b603-5a7ecf4a2f5c",
+   "name": "Erotic Store",
+   "field": "tags",
+   "before": "shop=sex",
+   "after": "",
+   "why": "no use; the bundle has shop=erotic"
+  },
+  {
+   "group": "unused",
+   "kind": "fix",
+   "bundle": "bd49acbd-7616-4d31-bf90-97060b294231",
+   "name": "Garden Center",
+   "field": "tags",
+   "before": "shop=flowers",
+   "after": "",
+   "why": "no use; the bundle has shop=florist"
+  },
+  {
+   "group": "unused",
+   "kind": "fix",
+   "bundle": "b430134e-917c-4c3a-894f-3df07d073cb8",
+   "name": "Furnishing Store",
+   "field": "tags",
+   "before": "shop=curtains",
+   "after": "shop=curtain",
+   "check": [
+    "shop=curtain"
+   ],
+   "why": "typo: shop=curtains has no use"
+  },
+  {
+   "group": "unused",
+   "kind": "fix",
+   "bundle": "598e9725-7517-4127-ba82-bd84ba6b9998",
+   "name": "public toilet",
+   "field": "tags",
+   "before": "building=public_toilet",
+   "after": "",
+   "why": "no use; the bundle has building=toilets"
+  },
+  {
+   "group": "unused",
+   "kind": "fix",
+   "bundle": "b12ea186-f47f-4f4f-b20b-b71990b126a7",
+   "name": "olive grove",
+   "field": "tags",
+   "before": "trees=olive",
+   "after": "trees=olive_trees",
+   "check": [
+    "trees=olive_trees"
+   ],
+   "why": "trees=olive has no use; the documented value is olive_trees"
+  },
+  {
+   "group": "unused",
+   "kind": "fix",
+   "bundle": "e2f23265-d454-47e0-8cef-f52a0ecf8a2f",
+   "name": "Korean traditional gate",
+   "field": "tags",
+   "before": "ceremonial_gate=Iljumun",
+   "after": "ceremonial_gate=iljumun",
+   "check": [
+    "ceremonial_gate=iljumun"
+   ],
+   "why": "values are case-sensitive: Iljumun has no use, iljumun has"
+  },
+  {
+   "group": "unused",
+   "kind": "fix",
+   "bundle": "02d5f273-0112-4a37-9509-84c433b37ce3",
+   "name": "street lamp",
+   "field": "tags",
+   "before": "light:type=street_lamp",
+   "after": "",
+   "why": "no use; the bundle has highway=street_lamp"
+  },
+  {
+   "group": "unused",
+   "kind": "fix",
+   "bundle": "a4efa414-85dd-47b3-9da7-ac9b481e1178",
+   "name": "baseball facility",
+   "field": "tags",
+   "before": "club=baseball",
+   "after": "",
+   "why": "no use; the bundle has sport=baseball"
+  },
+  {
+   "group": "unused",
+   "kind": "fix",
+   "bundle": "37254e0e-6881-45d1-9eae-93d1a1c0c283",
+   "name": "stadium",
+   "field": "tags",
+   "before": "stadium=football, stadium=soccer",
+   "after": "",
+   "why": "3 and 4 uses; the bundle has leisure=stadium"
+  },
+  {
+   "group": "unused",
+   "kind": "fix",
+   "bundle": "d67a2fc2-e4e4-424b-96df-a55c6c5bb75b",
+   "name": "Destination Sign",
+   "field": "tags",
+   "before": "street_sign=destination_sign",
+   "after": "",
+   "why": "no use"
+  },
+  {
+   "group": "unused",
+   "kind": "fix",
+   "bundle": "9fe0c87c-c5c9-477e-a8ec-da01976fee4f",
+   "name": "watermill",
+   "field": "tags",
+   "before": "man_made=mill AND generator:source=water",
+   "after": "",
+   "why": "generator:source=water has 1 use; the bundle has man_made=watermill"
+  },
+  {
+   "group": "split",
+   "kind": "split",
+   "bundle": "64421e79-ae3f-4eeb-a0ca-f0da5b4c16ae",
+   "name": "cable",
+   "before": "power tower|power pole|electricity tower|Utility Pole|Electrical Tower|energy pylon|grid tower|electricity mast|electric tower|telephone pole|electricity pole|catenary mast|catenary pole|catenary pylon|overhead wire mast|overhead line pole|power portal",
+   "after": "descriptors: power tower|power pole|electricity tower|utility pole|electrical tower|energy pylon|grid tower|electricity mast|electric tower|telephone pole|electricity pole|catenary mast|catenary pole|catenary pylon|overhead wire mast|overhead line pole|power portal\ntags: power=tower, power=pole, man_made=utility_pole, power=catenary_mast, power=portal\narea/point: point",
+   "check": [
+    "power=tower",
+    "power=pole",
+    "power=line"
+   ],
+   "why": "enhancer split candidate (old index 280). The power line bundle also holds the towers and poles (about 40 million nodes, against 3 million lines and cables), so 'power line' returns every pylon and 'pylon' every line"
+  },
+  {
+   "group": "split",
+   "kind": "split",
+   "bundle": "3be33ef8-056e-4725-8fbc-b1a3032d68e2",
+   "name": "airport",
+   "before": "airplane garage|hangar|aircraft shed|aviation depot|airplane storage",
+   "after": "descriptors: hangar|aircraft hangar|airplane garage|aircraft shed|aviation depot|airplane storage\ntags: aeroway=hangar, building=hangar\narea/point: area",
+   "check": [
+    "aeroway=hangar",
+    "building=hangar"
+   ],
+   "why": "enhancer split candidate (old index 2). The airport bundle also holds hangars (aeroway / building=hangar, 175,000 objects): 'hangar' returns whole airports and 'airport' every hangar"
+  },
+  {
+   "group": "split",
+   "kind": "split",
+   "bundle": "3be33ef8-056e-4725-8fbc-b1a3032d68e2",
+   "name": "airport",
+   "before": "runway|tarmac",
+   "after": "descriptors: runway|airport runway|taxiway|tarmac|airport apron\ntags: aeroway=runway, aeroway=taxiway, aeroway=apron\narea/point: area",
+   "check": [
+    "aeroway=runway",
+    "aeroway=taxiway",
+    "aeroway=apron"
+   ],
+   "why": "enhancer split candidate (old index 2). Runways, taxiways and aprons (410,000 ways) are parts of an airport, not airports; 'apron' alone is left out (a first trial sent clothing words such as 'skirts' to this bundle)"
+  },
+  {
+   "group": "source_file",
+   "kind": "fix",
+   "bundle": "",
+   "name": "",
+   "field": "source_file",
+   "before": "kid2-spot-datageneration/datageneration/data/SPOT_OSM-tag-bundles-UPDATED.csv, read as latin-1 when the live index was built",
+   "after": "build the live index from the bundle sheet itself (UTF-8), or read that CSV as cp1252",
+   "why": "lineage (session 1): the CSV's export already turned 2 non-breaking hyphens into '?', and reading it as latin-1 turned curly apostrophes into control characters; 9 descriptors in 7 bundles are spelled differently in the live index than in the sheet (data/work/bundles/lineage.md). Not a sheet change"
+  }
+ ],
+ "enhancer_verdicts": {
+  "merge 373+376": "rejected: train stations and tram or metro stops are different objects that users ask for apart ('metro station' is a frequent wrong user phrase: a session 5 input)",
+  "merge 149+151": "rejected: link roads are their own object; the motorway bundle already lists the motorway, trunk and primary links",
+  "merge 374+375": "rejected: a bus stop is not a bus station",
+  "merge 376+378": "rejected: tram or metro stops and ferry terminals are different transport modes",
+  "merge 459+464": "rejected: a general bundle (any place of worship) and a specific one (synagogue), the sheet's usual pattern",
+  "merge 159+160": "rejected: cycle lanes and bus lanes are different objects; the generic descriptor 'lane' leaves the bus lane bundle instead (a descriptor_remove row)",
+  "merge 373+378": "rejected: train stations and ferry terminals are different transport modes",
+  "split 280": "accepted: a split row (power towers and poles out of the power line bundle)",
+  "split 2": "accepted: two split rows (hangars; runways, taxiways and aprons out of the airport bundle)",
+  "split 522": "not proposed here: stadium, pitch and sports centre are different objects, but 'football field' is a frequent wrong user phrase, so session 5 should decide it with the demand data"
+ }
+}

@@ -8,3 +8,4 @@ tests/
 evaluation_results.*
 app.py
 README.md
+data/work/

@@ -9,6 +9,10 @@
 //   {"id": 4, "op": "call", "module": "src/lib/units.ts", "fn": "parseLength", "args": ["1,5 km"]}
 //       -> any function a module of src/lib/ exports, called with the args (the benchmark's
 //          layer-4 cases of the frontend's own logic, spotbench/cases/frontend.py)
+//   {"id": 5, "op": "summary", "spotQuery": ..., "chatQuery": ...}   -> summaryOf (src/lib/searchSummary.ts): the
+//          summary box as {pills, place, text} (the conversation suite, e2e/conversations.py)
+//   {"id": 6, "op": "searchResult", "data": <a /run-spot-query answer>}   -> what the frontend sends the chat next
+//          (searchResultOf, cleaned as the route does); {"op": "searchError", "status", "body"} for a failed search
 // Answer: {"id", "ok": true, "result", "fetches"} or {"id", "ok": false, "error", "errorClass",
 // "httpStatus", "fetches"}. "fetches" lists every HTTP call the code made (the tag search), with
 // status, time and body; "httpStatus" is what /api/transformSentence would answer (400 for a
@@ -70,12 +74,23 @@ globalThis.fetch = async (input, init = {}) => {
 const load = (file) => import(pathToFileURL(path.join(ROOT, file)).href);
 const conversion = await load("src/lib/chatQuery.server.ts");
 const chat = await load("src/lib/chat.ts");
+const summaryModule = await load("src/lib/searchSummary.ts");
+const resultModule = await load("src/lib/chatResult.ts");
+const errorsModule = await load("src/lib/apiErrors.ts");
 
 const OPS = {
   convert: (req) => conversion.chatQueryToSpotQuery(req.query),
   sync: (req) => chat.syncChatQuery(req.chatQuery, req.spotQuery),
   merge: (req) =>
     chat.mergeChatTurn({ current: req.current, sent: req.sent, received: req.received, imr: req.imr }),
+  summary: (req) => summaryModule.summaryOf({ spotQuery: req.spotQuery, chatQuery: req.chatQuery }),
+  searchResult: (req) => resultModule.cleanSearchResult(resultModule.searchResultOf(req.data)) ?? null,
+  searchError: (req) => {
+    const body = req.body;
+    const errorType = errorsModule.errorTypeOf(req.status, body, "unknownError");
+    const detail = body && typeof body.detail === "string" ? body.detail : undefined;
+    return resultModule.searchErrorOf(new errorsModule.ApiError({ errorType, detail, status: req.status }));
+  },
   call: async (req) => {
     const file = String(req.module || "");
     if (!/^src\/lib\/[A-Za-z0-9_.\/-]+\.tsx?$/.test(file) || file.includes("..")) {
