@@ -47,6 +47,7 @@ def test_parse_results_dedupes_bundles():
 
 
 def test_remote_note_says_what_spot_will_search(monkeypatch):
+    monkeypatch.setenv("SPOT_TAG_CANDIDATES", "off")      # the note of before the tag candidates (test_tag_candidates.py)
     with_remote(monkeypatch, {"a": parse_results(REAL_RESPONSE_FOR_A)})
     notes = descriptors_module.notes_for({"entities": [{"id": 0, "name": "a", "type": "nwr"}]})
     assert len(notes) == 1
@@ -58,6 +59,14 @@ def test_remote_exact_descriptor_and_empty_results(monkeypatch):
     notes = descriptors_module.notes_for({"entities": [
         {"id": 0, "name": "boozer", "type": "nwr"}, {"id": 1, "name": "zzqx", "type": "nwr"}]})
     assert len(notes) == 1 and "finds nothing" in notes[0] and "tell the user" in notes[0]
+
+
+def test_a_word_the_tag_search_cannot_place_may_be_another_language(monkeypatch):
+    # The tag search says "no match" for an everyday word in another language too; the note asks
+    # for SPOT's English word, and still for the user's spelling of a brand or name
+    with_remote(monkeypatch, {"zzqx": ()})
+    [note] = descriptors_module.notes_for({"entities": [{"id": 0, "name": "zzqx", "type": "nwr"}]})
+    assert "another language" in note and "English" in note and "brand:" in note
 
 
 def test_known_names_and_brands_skip_the_api(monkeypatch):
@@ -88,6 +97,7 @@ def test_tag_search_client_caches_and_backs_off(monkeypatch):
             return json.dumps(REAL_RESPONSE_FOR_A).encode()
 
     def fake_urlopen(url, timeout):
+        url = getattr(url, "full_url", url)   # a Request since the service token
         calls.append(url)
         if "fail" in url:
             raise OSError("network down")
@@ -265,7 +275,8 @@ def test_message_scan_splits_words_written_as_one():
     assert found.objects == [("fire hose", "firehose"), ("train station", "trainstation")]
 
 
-def test_note_for_an_unknown_name_keeps_the_users_word():
+def test_note_for_an_unknown_name_keeps_the_users_word(monkeypatch):
+    monkeypatch.setenv("SPOT_TAG_CANDIDATES", "off")      # the note of before the tag candidates (test_tag_candidates.py)
     from spot_chat.descriptors import remote_entity_note
     from spot_chat.tag_search import Match
     matches = (Match("tower", ("tower", "steeple"), "1", 0.9),)

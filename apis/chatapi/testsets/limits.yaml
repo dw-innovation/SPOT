@@ -76,24 +76,63 @@ cases:
 # --- Arrangements that are not "within" or "contains" -----------------------------------------
 
 - id: arrangement-intersection
-  group: arrangement
+  group: shapes
   message: the corner of Hauptstraße and Bahnhofstraße in Freiburg
   expect:
-    limitations: [arrangement]
+    limitations: []
     query:
       area: {type: area, value: Freiburg}
       entities:
         - {id: 0, name: street, type: nwr, properties: [{name: name, operator: "~", value: Hauptstraße}]}
         - {id: 1, name: street, type: nwr, properties: [{name: name, operator: "~", value: Bahnhofstraße}]}
-      relations: [{source: 0, target: 1, type: distance, value: 50 m}]
+      relations: [{source: 0, target: 1, type: intersects}]
+- id: shapes-crossing-river
+  group: shapes
+  message: streets that cross a river in Ghent
+  expect:
+    limitations: []
+    query:
+      area: {type: area, value: Ghent}
+      entities: [{id: 0, name: street, type: nwr}, {id: 1, name: river, type: nwr}]
+      relations: [{source: 0, target: 1, type: intersects}]
+- id: shapes-bridge-over
+  group: shapes
+  message: bridges over a railway in Leeds
+  expect:
+    limitations: []
+    query:
+      area: {type: area, value: Leeds}
+      entities: [{id: 0, name: bridge, type: nwr}, {id: 1, name: railway, type: nwr}]
+      relations: [{source: 0, target: 1, type: intersects}]
+- id: shapes-along
+  group: shapes
+  message: cafes within 300 m along the Ahr
+  expect:
+    limitations: []
+    query:
+      area: {type: along, value: Ahr, radius: 300 m}
+      entities: [{id: 0, name: cafe, type: nwr}]
+- id: shapes-pedestrian-crossing-is-an-object
+  group: shapes
+  message: pedestrian crossings in Siegburg
+  expect:
+    limitations: []
+    query:
+      area: {type: area, value: Siegburg}
+      entities: [{id: 0, name: pedestrian crossing, type: nwr}]
 - id: arrangement-same-street
   group: arrangement
   message: a cafe and a book shop on the same street in Ghent
   expect: {query: any, limitations: [arrangement]}
-- id: arrangement-between
-  group: arrangement
+- id: shapes-between
+  group: shapes
   message: a fountain between a church and a museum in Siena
-  expect: {query: any, limitations: [arrangement]}
+  expect:
+    limitations: []
+    query:
+      area: {type: area, value: Siena}
+      entities: [{id: 0, name: fountain, type: nwr}, {id: 1, name: church, type: nwr}, {id: 2, name: museum, type: nwr}]
+      relations: [{source: 0, target: 1, type: distance, value: 250 m}, {source: 0, target: 2, type: distance, value: 250 m}]
 - id: arrangement-facing
   group: arrangement
   message: a hotel facing a lake in Como
@@ -159,19 +198,28 @@ cases:
   group: alternatives
   message: a bakery or a supermarket near a tram stop in Basel
   expect:
-    limitations: [alternatives]
+    limitations: []
     query:
       area: {type: area, value: Basel}
-      entities: [{id: 0, name: bakery, type: nwr}, {id: 1, name: tram stop, type: nwr}]
+      entities: [{id: 0, name: bakery, alternatives: [supermarket], type: nwr}, {id: 1, name: tram stop, type: nwr}]
       relations: [{source: 0, target: 1, type: distance, value: 250 m}]
 - id: alternatives-either
   group: alternatives
   message: either a hostel or a campsite in Split
   expect:
-    limitations: [alternatives]
+    limitations: []
     query:
       area: {type: area, value: Split}
-      entities: [{id: 0, name: hostel, type: nwr}]
+      entities: [{id: 0, name: hostel, alternatives: [campsite], type: nwr}]
+- id: alternatives-plural
+  group: alternatives
+  message: cafes or bars close to a park in Vienna
+  expect:
+    limitations: []
+    query:
+      area: {type: area, value: Vienna}
+      entities: [{id: 0, name: cafe, alternatives: [bar], type: nwr}, {id: 1, name: park, type: nwr}]
+      relations: [{source: 0, target: 1, type: distance, value: 100 m}]
 
 # --- Superlatives and counts ------------------------------------------------------------------
 
@@ -204,7 +252,7 @@ cases:
 
 - id: attribute-hours
   group: unsupported_attribute
-  message: restaurants in Lisbon that are still open after 11 pm
+  message: restaurants in Lisbon that are open until midnight
   expect:
     limitations: [unsupported_attribute]
     query:
@@ -278,7 +326,7 @@ cases:
 
 - id: capability-hours
   group: capability_question
-  message: Can I search by opening hours?
+  message: Can I search for places that are open until midnight?
   expect: {query: unchanged, max_tool_calls: 0, reply_matches: "\\b(no|not|cannot)\\b|n['’]t\\b"}
 - id: capability-nearest
   group: capability_question
