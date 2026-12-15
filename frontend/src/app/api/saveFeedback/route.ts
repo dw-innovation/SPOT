@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import shortUUID from "short-uuid";
 
+import { anonymizeUser } from "@/lib/anonymizeUser";
 import { authOptions } from "@/lib/auth";
+import { readConsent, requestConsent } from "@/lib/consent.server";
 import { connectToDatabase } from "@/lib/db";
 import { pruneAfterWrite } from "@/lib/diskLimit";
 import { cleanReasons } from "@/lib/interface36";
@@ -55,10 +57,15 @@ export async function POST(req: NextRequest) {
   // Parse the request payload
   const payload = await req.json();
 
-  // Construct the data object to be inserted into the database
+  // The thumbs are always kept. The share link (the sentence and the search)
+  // and the comment are what the user typed: kept only with the agreement
+  // and the record says which, as the request records do.
+  const consent = requestConsent(await readConsent(anonymizeUser(session)), req.headers);
   const data = {
     id: id,
-    feedback: payload,
+    feedback: feedbackRecord(payload, consent.agreed),
+    consent: consent.agreed,
+    consentVersion: consent.version,
     date: new Date(),
   };
 

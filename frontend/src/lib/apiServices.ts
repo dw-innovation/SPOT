@@ -231,7 +231,7 @@ export const trackError = async (
   try {
     const response = await fetch("/api/trackError", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...browserConsentHeaders() },
       body: JSON.stringify({
         route: typeof window !== "undefined" ? window.location.pathname : undefined,
         ...payload,

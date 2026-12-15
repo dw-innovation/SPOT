@@ -1,6 +1,7 @@
 import pluralize from "pluralize";
 
 import { COLOUR_BUNDLES } from "@/lib/const/spotColours";
+import { msLeft, tagSearchTimeoutMs, TagSearchUnavailableError } from "@/lib/upstreamTimeout";
 import { ChatEntity, ChatProperty, ChatQuery } from "@/types/chatQuery";
 import { Edge, Filter, FilterNode, SpotQuery } from "@/types/spotQuery";
 
@@ -19,7 +20,14 @@ export class ChatQueryConversionError extends Error {}
 const TAG_SEARCH_URL =
   process.env.SPOT_TAG_SEARCH_URL || "https://tags.findthatspot.io/api/search";
 
-const searchTag = async (word: string): Promise<TagSearchResult[]> => {
+// The time the whole conversion may take: set per call of chatQueryToSpotQuery (a deadline, Date.now()).
+const searchTag = async (word: string, deadline?: number): Promise<TagSearchResult[]> => {
+  // A lookup waits at most its own limit and at most what is left of the route's budget.
+  const own = tagSearchTimeoutMs();
+  const wait = deadline === undefined ? own : Math.min(own, msLeft(deadline));
+  if (wait <= 0) {
+    throw new TagSearchUnavailableError("The time for this request ran out before the tag search was asked");
+  }
   const params = new URLSearchParams({ word, limit: "1", detail: "false" });
   const response = await fetch(`${TAG_SEARCH_URL}?${params}`);
   if (!response.ok) {
@@ -39,9 +47,10 @@ const colourValues = (colour: string): string[] => {
 const isFilter = (node: FilterNode): node is Filter => "key" in node;
 
 const buildPropertyFilter = async (
-  property: ChatProperty
+  property: ChatProperty,
+  deadline?: number
 ): Promise<FilterNode> => {
-  const [result] = await searchTag(property.name);
+  const [result] = await searchTag(property.name, deadline);
   const block = result?.imr?.[0];
   if (!block) {
     throw new ChatQueryConversionError(
@@ -109,7 +118,8 @@ const displayName = (name: string) => {
 };
 
 export const chatQueryToSpotQuery = async (
-  query: ChatQuery
+  query: ChatQuery,
+  deadline?: number
 ): Promise<SpotQuery> => {
   const area: SpotQuery["area"] =
     query.area.type === "area"

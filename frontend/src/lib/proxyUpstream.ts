@@ -61,6 +61,7 @@ export const proxyUpstream = async ({
       spotQuery,
       requestId,
       userId: anonymizeUser(session),
+      consent,
     });
 
   try {
