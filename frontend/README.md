@@ -110,7 +110,9 @@ Copy `.env.example` to `.env.local` and fill it in, or pull the real values with
 | `NEXT_PUBLIC_PROTOMAPS_LANG` | Basemap label language (e.g. `en`, `de`). |
 | `NEXT_PUBLIC_TOMTOM_KEY` | TomTom key for the satellite tile layer. |
 | `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | Google Maps key for the Street View pane. |
-| `NEXT_PUBLIC_NOMINATIM_API` | Nominatim endpoint for address search. |
+| `NOMINATIM_API` | Nominatim endpoint for the area lookups, called by the app's server (`/api/areas`; signed-in users only, cached for an hour, at most one call per second per instance, a User-Agent); falls back to `NEXT_PUBLIC_NOMINATIM_API`. |
+| `GEOCODER` | `maptiler` (default, needs `MAPTILER_KEY`) or `nominatim`: `/api/geocode` (the address box and "show me X" in the chat) then asks Nominatim (`NOMINATIM_API`) through the app's server, cached and paced to one call a second, and answers in the same shape. For a deployment without a MapTiler key. |
+| `NEXT_PUBLIC_NOMINATIM_API` | The older name of `NOMINATIM_API` (the browser no longer calls Nominatim). |
 | `NEXT_PUBLIC_TAG_INFO_API` | taginfo endpoint used for OSM tag autocomplete. |
 | `NEXT_PUBLIC_MATOMO_URL`, `NEXT_PUBLIC_MATOMO_SITE_ID` | Matomo analytics: off for every user until they switch it on in the privacy text (an older stored "on" is reset once); events carry fixed names only, never what the user typed, session, area or place names. |
 

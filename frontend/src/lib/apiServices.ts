@@ -1,5 +1,6 @@
 import { readApiError, UNKNOWN_ERROR } from "@/lib/apiErrors";
 import { CONSENT_HEADER } from "@/lib/consent";
+import { areaCandidates } from "@/lib/geocoding";
 import { newRequestId, REQUEST_ID_HEADER } from "@/lib/requestContext";
 import useConsentStore from "@/stores/useConsentStore";
 import { ChatMessage, ChatQuery, ChatTurnResponse } from "@/types/chatQuery";
@@ -125,27 +126,32 @@ export const validateSpotQuery = async (
   return response.json();
 };
 
-export const fetchAreas = async (area: string): Promise<NominatimArea[]> => {
-  const params = new URLSearchParams({
-    q: area,
-    format: "json",
-    polygon_geojson: "1",
-    "accept-language": "en",
-  });
+// Through the app's server (/api/areas caches, paces and identifies
+// the lookups; the browser called Nominatim itself).
+export const searchNominatim = async (q: string): Promise<NominatimPlace[]> => {
+  const params = new URLSearchParams({ q });
 
-  const response = await fetch(
-    `${process.env.NEXT_PUBLIC_NOMINATIM_API}?${params}`
-  );
+  const response = await fetch(`/api/areas?${params}`);
   if (!response.ok) {
     throw new Error("Failed to fetch areas");
   }
+  return response.json();
+};
 
-  const data = await response.json();
-  // Nominatim returns points and lines too; only areas can become a search area.
-  return (data as NominatimPlace[]).filter(
-    (item): item is NominatimArea =>
-      item.geojson?.type === "Polygon" || item.geojson?.type === "MultiPolygon"
-  );
+// Nominatim asks for at most one request per second; a second lookup (a
+// settlement known only as a point) waits that long.
+export const NOMINATIM_PAUSE_MS = 1000;
+
+/** The search areas for an area name, most likely first (lib/geocoding.ts). */
+export const fetchAreas = async (
+  area: string,
+  pauseMs: number = NOMINATIM_PAUSE_MS
+): Promise<NominatimArea[]> => {
+  const results = await searchNominatim(area);
+  return areaCandidates(area, results, async (q) => {
+    await new Promise((resolve) => setTimeout(resolve, pauseMs));
+    return searchNominatim(q);
+  });
 };
 
 export const getSession = async (id: string) => {
