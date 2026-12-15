@@ -1,5 +1,5 @@
 import L from "leaflet";
-import { createRoot } from "react-dom/client";
+import { createRoot, Root } from "react-dom/client";
 
 import Popup from "@/components/map/Popup";
 import { Set } from "@/types/stores/ResultsStore.interface";
@@ -153,13 +153,40 @@ export const onEachFeature = (
   );
 };
 
-const bindPopupToLayer = (feature: GeoJSON.Feature, layer: L.Layer) => {
-  const popupContainer = document.createElement("div");
-  const root = createRoot(popupContainer);
+type PopupDeps = {
+  createContainer: () => HTMLElement;
+  createRoot: (container: HTMLElement) => Pick<Root, "render" | "unmount">;
+};
+
+const browserPopupDeps: PopupDeps = {
+  createContainer: () => document.createElement("div"),
+  createRoot,
+};
+
+/**
+ * Binds a result's popup. Its React root is made when the popup opens and
+ * unmounted when it closes (also when the layer goes), so the results layer
+ * no longer keeps one root per feature that is never cleaned up.
+ */
+export const bindPopupToLayer = (
+  feature: GeoJSON.Feature,
+  layer: L.Layer,
+  deps: PopupDeps = browserPopupDeps
+) => {
+  const popupContainer = deps.createContainer();
+  let root: Pick<Root, "render" | "unmount"> | null = null;
 
   layer.bindPopup(popupContainer, { maxWidth: 400 });
 
   layer.on("popupopen", () => {
+    root ??= deps.createRoot(popupContainer);
     root.render(<Popup feature={feature} />);
+  });
+  layer.on("popupclose", () => {
+    const closing = root;
+    root = null;
+    // Unmounting during React's own render is not allowed; Leaflet may close
+    // a popup from inside one (a new layer replacing the old).
+    if (closing) queueMicrotask(() => closing.unmount());
   });
 };
