@@ -1,18 +1,33 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { SendHorizontalIcon } from "lucide-react";
-import React, { KeyboardEvent, useEffect, useRef, useState } from "react";
+import { KeyboardEvent, useEffect, useRef, useState } from "react";
 import ReactMarkdown, { Components } from "react-markdown";
 
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { fetchChatTurn, validateSpotQuery } from "@/lib/apiServices";
-import { mergeChatTurn, syncChatQuery } from "@/lib/chat";
+import { errorLine } from "@/lib/apiErrors";
+import { fetchChatTurn, sendFlagReport, validateSpotQuery } from "@/lib/apiServices";
+import { clearLastSearch, mergeChatTurn, needsAreaLookup, syncChatQuery } from "@/lib/chat";
+import { FLAG_TEXT } from "@/lib/consent";
+import { helpCardFor } from "@/lib/helpCard";
+import { pickMessage } from "@/lib/interface36";
+import { searchBox } from "@/lib/mapBounds";
+import { chatTurnSignal, currentRun, isCurrentRun, isStopped, startNewChat } from "@/lib/searchControl";
+import { sendSignal } from "@/lib/signals";
 import { trackAction } from "@/lib/utils";
 import useChatStore from "@/stores/useChatStore";
 import useGlobalStore from "@/stores/useGlobalStore";
 import useMapStore from "@/stores/useMapStore";
 import useSpotQueryStore from "@/stores/useSpotQueryStore";
-import { ChatMessage } from "@/types/chatQuery";
+import { ChatMessage, ChatRefusal } from "@/types/chatQuery";
 
 import SearchFlow from "./SearchFlow";
 import SearchStatusBar from "./SearchStatusBar";
@@ -54,28 +69,139 @@ const Bubble = ({ message }: { message: ChatMessage }) =>
     </div>
   );
 
+// A declined message: for self-harm a calm card with
+// the helpline directory and tap-to-call numbers, not styled as an error, on
+// every reply of the closed chat; for a harmful purpose a notice that the
+// chat is closed. The fixed texts are English.
+// "Flagged by mistake?": the message was not stored; the user may send this one message
+// to the team. Nothing is sent before the second click ("Send this message").
+const FlagByMistake = ({ refusal, message }: { refusal: ChatRefusal; message: string }) => {
+  const [step, setStep] = useState<"closed" | "asking" | "sending" | "sent" | "failed">("closed");
+  if (!message) return null;
+  if (step === "sent") return <p className="mt-2 text-xs" role="status">{FLAG_TEXT.sent}</p>;
+  if (step === "closed") {
+    return (
+      <Button type="button" variant="ghost" size="sm" className="mt-1" onClick={() => setStep("asking")}>
+        {FLAG_TEXT.ask}
+      </Button>
+    );
+  }
+  const send = () => {
+    setStep("sending");
+    sendFlagReport({ message, refusal }).then(
+      () => setStep("sent"),
+      () => setStep("failed")
+    );
+  };
+  return (
+    <div className="mt-2 text-xs">
+      <p>{FLAG_TEXT.explain}</p>
+      {step === "failed" && <p role="alert" className="text-red-600">{FLAG_TEXT.failed}</p>}
+      <div className="flex gap-2 mt-1">
+        <Button type="button" variant="outline" size="sm" disabled={step === "sending"} onClick={send}>
+          {FLAG_TEXT.send}
+        </Button>
+        <Button type="button" variant="ghost" size="sm" disabled={step === "sending"} onClick={() => setStep("closed")}>
+          {FLAG_TEXT.cancel}
+        </Button>
+      </div>
+      <p className="italic text-gray-500">{FLAG_TEXT.draft}</p>
+    </div>
+  );
+};
+
+const HelpCardView = ({
+  refusal,
+  onReset,
+  lastMessage,
+}: {
+  refusal: ChatRefusal | null;
+  onReset: () => void;
+  lastMessage: string;
+}) => {
+  const card = helpCardFor(refusal);
+  if (card.kind === "none") return null;
+  if (card.kind === "support") {
+    return (
+      <section
+        aria-label="Help is available"
+        lang="en"
+        className="self-stretch p-3 text-sm border rounded-md border-sky-300 bg-sky-50"
+      >
+        <p className="font-semibold">You do not have to face this alone.</p>
+        {card.helplines.length > 0 && (
+          <ul className="mt-2 flex flex-col gap-1">
+            {card.helplines.map((line) => (
+              <li key={`${line.name}-${line.phone}`}>
+                {line.name}:{" "}
+                {line.href ? (
+                  <a href={line.href} className="font-semibold underline">
+                    {line.phone}
+                  </a>
+                ) : (
+                  <span className="font-semibold">{line.phone}</span>
+                )}
+                {line.note ? ` (${line.note})` : ""}
+              </li>
+            ))}
+          </ul>
+        )}
+        {card.url && (
+          <p className="mt-2">
+            <a href={card.url} target="_blank" rel="noopener noreferrer" className="font-semibold underline">
+              Find a helpline in your country
+            </a>
+          </p>
+        )}
+        <Button type="button" variant="ghost" size="sm" className="mt-2" onClick={onReset}>
+          Start a new chat
+        </Button>
+        {refusal && <FlagByMistake key={lastMessage} refusal={refusal} message={lastMessage} />}
+      </section>
+    );
+  }
+  return (
+    <section
+      aria-label="This chat is closed"
+      lang="en"
+      className="self-stretch p-3 text-sm border rounded-md border-gray-300 bg-gray-50"
+    >
+      <p>This chat is closed. You can start a new search at any time.</p>
+      <Button type="button" variant="outline" size="sm" className="mt-2" onClick={onReset}>
+        Start a new chat
+      </Button>
+    </section>
+  );
+};
+
 // Refines the current search in a conversation with the SPOT Chat API. The
 // first message comes from the input stepper; every later one edits the
 // query, and the map is updated through the stepper's last steps.
 const ChatPanel = () => {
   const history = useChatStore((state) => state.history);
   const chatQuery = useChatStore((state) => state.chatQuery);
+  const refusal = useChatStore((state) => state.refusal);
+  const locked = refusal?.locked === true;
   const setChat = useChatStore((state) => state.setChat);
-  const resetChat = useChatStore((state) => state.reset);
   const setSpotQuery = useSpotQueryStore((state) => state.setSpotQuery);
-  const setNaturaLanguageSentence = useSpotQueryStore(
-    (state) => state.setNaturaLanguageSentence
-  );
   const goToStep = useGlobalStore((state) => state.goToStep);
   const setSearchActive = useGlobalStore((state) => state.setSearchActive);
+
+  // The message the card is about: the user's last one (kept in the history, never stored by SPOT).
+  const lastUserMessage = [...history].reverse().find((m) => m.role === "user")?.content ?? "";
 
   const [inputValue, setInputValue] = useState("");
   const [error, setError] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const [confirmingNewChat, setConfirmingNewChat] = useState(false);
 
   const { mutate, isPending, variables } = useMutation({
-    mutationFn: fetchChatTurn,
-    onSuccess: async (data, sent) => {
+    // Each turn belongs to the run it started in: once the user stops it or starts a new chat, its answer is
+    // dropped instead of writing the old conversation back (searchControl).
+    onMutate: () => currentRun(),
+    mutationFn: (turn: Parameters<typeof fetchChatTurn>[0]) => fetchChatTurn({ ...turn, signal: chatTurnSignal() }),
+    onSuccess: async (data, sent, started) => {
+      if (!isCurrentRun(started)) return;
       setError(null);
       if (!data.changed || !sent.query) {
         setChat(data.history, data.query);
@@ -93,41 +219,83 @@ const ChatPanel = () => {
         const { bounds } = useMapStore.getState();
         spotQuery.area = {
           type: "bbox",
-          bbox: [bounds[0][1], bounds[0][0], bounds[1][1], bounds[1][0]],
+          bbox: searchBox(bounds),
         };
       }
 
       try {
-        await validateSpotQuery(spotQuery);
-      } catch {
-        setError("The new query could not be validated. Try rephrasing.");
+        await validateSpotQuery(spotQuery, sent.message);
+      } catch (e) {
+        if (isCurrentRun(started)) setError(`The new query could not be validated. Try rephrasing. (${errorLine(e)})`);
         return;
       }
+      if (!isCurrentRun(started)) return;
 
-      setChat(data.history, data.query);
+      // The state before this change, for "Undo".
+      useChatStore.getState().setPrevious({ history, chatQuery: sent.query, spotQuery: current });
+      // The changed search replaces the old one at once: its "no results" line, its dots and the marker of a
+      // place shown before go, and the summary shows the new query (setChat clears the line).
+      clearLastSearch();
+      setChat(data.history, data.query, null, data.model);
       setSpotQuery(spotQuery);
       // A new area has to be picked again; otherwise just rerun the query.
       goToStep(
-        areaChanged && spotQuery.area.type === "area"
+        areaChanged && needsAreaLookup(spotQuery.area)
           ? "areaSelector"
           : "mapQuery"
       );
       setSearchActive(true);
     },
-    onError: (e) => setError(e.message),
+    onError: (e, sent, started) => {
+      // Stopped with the X: the message goes back into the box, to be changed and sent again.
+      if (isStopped(e)) {
+        setInputValue((value) => value || sent.message);
+        return;
+      }
+      if (started !== undefined && isCurrentRun(started)) setError(errorLine(e));
+    },
   });
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
   }, [history, isPending]);
 
-  const send = () => {
-    const message = inputValue.trim();
-    if (!message || isPending || !chatQuery) return;
-    trackAction("chat", "message", message);
+  const send = (text?: string) => {
+    const message = (text ?? inputValue).trim();
+    if (!message || isPending || !chatQuery || locked) return;
+    // Never the message itself: Matomo gets no free text.
+    trackAction("chat", "message");
     const { spotQuery } = useSpotQueryStore.getState();
-    mutate({ message, query: syncChatQuery(chatQuery, spotQuery), history });
-    setInputValue("");
+    // What the last search found goes along while the search is still the one it ran for.
+    const { searchResult } = useChatStore.getState();
+    mutate({
+      message,
+      query: syncChatQuery(chatQuery, spotQuery),
+      history,
+      ...(searchResult && searchResult.forQuery === JSON.stringify(spotQuery)
+        ? { searchResult: searchResult.result }
+        : {}),
+    });
+    if (text === undefined) setInputValue("");
+  };
+
+  const queryClient = useQueryClient();
+  const candidates = useChatStore((state) => state.candidates);
+  const previous = useChatStore((state) => state.previous);
+
+  // Undo the last change of the chat; counted as a signal (no text).
+  const undo = () => {
+    if (!previous || isPending) return;
+    sendSignal("undo");
+    setChat(previous.history, previous.chatQuery, null);
+    useChatStore.getState().setPrevious(null);
+    useChatStore.getState().setCandidates([]);
+    // The search of that state was run before: its cached answer would end the step without a change, so
+    // it is asked again.
+    queryClient.removeQueries({ queryKey: ["osmData", JSON.stringify(previous.spotQuery)] });
+    setSpotQuery(previous.spotQuery);
+    goToStep("mapQuery");
+    setSearchActive(true);
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -137,19 +305,46 @@ const ChatPanel = () => {
     }
   };
 
+  // "New search" forgets everything: the conversation, the query the next message would be sent with, the
+  // results on the map and any request still running (the user's demo test, 30 Nov 2026).
   const startOver = () => {
-    resetChat();
-    setNaturaLanguageSentence("");
+    setConfirmingNewChat(false);
+    startNewChat(queryClient);
   };
 
   return (
     <div className="flex flex-col flex-1 min-h-0 gap-2">
       <div className="flex items-center justify-between shrink-0">
         <h3 className="text-lg font-semibold">Your search</h3>
-        <Button variant="ghost" size="sm" onClick={startOver}>
-          New search
-        </Button>
+        <div className="flex gap-1">
+          {previous && (
+            <Button variant="ghost" size="sm" onClick={undo} disabled={isPending}>
+              Undo
+            </Button>
+          )}
+          <Button variant="ghost" size="sm" onClick={() => setConfirmingNewChat(true)}>
+            New search
+          </Button>
+        </div>
       </div>
+      <Dialog open={confirmingNewChat} onOpenChange={setConfirmingNewChat}>
+        <DialogContent className="sm:max-w-[425px] z-[20000]">
+          <DialogHeader>
+            <DialogTitle>Start a new search?</DialogTitle>
+            <DialogDescription>
+              This discards the current conversation, the search and its results on the map.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button type="button" variant="outline" onClick={() => setConfirmingNewChat(false)}>
+              Keep this search
+            </Button>
+            <Button type="button" onClick={startOver}>
+              Discard and start new
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <div className="shrink-0">
         <SearchSummary />
       </div>
@@ -164,6 +359,27 @@ const ChatPanel = () => {
         {isPending && variables && (
           <Bubble message={{ role: "user", content: variables.message }} />
         )}
+        {!isPending && candidates.length > 0 && !locked && (
+          <div className="flex flex-col gap-1 self-start" data-testid="candidate-options">
+            {candidates.map((item) => (
+              <div key={item.entity} className="flex flex-wrap items-center gap-1 text-xs">
+                <span>{item.name}?</span>
+                {item.options.map((option) => (
+                  <Button
+                    key={option}
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => send(pickMessage(item.name, option))}
+                  >
+                    {option}
+                  </Button>
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
+        {!isPending && <HelpCardView refusal={refusal} onReset={startOver} lastMessage={lastUserMessage} />}
         </div>
       </div>
       {error && <p className="text-sm text-red-600 shrink-0">{error}</p>}
@@ -183,8 +399,8 @@ const ChatPanel = () => {
           type="button"
           size="icon"
           className="w-10 h-10 transition-transform rounded-full shadow-md shrink-0 hover:scale-105 active:scale-95 disabled:shadow-none"
-          onClick={send}
-          disabled={isPending || !inputValue.trim()}
+          onClick={() => send()}
+          disabled={isPending || locked || !inputValue.trim()}
           aria-label="Send"
         >
           <SendHorizontalIcon className="w-5 h-5" />

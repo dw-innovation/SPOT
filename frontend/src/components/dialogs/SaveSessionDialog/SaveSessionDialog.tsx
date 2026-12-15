@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import useStrings from "@/lib/contexts/useStrings";
+import { searchBox } from "@/lib/mapBounds";
 import { cn, trackAction } from "@/lib/utils";
 import useGlobalStore from "@/stores/useGlobalStore";
 import useMapStore from "@/stores/useMapStore";
@@ -39,7 +40,7 @@ const SaveSessionDialog = () => {
     sessionDescription: string
   ) => {
     if (sessions.find((session) => session.name === sessionName)) return;
-    trackAction("session", "save", sessionName);
+    trackAction("session", "save");
     try {
       const date = new Date();
 
@@ -51,7 +52,7 @@ const SaveSessionDialog = () => {
           ...spotQueryState.spotQuery,
           area: {
             type: "bbox" as const,
-            bbox: [bounds[0][1], bounds[0][0], bounds[1][1], bounds[1][0]],
+            bbox: searchBox(bounds),
           },
         },
       };

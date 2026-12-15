@@ -66,6 +66,7 @@ const LayerSelector = () => {
               className="h-10 p-0 shadow-lg aspect-square"
               onClick={handleSelectorTriggerClick}
               ref={triggerRef}
+              aria-label="Choose the base map"
             >
               <LayersIcon />
             </Button>

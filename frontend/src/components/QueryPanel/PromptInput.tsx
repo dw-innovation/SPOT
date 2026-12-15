@@ -1,8 +1,12 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { SearchIcon } from "lucide-react";
-import React, { KeyboardEvent, useEffect, useState } from "react";
+import { KeyboardEvent, useEffect, useState } from "react";
 
+import ConsentGate, { useConsentAnswer } from "@/components/Consent";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { CANT_DO_LINE } from "@/lib/interface36";
+import { searchDisabled, transformQueryKey } from "@/lib/promptInput";
 import { cn, trackAction } from "@/lib/utils";
 import useGlobalStore from "@/stores/useGlobalStore";
 import useSpotQueryStore from "@/stores/useSpotQueryStore";
@@ -28,19 +32,27 @@ const PromptInput = () => {
   const resetSteps = useGlobalStore((state) => state.resetSteps);
   const nextStep = useGlobalStore((state) => state.nextStep);
   const setSearchActive = useGlobalStore((state) => state.setSearchActive);
+  const searchActive = useGlobalStore((state) => state.searchActive);
+  const queryClient = useQueryClient();
 
   const [inputValue, setInputValue] = useState(naturalLanguageSentence);
+  // No message before the user has answered whether what they type is stored.
+  const { agreed, ready } = useConsentAnswer();
+  const unanswered = agreed === null;
 
   useEffect(() => {
     setInputValue(naturalLanguageSentence);
   }, [naturalLanguageSentence]);
 
   const search = (sentence: string) => {
-    if (!sentence.trim()) return;
+    if (unanswered || searchDisabled(sentence, searchActive)) return;
+    // The same sentence again is a new search, not the cached answer.
+    queryClient.removeQueries({ queryKey: transformQueryKey(sentence) });
     resetSteps();
     nextStep();
     setSearchActive(true);
-    trackAction("promptInput", "search", sentence);
+    // Never the sentence itself: Matomo gets no free text.
+    trackAction("promptInput", "search");
     setNaturaLanguageSentence(sentence);
   };
 
@@ -51,8 +63,7 @@ const PromptInput = () => {
     }
   };
 
-  const isDisabled =
-    inputValue === naturalLanguageSentence || inputValue.trim() === "";
+  const isDisabled = unanswered || searchDisabled(inputValue, searchActive);
 
   return (
     <div className="flex flex-col flex-1 min-h-0 gap-3">
@@ -65,18 +76,23 @@ const PromptInput = () => {
           Describe what you are looking for and how the places relate to each
           other. For example:
         </p>
+        <p className="text-xs text-gray-500" data-testid="cant-do">
+          {CANT_DO_LINE}
+        </p>
         {EXAMPLES.map((example) => (
           <button
             key={example}
             type="button"
             onClick={() => search(example)}
-            className="px-3 py-2 text-sm text-left text-gray-700 transition-colors border border-gray-200 rounded-md hover:border-gray-400 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            disabled={unanswered}
+            className="px-3 py-2 text-sm text-left text-gray-700 transition-colors border border-gray-200 rounded-md hover:border-gray-400 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {example}
           </button>
         ))}
       </div>
 
+      {unanswered && ready && <ConsentGate />}
       <div className="flex flex-col gap-2 shrink-0 empty:hidden">
         <SearchFlow />
         <SearchStatusBar />
@@ -88,6 +104,8 @@ const PromptInput = () => {
           value={inputValue}
           onKeyDown={handleKeyPress}
           rows={3}
+          maxLength={2000}
+          aria-label="Describe your search"
         />
         <Button
           onClick={() => search(inputValue)}

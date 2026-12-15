@@ -7,6 +7,7 @@ import React, { useEffect } from "react";
 import AceEditor from "react-ace";
 
 import { Button } from "@/components/ui/button";
+import { sendSignal } from "@/lib/signals";
 import useSpotQueryStore from "@/stores/useSpotQueryStore";
 
 type Props = {
@@ -31,6 +32,7 @@ const SpotQueryEditor = ({ setOpen }: Props) => {
     try {
       const parsedValue = JSON.parse(stringifiedSpotQuery);
       setSpotQuery(parsedValue);
+      sendSignal("handEdit");
       setOpen();
     } catch (e) {
       if (e instanceof Error) {
