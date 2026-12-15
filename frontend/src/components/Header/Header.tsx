@@ -4,7 +4,6 @@ import { HamburgerMenuIcon } from "@radix-ui/react-icons";
 import { useSession } from "next-auth/react";
 
 import SpotLogo from "@/assets/icons/SpotLogo";
-// import SpotSelector from "@/components/SpotSelector";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -53,7 +52,6 @@ const Header = () => {
           Geospatial search for OpenStreetMap
         </h2>
         <div className="items-start hidden gap-2 md:flex">
-          {/* <SpotSelector /> */}
           <MenuItems />
         </div>
         <div className="flex items-start gap-2 md:hidden">
