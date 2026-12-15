@@ -1,0 +1,112 @@
+cases:
+- id: lo-01
+  group: location-only
+  turns:
+    - user: "50.7351, 7.0913"
+      expect: {query: empty, focus: true, results: none}
+    - user: pharmacies within 300 m of that spot
+      expect:
+        query:
+          area: {type: circle, value: "50.7351, 7.0913", radius: 300 m}
+          entities: [{id: 0, name: pharmacy, type: nwr}]
+- id: lo-02
+  group: location-only
+  turns:
+    - user: show me where 50.93, 6.95 is
+      expect: {query: empty, focus: true, results: none}
+    - user: any benches within 250 m of it?
+      expect:
+        query:
+          area: {type: circle, value: "50.93, 6.95", radius: 250 m}
+          entities: [{id: 0, name: bench, type: nwr}]
+    - user: and make that 600 m
+      expect:
+        avoids: [new_query]
+        query:
+          area: {type: circle, value: "50.93, 6.95", radius: 600 m}
+          entities: [{id: 0, name: bench, type: nwr}]
+- id: lo-03
+  group: location-only
+  turns:
+    - user: what is at Münsterplatz 1, Bonn
+      expect: {query: empty, focus: true, results: none}
+    - user: cafes in Bonn
+      expect:
+        results: some
+        query: {area: {type: area, value: Bonn}, entities: [{id: 0, name: cafe, type: nwr}]}
+- id: lo-04
+  group: location-only
+  turns:
+    - user: (50.7351; 7.0913)
+      expect: {query: empty, focus: true, results: none}
+    - user: restaurants within 150 m
+      expect:
+        query:
+          area: {type: circle, value: "50.7351, 7.0913", radius: 150 m}
+          entities: [{id: 0, name: restaurant, type: nwr}]
+- id: lo-05
+  group: location-only
+  turns:
+    - user: Poppelsdorfer Allee 1, Bonn
+      expect: {query: empty, focus: true, results: none}
+    - user: and where is Hohe Straße 1, Köln?
+      expect: {query: empty, focus: true, results: none}
+- id: lo-06
+  group: location-only
+  turns:
+    - user: toilets within 500 m of 50.9375, 6.9603
+      expect:
+        query:
+          area: {type: circle, value: "50.9375, 6.9603", radius: 500 m}
+          entities: [{id: 0, name: toilets, type: nwr}]
+    - user: make it 800 m
+      expect:
+        avoids: [new_query]
+        query:
+          area: {type: circle, value: "50.9375, 6.9603", radius: 800 m}
+          entities: [{id: 0, name: toilets, type: nwr}]
+- id: lo-07
+  group: location-only
+  turns:
+    - user: 50.7351, 7.0913
+      expect: {query: empty, focus: true}
+    - user: show me Köln
+      expect: {query: empty, focus: true, results: none}
+    - user: supermarkets in Köln
+      expect:
+        results: some
+        query: {area: {type: area, value: Köln}, entities: [{id: 0, name: supermarket, type: nwr}]}
+- id: lo-08
+  group: location-only
+  turns:
+    - user: cafes in Bonn
+      expect:
+        query: {area: {type: area, value: Bonn}, entities: [{id: 0, name: cafe, type: nwr}]}
+    - user: show me where 50.7351, 7.0913 is
+      expect:
+        avoids: [new_query]
+        focus: true
+        results: none
+        query: unchanged
+- id: lo-09
+  group: location-only
+  turns:
+    - user: can you tell me what's at Hohe Straße 1, Köln
+      expect: {query: empty, focus: true, results: none}
+    - user: pharmacies near Hohe Straße 1, Köln
+      expect:
+        results: some
+        query:
+          area: {type: area, value: "Hohe Straße 1, Köln"}
+          entities: [{id: 0, name: pharmacy, type: nwr}]
+- id: lo-10
+  group: location-only
+  turns:
+    - user: wo liegt 50.7351, 7.0913?
+      expect: {query: empty, focus: true, results: none, language: de}
+    - user: Bäckereien im Umkreis von 200 m
+      expect:
+        language: de
+        query:
+          area: {type: circle, value: "50.7351, 7.0913", radius: 200 m}
+          entities: [{id: 0, name: bakery, type: nwr}]

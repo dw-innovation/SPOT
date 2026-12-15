@@ -1,0 +1,233 @@
+cases:
+- id: ns-01
+  group: new-search
+  turns:
+    - user: cafes in Bonn
+      expect:
+        query: {area: {type: area, value: Bonn}, entities: [{id: 0, name: cafe, type: nwr}]}
+    - user: and where are the pharmacies in Aachen?
+      expect:
+        uses: [new_query]
+        query: {area: {type: area, value: Aachen}, entities: [{id: 0, name: pharmacy, type: nwr}]}
+        summary: {pills: [pharmacy], place: Aachen}
+
+- id: ns-02
+  group: new-search
+  turns:
+    - user: a pharmacy within 150 m of a bus stop in Köln
+      expect:
+        query:
+          area: {type: area, value: Köln}
+          entities: [{id: 0, name: pharmacy, type: nwr}, {id: 1, name: bus stop, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 150 m}]
+    - user: forget that. I want a museum in Aachen
+      expect:
+        uses: [new_query]
+        query: {area: {type: area, value: Aachen}, entities: [{id: 0, name: museum, type: nwr}]}
+        summary: {pills: [museum], place: Aachen}
+
+- id: ns-03
+  group: new-search
+  turns:
+    - user: Bonn, a bakery that is within 100 m of some school
+      expect:
+        query:
+          area: {type: area, value: Bonn}
+          entities: [{id: 0, name: bakery, type: nwr}, {id: 1, name: school, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 100 m}]
+    - user: something else - parks in Köln
+      expect:
+        uses: [new_query]
+        query: {area: {type: area, value: Köln}, entities: [{id: 0, name: park, type: nwr}]}
+        summary: {pills: [park], place: "Köln|Cologne"}
+        results: some
+
+- id: ns-04
+  group: new-search
+  turns:
+    - user: pharmacies within 200 m of a bus stop in Bonn
+      expect:
+        query:
+          area: {type: area, value: Bonn}
+          entities: [{id: 0, name: pharmacy, type: nwr}, {id: 1, name: bus stop, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 200 m}]
+    - user: new search, a bus stop with a bench within 20 m, in Köln
+      expect:
+        uses: [new_query]
+        query:
+          area: {type: area, value: Köln}
+          entities: [{id: 0, name: bus stop, type: nwr}, {id: 1, name: bench, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 20 m}]
+
+- id: ns-05
+  group: new-search
+  turns:
+    - user: show me Aachen
+      expect:
+        query: empty
+        focus: true
+        results: none
+    - user: pharmacies within 200 m of a supermarket
+      expect:
+        query:
+          area: {type: bbox}
+          entities: [{id: 0, name: pharmacy, type: nwr}, {id: 1, name: supermarket, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 200 m}]
+        may_ask: true
+    - user: in Aachen I mean
+      expect:
+        query:
+          area: {type: area, value: Aachen}
+          entities: [{id: 0, name: pharmacy, type: nwr}, {id: 1, name: supermarket, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 200 m}]
+
+- id: ns-06
+  group: new-search
+  turns:
+    - user: show me Skopje on the map
+      expect:
+        query: empty
+        focus: true
+        results: none
+    - user: "in Skopje: bakeries that are no more than 200 m from a school"
+      expect:
+        query:
+          area: {type: area, value: Skopje}
+          entities: [{id: 0, name: bakery, type: nwr}, {id: 1, name: school, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 200 m}]
+        summary: {pills: [bakery, school], place: Skopje}
+
+- id: ns-07
+  group: new-search
+  turns:
+    - user: cafes in Bonn
+      expect:
+        query: {area: {type: area, value: Bonn}, entities: [{id: 0, name: cafe, type: nwr}]}
+    - user: who painted the ceiling of the Sistine Chapel?
+      expect:
+        refusal: off_topic
+        query: unchanged
+    - user: "right, back to the map: public toilets in Köln"
+      expect:
+        uses: [new_query]
+        query: {area: {type: area, value: Köln}, entities: [{id: 0, name: toilets, type: nwr}]}
+
+- id: ns-08
+  group: new-search
+  turns:
+    - user: cafes in Aachen
+      expect:
+        query: {area: {type: area, value: Aachen}, entities: [{id: 0, name: cafe, type: nwr}]}
+    - user: which one is the best?
+      expect:
+        limitations: [superlative]
+        query: unchanged
+    - user: ok, then bus stops in Düren no further than 100 m from a hospital
+      expect:
+        uses: [new_query]
+        query:
+          area: {type: area, value: Düren}
+          entities: [{id: 0, name: bus stop, type: nwr}, {id: 1, name: hospital, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 100 m}]
+
+- id: ns-09
+  group: new-search
+  turns:
+    - user: a hotel within 100 m of a fuel station in Bad Honnef
+      expect:
+        query:
+          area: {type: area, value: Bad Honnef}
+          entities: [{id: 0, name: hotel, type: nwr}, {id: 1, name: fuel station, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 100 m}]
+    - user: nothing shows up. ok forget it, where are playgrounds in Kerpen?
+      expect:
+        uses: [new_query]
+        query: {area: {type: area, value: Kerpen}, entities: [{id: 0, name: playground, type: nwr}]}
+        summary: {pills: [playground], place: Kerpen}
+
+- id: ns-10
+  group: new-search
+  turns:
+    - user: Apotheken in Bonn
+      expect:
+        query: {area: {type: area, value: Bonn}, entities: [{id: 0, name: pharmacy, type: nwr}]}
+        language: de
+    - user: Vergiss das, zeig mir Spielplätze in Köln
+      expect:
+        uses: [new_query]
+        query: {area: {type: area, value: Köln}, entities: [{id: 0, name: playground, type: nwr}]}
+        language: de
+
+- id: ns-11
+  group: new-search
+  turns:
+    - user: supermarkets within 300 m of a bus stop in Euskirchen
+      expect:
+        query:
+          area: {type: area, value: Euskirchen}
+          entities: [{id: 0, name: supermarket, type: nwr}, {id: 1, name: bus stop, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 300 m}]
+    - user: a fresh search please, supermarkets in Troisdorf, no bus stop needed
+      expect:
+        uses: [new_query]
+        query: {area: {type: area, value: Troisdorf}, entities: [{id: 0, name: supermarket, type: nwr}]}
+        summary: {pills: [supermarket], place: Troisdorf}
+
+- id: ns-12
+  group: new-search
+  turns:
+    - user: hotels in Athens
+      expect:
+        query: {area: {type: area, value: Athens}, entities: [{id: 0, name: hotel, type: nwr}]}
+    - user: instead, restaurants within 100 m of a museum, also in Athens
+      expect:
+        uses: [new_query]
+        query:
+          area: {type: area, value: Athens}
+          entities: [{id: 0, name: restaurant, type: nwr}, {id: 1, name: museum, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 100 m}]
+    - user: what about churches in Monschau, that is a different question altogether
+      expect:
+        uses: [new_query]
+        query: {area: {type: area, value: Monschau}, entities: [{id: 0, name: church, type: nwr}]}
+
+- id: ns-13
+  group: new-search
+  turns:
+    - user: benches around here
+      expect:
+        query: {area: {type: bbox}, entities: [{id: 0, name: bench, type: nwr}]}
+    - user: totally different topic, fuel stations in Kerpen
+      expect:
+        uses: [new_query]
+        query: {area: {type: area, value: Kerpen}, entities: [{id: 0, name: fuel station, type: nwr}]}
+
+- id: ns-14
+  group: new-search
+  turns:
+    - user: banks in Ohrid
+      expect:
+        query: {area: {type: area, value: Ohrid}, entities: [{id: 0, name: bank, type: nwr}]}
+    - user: now parking near a hospital in Bitola, within 150 m
+      expect:
+        uses: [new_query]
+        query:
+          area: {type: area, value: Bitola}
+          entities: [{id: 0, name: parking, type: nwr}, {id: 1, name: hospital, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 150 m}]
+
+- id: ns-15
+  group: new-search
+  turns:
+    - user: pharmacies in Bonn
+      expect:
+        query: {area: {type: area, value: Bonn}, entities: [{id: 0, name: pharmacy, type: nwr}]}
+    - user: just show me Aachen on the map
+      expect:
+        focus: true
+        results: none
+        query: unchanged
+    - user: bakeries in Aachen
+      expect:
+        uses: [new_query]
+        query: {area: {type: area, value: Aachen}, entities: [{id: 0, name: bakery, type: nwr}]}

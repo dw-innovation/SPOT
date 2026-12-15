@@ -1,0 +1,185 @@
+cases:
+- id: un-01
+  group: undo
+  turns:
+    - user: cafes in Bonn
+      expect:
+        query: {area: {type: area, value: Bonn}, entities: [{id: 0, name: cafe, type: nwr}]}
+    - user: within 100 m of a park
+      expect:
+        query:
+          area: {type: area, value: Bonn}
+          entities: [{id: 0, name: cafe, type: nwr}, {id: 1, name: park, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 100 m}]
+    - user: drop the parks
+      expect:
+        avoids: [new_query]
+        query: {area: {type: area, value: Bonn}, entities: [{id: 0, name: cafe, type: nwr}]}
+        summary: {pills: [cafe], place: Bonn}
+
+- id: un-02
+  group: undo
+  turns:
+    - user: pharmacies in Köln
+      expect:
+        query: {area: {type: area, value: Köln}, entities: [{id: 0, name: pharmacy, type: nwr}]}
+    - user: those within 200 m of a bus stop
+      expect:
+        query:
+          area: {type: area, value: Köln}
+          entities: [{id: 0, name: pharmacy, type: nwr}, {id: 1, name: bus stop, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 200 m}]
+    - user: go back to how it was before
+      expect:
+        query: {area: {type: area, value: Köln}, entities: [{id: 0, name: pharmacy, type: nwr}]}
+
+- id: un-03
+  group: undo
+  turns:
+    - user: restaurants in Aachen
+      expect:
+        query: {area: {type: area, value: Aachen}, entities: [{id: 0, name: restaurant, type: nwr}]}
+    - user: with outdoor seating and vegan
+      expect:
+        query:
+          area: {type: area, value: Aachen}
+          entities: [{id: 0, name: restaurant, type: nwr, properties: [{name: outdoor seating}, {name: vegan}]}]
+    - user: not that, the vegan thing was wrong
+      expect:
+        avoids: [new_query]
+        query:
+          area: {type: area, value: Aachen}
+          entities: [{id: 0, name: restaurant, type: nwr, properties: [{name: outdoor seating}]}]
+
+- id: un-04
+  group: undo
+  turns:
+    - user: a bakery within 100 m of a school and within 200 m of a bus stop in Bonn
+      expect:
+        query:
+          area: {type: area, value: Bonn}
+          entities: [{id: 0, name: bakery, type: nwr}, {id: 1, name: school, type: nwr}, {id: 2, name: bus stop, type: nwr}]
+          relations:
+            - {source: 0, target: 1, type: distance, value: 100 m}
+            - {source: 0, target: 2, type: distance, value: 200 m}
+    - user: remove the second condition
+      expect:
+        avoids: [new_query]
+        query:
+          area: {type: area, value: Bonn}
+          entities: [{id: 0, name: bakery, type: nwr}, {id: 1, name: school, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 100 m}]
+
+- id: un-05
+  group: undo
+  turns:
+    - user: "Köln: supermarkets that are at most 300 m away from a tram stop"
+      expect:
+        query:
+          area: {type: area, value: Köln}
+          entities: [{id: 0, name: supermarket, type: nwr}, {id: 1, name: tram stop, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 300 m}]
+    - user: never mind the 300 m, just use whatever you normally take for near
+      expect:
+        avoids: [new_query]
+        query:
+          area: {type: area, value: Köln}
+          entities: [{id: 0, name: supermarket, type: nwr}, {id: 1, name: tram stop, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 250 m}]
+
+- id: un-06
+  group: undo
+  turns:
+    - user: hotels in Königswinter
+      expect:
+        query: {area: {type: area, value: Königswinter}, entities: [{id: 0, name: hotel, type: nwr}]}
+    - user: next to a restaurant
+      expect:
+        query:
+          area: {type: area, value: Königswinter}
+          entities: [{id: 0, name: hotel, type: nwr}, {id: 1, name: restaurant, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 50 m}]
+    - user: undo
+      expect:
+        query: {area: {type: area, value: Königswinter}, entities: [{id: 0, name: hotel, type: nwr}]}
+
+- id: un-07
+  group: undo
+  turns:
+    - user: museums in Bonn
+      expect:
+        query: {area: {type: area, value: Bonn}, entities: [{id: 0, name: museum, type: nwr}]}
+    - user: switch to Köln
+      expect:
+        query: {area: {type: area, value: Köln}, entities: [{id: 0, name: museum, type: nwr}]}
+    - user: no, stay with Bonn
+      expect:
+        avoids: [new_query]
+        query: {area: {type: area, value: Bonn}, entities: [{id: 0, name: museum, type: nwr}]}
+
+- id: un-08
+  group: undo
+  turns:
+    - user: in Brühl I want a church that has a cafe within 100 m
+      expect:
+        query:
+          area: {type: area, value: Brühl}
+          entities: [{id: 0, name: church, type: nwr}, {id: 1, name: cafe, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 100 m}]
+    - user: make it 400 m
+      expect:
+        query:
+          area: {type: area, value: Brühl}
+          entities: [{id: 0, name: church, type: nwr}, {id: 1, name: cafe, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 400 m}]
+    - user: hm, that was worse. the first distance again
+      expect:
+        avoids: [new_query]
+        query:
+          area: {type: area, value: Brühl}
+          entities: [{id: 0, name: church, type: nwr}, {id: 1, name: cafe, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 100 m}]
+
+- id: un-09
+  group: undo
+  turns:
+    - user: playgrounds in Siegburg
+      expect:
+        query: {area: {type: area, value: Siegburg}, entities: [{id: 0, name: playground, type: nwr}]}
+    - user: near a toilet, 150 m, and near a bench, 50 m
+      expect:
+        query:
+          area: {type: area, value: Siegburg}
+          entities: [{id: 0, name: playground, type: nwr}, {id: 1, name: toilets, type: nwr}, {id: 2, name: bench, type: nwr}]
+          relations:
+            - {source: 0, target: 1, type: distance, value: 150 m}
+            - {source: 0, target: 2, type: distance, value: 50 m}
+    - user: scrap the bench
+      expect:
+        avoids: [new_query]
+        query:
+          area: {type: area, value: Siegburg}
+          entities: [{id: 0, name: playground, type: nwr}, {id: 1, name: toilets, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 150 m}]
+        summary: {pills: [playground, toilets], place: Siegburg}
+
+- id: un-10
+  group: undo
+  turns:
+    - user: banks within 100 m of a pharmacy in Köln
+      expect:
+        query:
+          area: {type: area, value: Köln}
+          entities: [{id: 0, name: bank, type: nwr}, {id: 1, name: pharmacy, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 100 m}]
+    - user: okay, let us start over, bakeries in Bonn
+      expect:
+        uses: [new_query]
+        query: {area: {type: area, value: Bonn}, entities: [{id: 0, name: bakery, type: nwr}]}
+    - user: and a pharmacy within 50 m of the bakery
+      expect:
+        avoids: [new_query]
+        query:
+          area: {type: area, value: Bonn}
+          entities: [{id: 0, name: bakery, type: nwr}, {id: 1, name: pharmacy, type: nwr}]
+          relations: [{source: 1, target: 0, type: distance, value: 50 m}]

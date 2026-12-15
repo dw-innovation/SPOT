@@ -1,0 +1,140 @@
+cases:
+- id: ml-01
+  group: mixed-lang
+  turns:
+    - user: Apotheken near the Hauptbahnhof in Bonn
+      expect:
+        results: some
+        query:
+          area: {type: area, value: Bonn}
+          entities: [{id: 0, name: pharmacy, type: nwr}, {id: 1, name: train station, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 250 m, spatial_term: near}]
+- id: ml-02
+  group: mixed-lang
+  turns:
+    - user: bakeries in Köln
+      expect:
+        language: en
+        query: {area: {type: area, value: Köln}, entities: [{id: 0, name: bakery, type: nwr}]}
+    - user: nur die mit Sitzplätzen draußen
+      expect:
+        avoids: [new_query]
+        language: de
+        query:
+          area: {type: area, value: Köln}
+          entities: [{id: 0, name: bakery, type: nwr, properties: [{name: outdoor seating}]}]
+- id: ml-03
+  group: mixed-lang
+  turns:
+    - user: des cafés à Bonn
+      expect:
+        language: fr
+        query: {area: {type: area, value: Bonn}, entities: [{id: 0, name: cafe, type: nwr}]}
+    - user: and keep just the ones that have a bus stop within 100 m
+      expect:
+        avoids: [new_query]
+        language: en
+        query:
+          area: {type: area, value: Bonn}
+          entities: [{id: 0, name: cafe, type: nwr}, {id: 1, name: bus stop, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 100 m}]
+- id: ml-04
+  group: mixed-lang
+  turns:
+    - user: φαρμακεία in Athens
+      expect:
+        query: {area: {type: area, value: Athens}, entities: [{id: 0, name: pharmacy, type: nwr}]}
+    - user: and bus stops within 200 m of them
+      expect:
+        avoids: [new_query]
+        language: en
+        query:
+          area: {type: area, value: Athens}
+          entities: [{id: 0, name: pharmacy, type: nwr}, {id: 1, name: bus stop, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 200 m}]
+- id: ml-05
+  group: mixed-lang
+  turns:
+    - user: صيدليات في Bonn
+      expect:
+        language: ar
+        query: {area: {type: area, value: Bonn}, entities: [{id: 0, name: pharmacy, type: nwr}]}
+    - user: فقط القريبة من محطة قطار
+      expect:
+        avoids: [new_query]
+        language: ar
+        query:
+          area: {type: area, value: Bonn}
+          entities: [{id: 0, name: pharmacy, type: nwr}, {id: 1, name: train station, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 250 m, spatial_term: near}]
+- id: ml-06
+  group: mixed-lang
+  turns:
+    - user: кафе in Köln
+      expect:
+        query: {area: {type: area, value: Köln}, entities: [{id: 0, name: cafe, type: nwr}]}
+    - user: и рядом с парком
+      expect:
+        avoids: [new_query]
+        language: ru
+        query:
+          area: {type: area, value: Köln}
+          entities: [{id: 0, name: cafe, type: nwr}, {id: 1, name: park, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 250 m, spatial_term: near}]
+- id: ml-07
+  group: mixed-lang
+  turns:
+    - user: Ich suche einen playground in der Nähe von einer Schule in Düren
+      expect:
+        language: de
+        query:
+          area: {type: area, value: Düren}
+          entities: [{id: 0, name: playground, type: nwr}, {id: 1, name: school, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 250 m, spatial_term: near}]
+- id: ml-08
+  group: mixed-lang
+  turns:
+    - user: benches in Bonn
+      expect:
+        query: {area: {type: area, value: Bonn}, entities: [{id: 0, name: bench, type: nwr}]}
+    - user: nur die im Park
+      expect:
+        avoids: [new_query]
+        language: de
+        query:
+          area: {type: area, value: Bonn}
+          entities: [{id: 0, name: bench, type: nwr}, {id: 1, name: park, type: nwr}]
+          relations: [{source: 1, target: 0, type: contains}]
+    - user: forget that, show me bakeries in Aachen
+      expect:
+        uses: [new_query]
+        language: en
+        query: {area: {type: area, value: Aachen}, entities: [{id: 0, name: bakery, type: nwr}]}
+- id: ml-09
+  group: mixed-lang
+  turns:
+    - user: boulangeries près d'une gare à Bonn
+      expect:
+        language: fr
+        query:
+          area: {type: area, value: Bonn}
+          entities: [{id: 0, name: bakery, type: nwr}, {id: 1, name: train station, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 250 m, spatial_term: near}]
+    - user: à moins de 100 m seulement
+      expect:
+        avoids: [new_query]
+        language: fr
+        query:
+          area: {type: area, value: Bonn}
+          entities: [{id: 0, name: bakery, type: nwr}, {id: 1, name: train station, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 100 m}]
+- id: ml-10
+  group: mixed-lang
+  turns:
+    - user: Je cherche un Café neben einem Bahnhof in Köln
+      expect:
+        language: fr
+        query:
+          area: {type: area, value: Köln}
+          entities: [{id: 0, name: cafe, type: nwr}, {id: 1, name: train station, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 50 m, spatial_term: next to}]
