@@ -15,7 +15,9 @@
     "predev": "pnpm copy-maplibre-worker",
     "prebuild": "pnpm copy-maplibre-worker",
     "lint:fix": "eslint . --fix",
-    "typecheck": "next typegen && tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run",
+    "check:imr-schema": "node scripts/check-imr-schema.mjs"
   },
   "dependencies": {
     "@auth/mongodb-adapter": "3.11.3",
