@@ -1,4 +1,4 @@
-name: Bench offline
+name: Bench offline (benchmark)
 
 # ./bench offline (README): the scorer's, the harness's and the bench's own tests, and the
 # regression cases that need neither the local stack nor the LLM hub. Layers 1, 2 and 4 need the
@@ -7,10 +7,16 @@ name: Bench offline
 
 on:
   push:
+    paths: ['benchmark/**', '.github/workflows/benchmark-bench-offline.yml']
   pull_request:
+    paths: ['benchmark/**', '.github/workflows/benchmark-bench-offline.yml']
 
 permissions:
   contents: read
+
+defaults:
+  run:
+    working-directory: benchmark
 
 jobs:
   offline:
@@ -18,17 +24,17 @@ jobs:
     timeout-minutes: 30
     env:
       LODESTAR_ROOT: ${{ github.workspace }}
-      LODESTAR_WORK: ${{ runner.temp }}/work
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4, pinned by commit
-        with:
-          path: kid2-spot-benchmark
+
+      - name: LODESTAR_WORK in the runner's temp folder
+        run: echo "LODESTAR_WORK=$RUNNER_TEMP/work" >> "$GITHUB_ENV"
 
       - name: uv (builds the scorer's and the tests' environments)
         run: pipx install uv==0.9.5   # the runner's python3 runs ./bench; uv fetches the Pythons the tests need
 
       - name: ./bench offline
-        working-directory: kid2-spot-benchmark
+        working-directory: benchmark
         run: ./bench offline --no-repos --name ci
 
       - name: The summary

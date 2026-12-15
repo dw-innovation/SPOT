@@ -1,0 +1,90 @@
+[
+ {
+  "name": "SPOT-frontend",
+  "url": "https://github.com/dw-innovation/SPOT-frontend",
+  "folder": "frontend",
+  "main": "a2bac66d2d83d4a7fa21e15a64170b5fed39b2ac",
+  "tree": "c589b582c5310b0f96bcfceec415b6ac69daa4a1",
+  "imported": "c8c0f8a0c341428e9364609e69a2b7104721aaac"
+ },
+ {
+  "name": "SPOT-chat-api",
+  "url": "https://github.com/dw-innovation/SPOT-chat-api",
+  "folder": "apis/chatapi",
+  "main": "4c219b1083fa9e5ae11dc109a3cdfc19561a7094",
+  "tree": "e8d13702d2a33df5a4e93bc1bf4721dfb8c3c8f3",
+  "imported": "3122cb33de964e9c8230d7b64ebc639d17256b95"
+ },
+ {
+  "name": "SPOT-central-nlp-api",
+  "url": "https://github.com/dw-innovation/SPOT-central-nlp-api",
+  "folder": "apis/kid2-spot-central-nlp-api",
+  "main": "bec84cca9c0483b2546d6e755d0a7dcedac187ea",
+  "tree": "fb48a5c0d1b413025313e8374b0017e4c083b23f",
+  "imported": "d42bbf05579676fa9e2ff66a7956a0571d1e6b18"
+ },
+ {
+  "name": "SPOT-osm-query-api",
+  "url": "https://github.com/dw-innovation/SPOT-osm-query-api",
+  "folder": "apis/osmquery",
+  "main": "d4d4e72d3fe757e5645d32b26ccd4741c6e70c3d",
+  "tree": "930bc30f71757c39c2069ecf2379e9fc13be85e1",
+  "imported": "7efe9f6df9f8c66d20bd657b26d5740b3b6af378"
+ },
+ {
+  "name": "SPOT-osm-tag-search-api",
+  "url": "https://github.com/dw-innovation/SPOT-osm-tag-search-api",
+  "folder": "apis/osmtagsearch",
+  "main": "3535e146b79595f7a05ec3b50d06bb0d3282dceb",
+  "tree": "9fe83d43ebaa312dbdc77cf0ad591e5cfadbf1ea",
+  "imported": "62a976e3d54a34bd1f7a9c22e899be2475d9d37f"
+ },
+ {
+  "name": "SPOT-data-generation",
+  "url": "https://github.com/dw-innovation/SPOT-data-generation",
+  "folder": "data_and_training/datageneration",
+  "main": "ccf272dce2dfd24d0c9446a8878b4fbd2151c251",
+  "tree": "7dfcba2478af4f332abbc3f03ba99b0e70a421c0",
+  "imported": "8cbc3470281359fddb59a7957f2b28f70eedda8e"
+ },
+ {
+  "name": "unsloth-training",
+  "url": "https://github.com/dw-innovation/unsloth-training",
+  "folder": "data_and_training/unsloth-training",
+  "main": "0f67d21412942a51fa188789de7fbb28c63e40c4",
+  "tree": "2b2619e252ac9372b2d7a2a447aa6c21a82bc94c",
+  "imported": "33b62afab8b67489b92119665219516b76459fb0"
+ },
+ {
+  "name": "SPOT-analytics",
+  "url": "https://github.com/dw-innovation/SPOT-analytics",
+  "folder": "analytics",
+  "main": "68db28d9cf4475882353a7c2abac62081d7aa4dd",
+  "tree": "1410136d7b571a24daa9e3df3bdafd5a6bb23310",
+  "imported": "2968c203c8f6c8edbe8b72caab465391c8ae0ea8"
+ },
+ {
+  "name": "SPOT-osm-editor",
+  "url": "https://github.com/dw-innovation/SPOT-osm-editor",
+  "folder": "editor",
+  "main": "be300ad224448b6d2eba6e1468548b69a41e2ff6",
+  "tree": "4a431e9c1e739641cacd3cf3e006f4041224138b",
+  "imported": "f47f067e4159a19e77ea9dab5109ef688c211cdf"
+ },
+ {
+  "name": "SPOT-benchmark",
+  "url": "https://github.com/dw-innovation/SPOT-benchmark",
+  "folder": "benchmark",
+  "main": "ff6da1ae740deb73c3742c97d10b50d9be453447",
+  "tree": "0d72ca56e8e6507960f0b7c9f979ca4a8f446df9",
+  "imported": "76d6cff208045026c6a4ee12edba2635bb46e801"
+ },
+ {
+  "name": "SPOT-osm2pgsql-docker",
+  "url": "https://github.com/dw-innovation/SPOT-osm2pgsql-docker",
+  "folder": "infra/osm2pgsql",
+  "main": "00029332c31428c33bc37c303c56ae8789e857f8",
+  "tree": "a4754b97ae3f7f4835308554df6077b3e4167c66",
+  "imported": "4c173058179558f8ca30caaca1f4d2013d64ad80"
+ }
+]

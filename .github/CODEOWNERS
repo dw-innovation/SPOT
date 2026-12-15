@@ -1,0 +1,3 @@
+# Who reviews which folder. Left empty for the team to fill, one line per folder, for example:
+#   /frontend/        <owners>
+#   /apis/chatapi/    <owners>

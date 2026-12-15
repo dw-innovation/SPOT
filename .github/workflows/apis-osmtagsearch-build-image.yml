@@ -1,4 +1,4 @@
-name: Build image
+name: Build image (apis/osmtagsearch)
 
 # Pull requests build the image without publishing it, so a change that does
 # not build is caught before merging. Pushes to main and staging publish,
@@ -8,13 +8,19 @@ name: Build image
 
 on:
   push:
+    paths: ['apis/osmtagsearch/**', '.github/workflows/apis-osmtagsearch-build-image.yml']
     branches: [main, staging]
     tags: ["v*"]
   pull_request:
+    paths: ['apis/osmtagsearch/**', '.github/workflows/apis-osmtagsearch-build-image.yml']
 
 permissions:
   contents: read
   packages: write
+
+defaults:
+  run:
+    working-directory: apis/osmtagsearch
 
 jobs:
   image:
@@ -35,7 +41,7 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/${{ github.repository }}
+          images: ghcr.io/dw-innovation/spot-osm-tag-search-api
           # sha-<short> is the immutable one to pin a deployment to;
           # main and staging move with their branch.
           tags: |
@@ -45,7 +51,7 @@ jobs:
 
       - uses: docker/build-push-action@v6
         with:
-          context: .
+          context: apis/osmtagsearch
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
