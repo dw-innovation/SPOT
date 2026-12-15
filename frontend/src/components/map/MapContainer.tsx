@@ -10,6 +10,7 @@ import MapInterface from "./MapInterface";
 import MapKeyEvents from "./MapKeyEvents";
 import MapResizeHandler from "./MapResizeHandler";
 import GeoJSONResults from "./results/GeoJSONResults";
+import HeatLayer from "./results/HeatLayer";
 import SearchArea from "./results/SearchArea";
 import TileLayer from "./TileLayer";
 
@@ -28,7 +29,6 @@ const MapContainer = () => {
           className="w-full h-full"
           bounds={bounds}
           zoomControl={false}
-          attributionControl={false}
         >
           <MapInterface />
           <TileLayer layerType={tilesLayer} />
@@ -36,6 +36,7 @@ const MapContainer = () => {
           <MapEvents />
           <MapKeyEvents />
           <GeoJSONResults />
+          <HeatLayer />
           <SearchArea />
         </LeafletMapContainer>
       </div>

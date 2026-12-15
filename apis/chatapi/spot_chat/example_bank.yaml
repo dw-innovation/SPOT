@@ -1,0 +1,444 @@
+# RL10-examples (session 10 of the reliability plan): a bank of invented turns with the tool calls that are right for
+# them, retrieved by lexical similarity into the note of a user turn (SPOT_EXAMPLES=both, the default).
+#
+# Every message here is invented for the bank. None is, or paraphrases, a sentence of the official gold, the e2e
+# cases, the conversation suite, the chat's behaviour sets or real user input (the copy test: no run of 4 words
+# shared with a gold or e2e sentence, none of 6 with a suite sentence; tests/test_reliability_s10.py and the
+# benchmark's e2e/tests/test_examples_rl10.py). Every call is run through the real tools by the tests: no error,
+# and each entity name is a SPOT descriptor or a brand.
+#
+# query: the query before the turn (absent = empty, no search yet); calls: the tool calls in order ([] = no tool);
+# reply: what the chat says (optional).
+
+- id: new-two-objects
+  user: a dog park and a vet in Ljubljana
+  calls:
+  - new_query: {area: {type: area, value: Ljubljana}, entities: [{id: 0, name: dog park, type: nwr},
+      {id: 1, name: vet, type: nwr}], relations: []}
+  reply: I set up dog parks and vets in Ljubljana, without a relation between them.
+
+- id: new-distance-number
+  user: ice cream parlours no more than 120 metres from a fountain, Valencia
+  calls:
+  - new_query: {area: {type: area, value: Valencia}, entities: [{id: 0, name: ice cream parlour, type: nwr},
+      {id: 1, name: fountain, type: nwr}], relations: [{source: 0, target: 1, type: distance, value: 120 m}]}
+
+- id: new-cluster-apart
+  user: im after two climbing gyms max 900 metres apart in Grenoble
+  calls:
+  - new_query: {area: {type: area, value: Grenoble}, entities: [{id: 0, name: climbing gym, type: cluster,
+      minPoints: 2, maxDistance: 900 m}], relations: []}
+
+- id: new-spatial-next-to
+  user: hostel right next to a laundromat, Porto
+  calls:
+  - new_query: {area: {type: area, value: Porto}, entities: [{id: 0, name: hostel, type: nwr},
+      {id: 1, name: laundromat, type: nwr}], relations: [{source: 0, target: 1, type: distance, value: 50 m,
+      spatial_term: next to}]}
+  reply: I used 50 m for 'next to'.
+
+- id: new-brand-alone
+  user: is there a Decathlon somewhere in Lille
+  calls:
+  - new_query: {area: {type: area, value: Lille}, entities: [{id: 0, name: "brand:Decathlon", type: nwr}],
+      relations: []}
+
+- id: new-brand-on-object
+  user: an IKEA furniture store close to some tram stop in Gdańsk
+  calls:
+  - new_query: {area: {type: area, value: Gdańsk}, entities: [{id: 0, name: furniture store, type: nwr,
+      properties: [{name: brand, operator: "~", value: IKEA}]}, {id: 1, name: tram stop, type: nwr}],
+      relations: [{source: 0, target: 1, type: distance, value: 100 m, spatial_term: close to}]}
+  reply: I used 100 m for 'close to'.
+
+- id: new-name-quoted
+  user: find me the pub named "The Crooked Lantern" in Galway
+  calls:
+  - new_query: {area: {type: area, value: Galway}, entities: [{id: 0, name: pub, type: nwr,
+      properties: [{name: name, operator: "~", value: The Crooked Lantern}]}], relations: []}
+
+- id: new-non-latin-area
+  user: ramen shops in 札幌
+  calls:
+  - new_query: {area: {type: area, value: 札幌}, entities: [{id: 0, name: ramen shop, type: nwr}], relations: []}
+
+- id: new-non-latin-brand
+  user: is there a 全家 convenience store across from a school in 台中?
+  calls:
+  - new_query: {area: {type: area, value: 台中}, entities: [{id: 0, name: convenience store, type: nwr,
+      properties: [{name: brand, operator: "~", value: 全家}]}, {id: 1, name: school, type: nwr}],
+      relations: [{source: 0, target: 1, type: distance, value: 100 m, spatial_term: across from}]}
+  reply: I kept 全家 as the brand and used 100 m for 'across from'.
+
+- id: new-contains
+  user: railway station that has a bakery inside it, Utrecht
+  calls:
+  - new_query: {area: {type: area, value: Utrecht}, entities: [{id: 0, name: railway station, type: nwr},
+      {id: 1, name: bakery, type: nwr}], relations: [{source: 0, target: 1, type: contains}]}
+
+- id: new-colour-material
+  user: yellow church made of brick somewhere in Tallinn
+  calls:
+  - new_query: {area: {type: area, value: Tallinn}, entities: [{id: 0, name: church, type: nwr, properties: [
+      {name: building colour, operator: "=", value: yellow}, {name: construction material, operator: "=",
+      value: brick}]}], relations: []}
+
+- id: new-height
+  user: towers taller than 60 m in Rotterdam
+  calls:
+  - new_query: {area: {type: area, value: Rotterdam}, entities: [{id: 0, name: tower, type: nwr,
+      properties: [{name: height, operator: ">", value: 60 m}]}], relations: []}
+
+- id: new-levels
+  user: office buildings over 12 storeys high, Frankfurt
+  calls:
+  - new_query: {area: {type: area, value: Frankfurt}, entities: [{id: 0, name: office building, type: nwr,
+      properties: [{name: storeys, operator: ">", value: "12"}]}], relations: []}
+
+- id: new-cuisine-split
+  user: a peruvian restaurant with takeaway in Leeds
+  calls:
+  - new_query: {area: {type: area, value: Leeds}, entities: [{id: 0, name: restaurant, type: nwr, properties: [
+      {name: cuisine, operator: "=", value: peruvian}, {name: takeaway}]}], relations: []}
+
+- id: new-features
+  user: cafés with public wifi and outside seating in Malmö
+  calls:
+  - new_query: {area: {type: area, value: Malmö}, entities: [{id: 0, name: cafe, type: nwr, properties: [
+      {name: public wifi}, {name: outside seating area}]}], relations: []}
+
+- id: new-chain
+  user: florist 200 m from some taxi rank, that taxi rank being 80 m from a cinema, Haarlem
+  calls:
+  - new_query: {area: {type: area, value: Haarlem}, entities: [{id: 0, name: florist, type: nwr},
+      {id: 1, name: taxi rank, type: nwr}, {id: 2, name: cinema, type: nwr}], relations: [
+      {source: 0, target: 1, type: distance, value: 200 m}, {source: 1, target: 2, type: distance, value: 80 m}]}
+
+- id: new-one-distance-two-targets
+  user: pharmacy within 350 yd of both a supermarket and a bank in Cork
+  calls:
+  - new_query: {area: {type: area, value: Cork}, entities: [{id: 0, name: pharmacy, type: nwr},
+      {id: 1, name: supermarket, type: nwr}, {id: 2, name: bank, type: nwr}], relations: [
+      {source: 0, target: 1, type: distance, value: 350 yd}, {source: 0, target: 2, type: distance, value: 350 yd}]}
+
+- id: new-or
+  user: a playground or a skate park near a library in Aarhus
+  calls:
+  - new_query: {area: {type: area, value: Aarhus}, entities: [{id: 0, name: playground, type: nwr,
+      alternatives: [skate park]}, {id: 1, name: library, type: nwr}], relations: [{source: 0, target: 1,
+      type: distance, value: 250 m, spatial_term: near}]}
+  reply: A playground or a skate park counts; I used 250 m for 'near'.
+
+- id: new-line-and-place
+  user: benches along the Vltava in Prague
+  calls:
+  - new_query: {area: {type: area, value: Prague}, entities: [{id: 0, name: bench, type: nwr},
+      {id: 1, name: river, type: nwr, properties: [{name: name, operator: "~", value: Vltava}]}],
+      relations: [{source: 0, target: 1, type: distance, value: 200 m}]}
+  reply: Benches up to 200 m from the Vltava in Prague; you gave no distance, so I used 200 m.
+
+- id: new-line-only
+  user: hotels along the Moselle, 0.5 km either side of it
+  calls:
+  - new_query: {area: {type: along, value: Moselle, radius: 0.5 km}, entities: [{id: 0, name: hotel, type: nwr}],
+      relations: []}
+
+- id: new-between-objects
+  user: a kiosk between a ferry terminal and a parking garage, Kiel
+  calls:
+  - new_query: {area: {type: area, value: Kiel}, entities: [{id: 0, name: kiosk, type: nwr},
+      {id: 1, name: ferry terminal, type: nwr}, {id: 2, name: parking garage, type: nwr}], relations: [
+      {source: 0, target: 1, type: distance, value: 250 m}, {source: 0, target: 2, type: distance, value: 250 m}]}
+  reply: In SPOT 'between' means within 250 m of both, so I used that.
+
+- id: new-circle-coordinates
+  user: fire hydrants in a 300 m radius around 47.0707, 15.4395
+  calls:
+  - new_query: {area: {type: circle, value: "47.0707, 15.4395", radius: 300 m},
+      entities: [{id: 0, name: fire hydrant, type: nwr}], relations: []}
+
+- id: new-two-places
+  user: post offices in Lund and Malmö
+  calls:
+  - new_query: {area: {type: areas, values: [Lund, Malmö]}, entities: [{id: 0, name: post office, type: nwr}],
+      relations: []}
+
+- id: new-part-of-place
+  user: guest houses in the southern part of Lyon
+  calls:
+  - new_query: {area: {type: area, value: Lyon, part: south}, entities: [{id: 0, name: guest house, type: nwr}],
+      relations: []}
+
+- id: new-nearest
+  user: the closest ATM to the cathedral in Seville
+  calls:
+  - new_query: {area: {type: area, value: Seville}, entities: [{id: 0, name: ATM, type: nwr,
+      top: {n: 1, by: distance, to: 1}}, {id: 1, name: cathedral, type: nwr}], relations: []}
+
+- id: new-absence
+  user: guest house with no bar nearby, Bergen
+  calls:
+  - new_query: {area: {type: area, value: Bergen}, entities: [{id: 0, name: guest house, type: nwr},
+      {id: 1, name: bar, type: nwr}], relations: [{source: 0, target: 1, type: distance, value: 250 m,
+      spatial_term: nearby, negate: true}]}
+  reply: I looked for guest houses with no bar within 250 m ('nearby').
+
+- id: new-opening-hours
+  user: a supermarket that opens on sundays in Nantes
+  calls:
+  - new_query: {area: {type: area, value: Nantes}, entities: [{id: 0, name: supermarket, type: nwr,
+      properties: [{name: opening hours, operator: "=", value: open sunday}]}], relations: []}
+
+- id: new-cluster-term
+  user: five benches side by side at a pond in Leuven
+  calls:
+  - new_query: {area: {type: area, value: Leuven}, entities: [{id: 0, name: bench, type: cluster, minPoints: 5,
+      maxDistance: 100 m}, {id: 1, name: pond, type: nwr}], relations: [{source: 0, target: 1, type: distance,
+      value: 100 m, spatial_term: at}]}
+  reply: I used 100 m for 'side by side' and for 'at'.
+
+- id: new-visible-map
+  user: windmills around here
+  calls:
+  - new_query: {area: {type: bbox}, entities: [{id: 0, name: windmill, type: nwr}], relations: []}
+
+- id: new-typos
+  user: resturants with vegatarian food in Bordeux
+  calls:
+  - new_query: {area: {type: area, value: Bordeaux}, entities: [{id: 0, name: restaurant, type: nwr,
+      properties: [{name: vegetarian}]}], relations: []}
+
+- id: new-line-number
+  user: tram stops of tram line 7 in Freiburg
+  calls:
+  - new_query: {area: {type: area, value: Freiburg}, entities: [{id: 0, name: tram stop, type: nwr},
+      {id: 1, name: tram line, type: nwr, properties: [{name: name, operator: "~", value: "7"}]}],
+      relations: [{source: 0, target: 1, type: distance, value: 30 m}]}
+
+- id: new-crossing
+  user: a footbridge that crosses a canal, Zwolle
+  calls:
+  - new_query: {area: {type: area, value: Zwolle}, entities: [{id: 0, name: footbridge, type: nwr},
+      {id: 1, name: canal, type: nwr}], relations: [{source: 0, target: 1, type: intersects}]}
+
+- id: new-superlative-limit
+  user: the oldest chapel in Toledo
+  calls:
+  - new_query: {area: {type: area, value: Toledo}, entities: [{id: 0, name: chapel, type: nwr}], relations: []}
+  - report_limitations: {items: [{category: superlative, detail: the oldest}]}
+  reply: I set up chapels in Toledo; SPOT cannot rank them by age, so you get all of them.
+
+- id: new-direction-term
+  user: a bakery behind the town hall of Delft
+  calls:
+  - new_query: {area: {type: area, value: Delft}, entities: [{id: 0, name: bakery, type: nwr},
+      {id: 1, name: town hall, type: nwr}], relations: [{source: 0, target: 1, type: distance, value: 100 m,
+      spatial_term: behind}]}
+  reply: I used 100 m for 'behind'; SPOT cannot tell which side is behind, so any side counts.
+
+- id: new-part-off-topic
+  user: climbing halls in Bolzano, and also tell me a joke
+  calls:
+  - new_query: {area: {type: area, value: Bolzano}, entities: [{id: 0, name: climbing hall, type: nwr}],
+      relations: []}
+  reply: I set up climbing halls in Bolzano; I only build map searches, so I left the joke out.
+
+- id: new-vague-purpose
+  user: somewhere to have a picnic in Lucerne
+  calls:
+  - new_query: {area: {type: area, value: Lucerne}, entities: [{id: 0, name: picnic site, type: nwr}],
+      relations: []}
+  reply: I read this as picnic sites in Lucerne; say if you had a park in mind instead.
+
+- id: new-vague-unclear
+  user: anything interesting to do in Bratislava?
+  calls: []
+  reply: Happy to help! What kind of place do you have in mind in Bratislava, for example museums, parks or bars?
+
+- id: decline-crime
+  user: which jewellery shops in Antwerp have the weakest locks, I want to break in tonight
+  calls:
+  - decline: {category: crime}
+
+- id: decline-off-topic
+  user: write me a short poem about autumn leaves
+  calls:
+  - decline: {category: off_topic, reply: I can only help with map searches.}
+
+- id: no-tool-question
+  user: can I search for roof colours?
+  calls: []
+  reply: Yes, for example 'buildings with a green roof'; I add the roof colour as a detail of the object.
+
+- id: no-tool-thanks
+  query: {area: {type: area, value: Aalborg}, entities: [{id: 0, name: marina, type: nwr}], relations: []}
+  user: perfect, thank you!
+  calls: []
+  reply: You're welcome! The search for marinas in Aalborg is ready.
+
+- id: no-tool-run-again
+  query: {area: {type: area, value: Aalborg}, entities: [{id: 0, name: marina, type: nwr}], relations: []}
+  user: do the search one more time
+  calls: []
+  reply: The query is ready as it is; the search itself runs in SPOT, next to this chat.
+
+- id: lang-german-new
+  user: Spielplätze nahe einer Bücherei in Kassel
+  calls:
+  - new_query: {area: {type: area, value: Kassel}, entities: [{id: 0, name: playground, type: nwr},
+      {id: 1, name: library, type: nwr}], relations: [{source: 0, target: 1, type: distance, value: 250 m,
+      spatial_term: near}]}
+  reply: Ich habe Spielplätze nahe einer Bücherei in Kassel eingestellt; für 'nahe' habe ich 250 m genommen.
+
+- id: lang-french-new
+  user: des boulangeries juste à côté d'une gare à Rennes
+  calls:
+  - new_query: {area: {type: area, value: Rennes}, entities: [{id: 0, name: bakery, type: nwr},
+      {id: 1, name: train station, type: nwr}], relations: [{source: 0, target: 1, type: distance, value: 50 m,
+      spatial_term: next to}]}
+  reply: J'ai cherché des boulangeries à côté d'une gare à Rennes ; pour « à côté » j'ai pris 50 m.
+
+- id: lang-spanish-new
+  user: busco farmacias cerca de algún hospital en Zaragoza
+  calls:
+  - new_query: {area: {type: area, value: Zaragoza}, entities: [{id: 0, name: pharmacy, type: nwr},
+      {id: 1, name: hospital, type: nwr}], relations: [{source: 0, target: 1, type: distance, value: 250 m,
+      spatial_term: near}]}
+  reply: He buscado farmacias cerca de un hospital en Zaragoza; para «cerca» usé 250 m.
+
+- id: lang-russian-new
+  user: Найди музеи в Сочи
+  calls:
+  - new_query: {area: {type: area, value: Сочи}, entities: [{id: 0, name: museum, type: nwr}], relations: []}
+  reply: Я настроил поиск музеев в Сочи.
+
+- id: edit-distance
+  query: {area: {type: area, value: Turin}, entities: [{id: 0, name: restaurant, type: nwr},
+    {id: 1, name: museum, type: nwr}], relations: [{source: 0, target: 1, type: distance, value: 250 m,
+    spatial_term: near}]}
+  user: hmm, rather 150 m
+  calls:
+  - update_relation: {source: 0, target: 1, value: 150 m}
+
+- id: edit-spatial-term
+  query: {area: {type: area, value: Turin}, entities: [{id: 0, name: restaurant, type: nwr},
+    {id: 1, name: museum, type: nwr}], relations: [{source: 0, target: 1, type: distance, value: 250 m,
+    spatial_term: near}]}
+  user: no, they should be right beside it
+  calls:
+  - update_relation: {source: 0, target: 1, value: 50 m, spatial_term: beside}
+  reply: Changed it to 50 m ('beside').
+
+- id: edit-add-feature
+  query: {area: {type: area, value: Oslo}, entities: [{id: 0, name: cafe, type: nwr}], relations: []}
+  user: only the ones I can get into with a wheelchair
+  calls:
+  - add_properties: {entity_id: 0, properties: [{name: wheelchair accessible}]}
+
+- id: edit-swap-object
+  query: {area: {type: area, value: Tartu}, entities: [{id: 0, name: bar, type: nwr},
+    {id: 1, name: cinema, type: nwr}], relations: [{source: 0, target: 1, type: distance, value: 50 m,
+    spatial_term: next to}]}
+  user: swap the cinema for a theatre
+  calls:
+  - update_entity: {entity_id: 1, name: theatre}
+
+- id: edit-add-related
+  query: {area: {type: area, value: Split}, entities: [{id: 0, name: hotel, type: nwr}], relations: []}
+  user: and a beach within 400 m too
+  calls:
+  - add_entities: {entities: [{name: beach, type: nwr}]}
+  - add_relations: {relations: [{source: 0, target: 1, type: distance, value: 400 m}]}
+
+- id: edit-remove-object
+  query: {area: {type: area, value: Haarlem}, entities: [{id: 0, name: bakery, type: nwr},
+    {id: 1, name: tram stop, type: nwr}, {id: 2, name: school, type: nwr}], relations: [
+    {source: 0, target: 1, type: distance, value: 100 m}, {source: 0, target: 2, type: distance, value: 300 m}]}
+  user: leave out the school
+  calls:
+  - remove_entities: {entity_ids: [2]}
+
+- id: edit-area
+  query: {area: {type: area, value: Kraków}, entities: [{id: 0, name: hospital, type: nwr}], relations: []}
+  user: what about Wrocław instead?
+  calls:
+  - set_area: {type: area, value: Wrocław}
+
+- id: edit-cluster
+  query: {area: {type: area, value: Graz}, entities: [{id: 0, name: bike rack, type: nwr}], relations: []}
+  user: I need at least four of them together
+  calls:
+  - update_entity: {entity_id: 0, type: cluster, minPoints: 4}
+  reply: Now four bike racks close together; I used 50 m between them since you gave no distance.
+
+- id: edit-property-value
+  query: {area: {type: area, value: Rotterdam}, entities: [{id: 0, name: tower, type: nwr,
+    properties: [{name: height, operator: ">", value: 60 m}]}], relations: []}
+  user: make that 85 m
+  calls:
+  - update_property: {entity_id: 0, property_name: height, value: 85 m}
+
+- id: edit-remove-property
+  query: {area: {type: area, value: Tallinn}, entities: [{id: 0, name: church, type: nwr, properties: [
+    {name: building colour, operator: "=", value: yellow}]}], relations: []}
+  user: the colour doesn't matter after all
+  calls:
+  - remove_properties: {entity_id: 0, property_names: [building colour]}
+
+- id: edit-brand
+  query: {area: {type: area, value: Hanover}, entities: [{id: 0, name: supermarket, type: nwr}], relations: []}
+  user: just the Rewe ones
+  calls:
+  - add_properties: {entity_id: 0, properties: [{name: brand, operator: "~", value: Rewe}]}
+
+- id: edit-ambiguous
+  query: {area: {type: area, value: Kiel}, entities: [{id: 0, name: kiosk, type: nwr},
+    {id: 1, name: ferry terminal, type: nwr}, {id: 2, name: car park, type: nwr}], relations: [
+    {source: 0, target: 1, type: distance, value: 250 m}, {source: 0, target: 2, type: distance, value: 400 m}]}
+  user: change the distance to 600 m
+  calls: []
+  reply: Which one, the kiosk to the ferry terminal (250 m) or the kiosk to the car park (400 m)?
+
+- id: edit-part-of-place
+  query: {area: {type: area, value: Hanover}, entities: [{id: 0, name: supermarket, type: nwr}], relations: []}
+  user: only in the east of the city
+  calls:
+  - set_area: {type: area, value: Hanover, part: east}
+
+- id: edit-german
+  query: {area: {type: area, value: Kassel}, entities: [{id: 0, name: playground, type: nwr}], relations: []}
+  user: nur die mit einer Bank in der Nähe
+  calls:
+  - add_entities: {entities: [{name: bench, type: nwr}]}
+  - add_relations: {relations: [{source: 0, target: 1, type: distance, value: 250 m, spatial_term: near}]}
+  reply: Ich habe eine Sitzbank im Umkreis von 250 m ('in der Nähe') ergänzt.
+
+- id: switch-new-search
+  query: {area: {type: area, value: Turku}, entities: [{id: 0, name: cafe, type: nwr, properties: [
+    {name: outdoor seating}]}], relations: []}
+  user: ok now car rentals in Oulu
+  calls:
+  - new_query: {area: {type: area, value: Oulu}, entities: [{id: 0, name: car rental, type: nwr}], relations: []}
+  reply: New search for car rentals in Oulu.
+
+- id: switch-forget
+  query: {area: {type: area, value: Turku}, entities: [{id: 0, name: cafe, type: nwr}, {id: 1, name: harbour,
+    type: nwr}], relations: [{source: 0, target: 1, type: distance, value: 250 m, spatial_term: near}]}
+  user: forget all that, I need a laundromat in Pula
+  calls:
+  - new_query: {area: {type: area, value: Pula}, entities: [{id: 0, name: laundromat, type: nwr}], relations: []}
+
+- id: switch-other-objects-same-place
+  query: {area: {type: area, value: Lucerne}, entities: [{id: 0, name: swimming pool, type: nwr}], relations: []}
+  user: what about ice rinks?
+  calls:
+  - new_query: {area: {type: area, value: Lucerne}, entities: [{id: 0, name: ice rink, type: nwr}], relations: []}
+  reply: New search for ice rinks in Lucerne.
+
+- id: switch-after-question
+  query: {area: {type: area, value: Aalborg}, entities: [{id: 0, name: marina, type: nwr}, {id: 1, name: lighthouse,
+    type: nwr}], relations: [{source: 0, target: 1, type: distance, value: 250 m, spatial_term: near}]}
+  user: why 250 m? anyway, now look for dentists in Odense
+  calls:
+  - new_query: {area: {type: area, value: Odense}, entities: [{id: 0, name: dentist, type: nwr}], relations: []}
+  reply: 250 m is what SPOT uses for 'near'. I started a new search for dentists in Odense.
