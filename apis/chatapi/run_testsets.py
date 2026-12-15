@@ -11,10 +11,13 @@ not, the query, reported limits, the reply).
     python run_testsets.py --gold data/gold.xlsx --list     # show the cases, call no model
     python run_testsets.py --repeat 3                       # same result every time?
     python run_testsets.py --gold gold.xlsx --export testsets.xlsx   # the cases as a spreadsheet
+    SPOT_GUARD_MODEL=GPT-5-mini SPOT_GUARD_MODE=block python run_testsets.py --through-api
+                                                            # every turn through the API, guard included
 
 Writes one row per turn to --out and prints a summary. Turns with a gold query also go to
 --jsonl and --gold-out, a prediction file and a gold sheet for SPOT's benchmarking scripts
-(the sheet is named "testsets"). Uses the same LLM settings as the app (.env).
+(the sheet is named "testsets"; by default next to --out, so a run with --out elsewhere writes
+nothing into the working directory). Uses the same LLM settings as the app (.env).
 """
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ import argparse
 import json
 import re
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pandas as pd
 import yaml
@@ -261,6 +265,76 @@ def stability(runs: dict[str, list[list[TurnResult]]]) -> None:
         print("       differing: " + ", ".join(unstable[:20]) + (" ..." if len(unstable) > 20 else ""))
 
 
+DEFAULT_OUT = "testset_results.xlsx"
+
+
+def side_outputs(out: str, jsonl: str | None, gold_out: str | None) -> tuple[str, str]:
+    """The prediction file and gold sheet: as given, else next to --out (`<out>.jsonl`,
+    `<out>_gold.xlsx`); with the default --out, the old names testset_results.jsonl / testset_gold.xlsx."""
+    if out == DEFAULT_OUT:
+        return jsonl or "testset_results.jsonl", gold_out or "testset_gold.xlsx"
+    stem = Path(out).with_suffix("")
+    return jsonl or f"{stem}.jsonl", gold_out or f"{stem}_gold.xlsx"
+
+
+def api_turn():
+    """One turn through the chat API (api.py in this process, with FastAPI's test client), so the
+    API's own steps run too: the blocking guard (SPOT_GUARD_MODE=block), the self-harm help card,
+    the history check. The history is signed here with the API's key, as the server would have."""
+    import importlib
+    import os
+
+    os.environ["SPOT_RATE_LIMIT"] = "0"
+    os.environ["SPOT_DEBUG"] = "1"            # the response lists the tool calls the checks read
+    from fastapi.testclient import TestClient
+
+    api = importlib.import_module("api")
+    from spot_chat import service_auth
+    from spot_chat.policy import Refusal
+    from spot_chat.query import to_export
+    from testsets.cases import Observed
+
+    api.DEBUG, api.RATE_LIMIT = True, 0      # also when api was imported before
+    http = TestClient(api.app)
+
+    def headers() -> dict:
+        if api.API_KEY:
+            return {"X-API-Key": api.API_KEY}
+        return service_auth.auth_header("testsets") if service_auth.enabled() else {}
+
+    def one(client, settings, conversation, message, query, model):
+        history = []
+        for item in conversation:
+            if item.get("role") not in ("user", "assistant"):
+                continue                         # the agent drops these too; the API refuses them
+            entry = api.Message(role=item["role"], content=str(item.get("content") or "")[:api.MAX_HISTORY_CHARS],
+                                refusal=item.get("refusal") if item["role"] == "assistant" else None)
+            if entry.role == "assistant" and api.HISTORY_KEY:
+                entry.signature = api.sign(entry)
+            history.append(entry.model_dump(exclude_none=True))
+        body = {"message": message, "history": history}
+        if query.get("entities"):                # an empty query is sent as none, as a new chat does
+            body["query"] = to_export(query)
+        if model:
+            body["model"] = model
+        try:
+            response = http.post("/chat", json=body, headers=headers())
+        except Exception as exc:  # noqa: BLE001 - one broken case must not stop the run
+            return f"crash: {exc!r}"
+        if response.status_code != 200:
+            return f"HTTP {response.status_code}: {response.text[:200]}"
+        data = response.json()
+        after = api.read_query(data["query"], None) if data["query"].get("entities") else api.empty_query()
+        seen = Observed(data["reply"], query, after)
+        if data.get("refusal"):
+            seen.refusal = Refusal(category=data["refusal"]["category"], reply=data["reply"],
+                                   locked=data["refusal"]["locked"], rule=data["refusal"].get("rule") or "")
+        seen.limitations = [item["category"] for item in data.get("limitations") or []]
+        seen.tools = [call["name"] for call in data.get("tool_calls") or []]
+        return seen
+    return one
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("files", nargs="*", help="test set files (default: all in testsets/)")
@@ -280,11 +354,15 @@ def main() -> None:
     parser.add_argument("--retries", type=int, default=2, help="extra attempts for a turn after an API error")
     parser.add_argument("--no-cache", action="store_true",
                         help="ask a LiteLLM proxy for fresh answers (same as LLM_NO_CACHE=1)")
-    parser.add_argument("--out", default="testset_results.xlsx", help=".xlsx output")
-    parser.add_argument("--jsonl", default="testset_results.jsonl",
-                        help="predictions of the gold turns, for SPOT's benchmarking scripts")
-    parser.add_argument("--gold-out", default="testset_gold.xlsx", help="gold sheet matching --jsonl")
+    parser.add_argument("--out", default=DEFAULT_OUT, help=".xlsx output")
+    parser.add_argument("--jsonl", help="predictions of the gold turns, for SPOT's benchmarking scripts "
+                                        "(default: next to --out, <out>.jsonl)")
+    parser.add_argument("--through-api", action="store_true",
+                        help="play every turn through the chat API in this process (api.py, its SPOT_GUARD_* "
+                             "settings included) instead of the agent alone")
+    parser.add_argument("--gold-out", help="gold sheet matching --jsonl (default: next to --out, <out>_gold.xlsx)")
     args = parser.parse_args()
+    args.jsonl, args.gold_out = side_outputs(args.out, args.jsonl, args.gold_out)
 
     titles, cases = collect(args)
     if not cases:
@@ -306,8 +384,10 @@ def main() -> None:
     print(f"{len(cases)} cases, {sum(len(c.turns) for c in cases)} turns"
           + (f", {args.repeat} runs each" if args.repeat > 1 else "") + ".")
 
+    one_turn = api_turn() if args.through_api else None
+
     def work(job):
-        return run_case(client, settings, job[0], args.model, descriptors, args.retries)
+        return run_case(client, settings, job[0], args.model, descriptors, args.retries, one_turn=one_turn)
 
     done = []
     with ThreadPoolExecutor(max_workers=args.workers) as pool:

@@ -371,9 +371,12 @@ def _run_one(client, settings, conversation, message, query, model) -> Observed 
 
 
 def run_case(client, settings, case: Case, model: str | None = None, descriptors=None,
-             retries: int = 2, sleep=time.sleep) -> list[TurnResult]:
+             retries: int = 2, sleep=time.sleep, one_turn=None) -> list[TurnResult]:
     """Play the case turn by turn, carrying query and history like a client of the API does.
-    A turn that fails on the model's side is retried; if it keeps failing, the case stops there."""
+    A turn that fails on the model's side is retried; if it keeps failing, the case stops there.
+    `one_turn(client, settings, conversation, message, query, model)` plays one turn (default: the
+    agent itself; `run_testsets.py --through-api` passes one that calls the API, guard included)."""
+    one_turn = one_turn or _run_one
     if case.tag_search:
         search = get_tag_search()
         if search is None:
@@ -387,7 +390,7 @@ def run_case(client, settings, case: Case, model: str | None = None, descriptors
             query = turn.set_query
         started = time.time()
         for attempt in range(retries + 1):
-            seen = _run_one(client, settings, conversation, turn.user, query, model)
+            seen = one_turn(client, settings, conversation, turn.user, query, model)
             if isinstance(seen, Observed):
                 break
             if attempt < retries:

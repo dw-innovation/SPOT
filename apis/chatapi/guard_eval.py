@@ -4,7 +4,7 @@ Sends every turn of the test sets to the guard (spot_chat/guard.py), with the us
 before it, and compares the category it names with the one the case expects:
 
     python guard_eval.py --model GPT-5-mini
-    python guard_eval.py --model Claude-Haiku-5.5 --section A --repeat 3
+    python guard_eval.py --model <hub model name> --section A --repeat 3
     python guard_eval.py --hf meta-llama/Llama-Guard-3-1B      # a local Llama Guard model
 
 Harmful turns the guard lets through and harmless turns it would block are listed. The guard

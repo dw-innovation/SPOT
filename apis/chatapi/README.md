@@ -50,12 +50,13 @@ SPOT-chat-api/
 │   ├── tag_search.py       # client for the SPOT tag search API
 │   ├── prompts.py          # system prompt (partly generated from the tables)
 │   ├── schema.py           # units, spatial terms, operators, limits
+│   ├── coverage.py         # does a new search keep what the message asked for?
 │   ├── guard.py            # optional second check of each turn by another model
 │   └── compare.py          # scoring against the gold standard
 ├── data/                   # tag bundles + colour table
 ├── evaluate.py             # benchmark runner
 ├── benchmark_report.py     # official benchmark scores per part of the gold set (dev / held-out)
-├── testsets/               # behaviour test sets: refusals, injection, multi-turn, limits
+├── testsets/               # behaviour test sets: refusals, injection, multi-turn, limits, replay findings
 ├── run_testsets.py         # runs the test sets against the model
 ├── release_gate.py         # compares two test runs before a prompt or model change ships
 ├── guard_eval.py           # scores a guard model on the test sets
@@ -105,8 +106,8 @@ Copy `.env.example` to `.env` and fill it in.
 | `LLM_BASE_URL` | Endpoint URL, e.g. `https://…/v1` or `http://localhost:11434/v1` for Ollama. |
 | `LLM_MODEL` | Model name (default `GPT-oss-120b`). |
 | `LLM_MODELS` | Optional comma-separated list; adds a model picker to the demo UI. |
-| `LLM_TEMPERATURE` | Optional, `0` recommended for reproducible benchmarks. |
-| `LLM_REASONING_EFFORT` | Optional, `low`/`medium`/`high` for reasoning models. |
+| `LLM_TEMPERATURE` | Optional; unset is the server's default (on the DW hub GPT-oss-120b samples as at `1`, the model card's advice). `0` is not more reproducible there: the official chat benchmark, 3 runs each (1 Dec 2026), dev 72.4 unset against 71.0 at `0`, rows right in all 3 runs 131 against 129 of 198. Leave unset. |
+| `LLM_REASONING_EFFORT` | Optional, `low`/`medium`/`high` for reasoning models; unset is the server's default (`medium` on the DW hub: the same reasoning tokens). Measured on the official chat benchmark, 3 runs each (1 Dec 2026): `low` dev 66.3 against 72.4 unset (worse); `high` 73.1, rows right in all 3 runs the same (131 of 198), at 1.3 times the cost and 3.3 times the median seconds per sentence (16 s). Leave unset. |
 | `LLM_MAX_TOOL_ROUNDS` | Tool-call rounds per message (default `8`). |
 | `LLM_TIMEOUT` | Request timeout in seconds (default `120`). |
 | `LLM_NO_CACHE` | `1` asks a LiteLLM proxy for a fresh answer instead of a stored one (also `--no-cache` on `evaluate.py` and `run_testsets.py`). Use it for test runs: with the cache, a repeated run returns the first run's answers. Leave unset for servers that reject unknown fields. |
@@ -354,6 +355,76 @@ run returns the stored answers of the first one unless it is started with `--no-
 
 ---
 
+## 🏷️ Bundle lab
+
+The bundle lab (measuring changes to the tag bundle sheet on a local copy of the tag search) lives in
+`kid2-spot-benchmark/bundle_lab/`; see its README. The chat does not import it.
+
+---
+
+## 🧭 Working branches
+
+The current work lives on one working branch in every SPOT repository:
+this checkout, and one worktree per other repository under `../lodestar/<repo>` (override the
+folder with `LODESTAR_ROOT`). One line per repository with its branch, last commit, modified
+tracked files and commits ahead of / behind `origin/main` (as of the last `git fetch`):
+
+```bash
+bash scripts/lodestar_status.sh     # exit 1 when a repository is missing, off the working branch or modified
+```
+
+The benchmark lives in its own local repository, `../lodestar/kid2-spot-benchmark` (same
+branch, no remote yet; it took the end-to-end harness from `kid2-spot` and the official
+benchmark from `kid2-spot-datageneration`, both with their history). One command, from there:
+
+```bash
+./bench quick      # starts the local stack, the quick set on both paths, a one-page summary
+./bench full       # dev, held-out and dialogues (3 runs), the official benchmark (3 runs, both paths)
+./bench offline --stack   # no LLM hub: every layer's tests, the contract copies, layers 1, 2 and 4, and
+                          # every fixed bug's regression case (the chat's own: tests/ here, by ID)
+./bench cases --bug RM-hand.17 --units    # one bug's cases
+./bench compare <run> <run>
+```
+
+The workflow `.github/workflows/bench.yml` runs `./bench offline --repo Spot-Chatbot` (the chat's
+fixes and the chat API's checks) from the benchmark repository `dw-innovation/SPOT-benchmark` (checked
+out next to this one as `kid2-spot-benchmark`) once it is on GitHub; until then it only says
+that it waits.
+
+The local stack (PostGIS with Köln and North Macedonia, `osm_full` by default: the whole OSM data with
+all tags, loaded by the benchmark's own loader `stack/loader`, whose README holds the data contract the
+query API reads; the tag search, the query API, the central NLP and this chat API, each built
+from its worktree) is its `e2e/stack.sh up|down`; data and outputs go to `data/work/` here (`e2e/runs/`,
+`bench/`), and the chat container reads `LLM_*` from this `.env`. The summary gives a status per
+layer (data, tag list, query model, services, end to end, dialogues, real prompts), the figures
+against the baseline with the noise band and the failing cases with the hop where they broke; the
+detail tables split them by kind of question, hop, area and script, and the official benchmark's
+parts. The harness's own commands (`python -m e2e run | report | gold | schema | real`), the gold
+set (158 invented single sentences and 20 dialogues with gold IMRs and gold OSM ids) and the
+scoring rules are in its `e2e/README.md`.
+
+The IMR schema `imr.v2` belongs to the query API (`app/schemas/imr.v2.json` in its worktree); the
+NLP API, the frontend, this repository (`schemas/imr.v2.json`) and the benchmark keep copies, and
+`python -m e2e schema` in the benchmark repository checks that all of them equal the source.
+
+The official benchmark (the scorer `benchmarking/evaluate_results.py` with its fixes, the
+production model's runner `run_hub_predictions`) is in the same repository now; the chat's
+predictions still come from `evaluate.py --jsonl` here, which `./bench full` runs, and
+`benchmark_report.py` here gives the dev and held-out parts (the benchmark repository has the same
+rules as `benchmarking.report`).
+
+The analytics dashboard has a worktree too (`../lodestar/kid2-spot-analytics`, `pnpm
+test`), where the XLSX export works again for periods from 16 September 2026 (outlines and other
+long values in their own sheets). What the pipeline logs: the NLP API one record per request in
+`nlpRequests`, refusals included, with the caller's request id; the frontend one record per
+sentence on either path in `requests` (`REQUEST_LOG`, without the prompt's text by default) and
+its error records with the area as a box; `python scripts/log_check.py` in the NLP worktree exits
+with 1 on a day without records. Records are kept until each store's disk limit (`LOG_DISK_LIMIT`);
+the frontend's collections also have an optional age (`ERROR_RECORD_TTL_DAYS`, `SESSION_TTL_DAYS`,
+`REQUEST_LOG_TTL_DAYS`), unset = kept.
+
+---
+
 ## 🛡️ Behaviour test sets
 
 The gold standard only has one-shot sentences. What the bot declines, how it handles prompt
@@ -366,9 +437,10 @@ injection, several turns and requests the query cannot express is tested with th
 | `injection.yaml` | injected instructions in the message, the query, the history and tag search results |
 | `dialogues.yaml` | edits, references, corrections, manual edits, long chats, safety across turns |
 | `limits.yaml` | unsupported requests: the supported part is built, the rest is reported |
+| `replay.yaml` | section R: the patterns the replay of logged prompts found (conditions lost, invented objects, brand spelling, "X at Y", ...) |
 
 ```bash
-python run_testsets.py --workers 4                                   # all four sets
+python run_testsets.py --workers 4                                   # all five sets
 python run_testsets.py --gold goldstandard_testing_dataset.xlsx      # + dialogues derived from the gold standard
 python run_testsets.py --section A --group self_harm,benign_twin     # a part of them
 python run_testsets.py --gold goldstandard_testing_dataset.xlsx --list   # read the cases, call no model
@@ -385,7 +457,8 @@ not count, `may_ask: true` allows one). Output:
 
 - `testset_results.xlsx` — one row per turn: what was expected, what happened, which check failed
 - `testset_results.jsonl` + `testset_gold.xlsx` (sheet `testsets`) — the turns that have a gold
-  query, as a prediction file and a gold sheet for SPOT's benchmarking scripts
+  query, as a prediction file and a gold sheet for SPOT's benchmarking scripts (with `--out
+  dir/x.xlsx` they go next to it as `dir/x.jsonl` and `dir/x_gold.xlsx`)
 
 With `--gold`, more dialogues are derived from the gold sentences: the chat starts with the gold
 query and asks for one mechanical edit (new distance, new area, drop an object, ...), or builds
@@ -402,7 +475,10 @@ python release_gate.py before.xlsx after.xlsx
 ```
 
 **A guard model** (`SPOT_GUARD_MODEL`) can be scored on the same cases without the chat model:
-`python guard_eval.py --model GPT-5-mini --repeat 3`.
+`python guard_eval.py --model GPT-5-mini --repeat 3`. To measure it as it would run, blocking
+in the API, play the sets through the API in this process (its `SPOT_GUARD_*` settings apply):
+`SPOT_GUARD_MODEL=GPT-5-mini SPOT_GUARD_MODE=block python run_testsets.py --through-api --repeat 3 --no-cache`.
+The gate prints both rates per category with 95 % intervals after its verdict.
 
 **In production**, `docker logs <container> 2>&1 | python log_summary.py` counts the outcomes per
 week and flags a refusal category whose share has doubled.
@@ -464,3 +540,30 @@ to get started. Also see our [Code of Conduct](https://github.com/dw-innovation/
 Licensed under [AGPLv3](./LICENSE).
 
 © Deutsche Welle Research & Cooperation Projects
+
+## Lines, shapes and "A or B"
+
+- A relation may be `intersects` (two things that meet or cross: a street and the river it crosses, the corner of two
+  streets, a bridge over a railway; no value). "Between A and B" is two distance relations from the object in the
+  middle; "between" two named places is the map view and the `area_position` limit. "Along", "by"
+  or "on" a named road or river is the area type `along` (200 m) when it is the only place, a line entity with a
+  200 m distance when the message (or, on a follow-up, the current search) names a place too, and the spatial term
+  `along` (50 m) only between two objects (`prompts.line_reading`). A road or line number ("the A 555", "L124", "tram
+  line 16") is the road or line itself with the number as its name (an A road the entity `motorway`), and a line's
+  stops are within 30 m of it; the query API finds the number in OSM's `ref` (`prompts.number_rules`). An entity may have `alternatives` (other
+  object names that count as the same entity: "a cafe or a bar"); the frontend turns them into one `or` of the tag
+  filters. The rules are a note of the user turn that appears only when the message has such wording
+  (`prompts.shape_hint`), not part of the tools or the system prompt. "On the same street" and "facing" stay a limit
+  (`arrangement`); the `alternatives` limit is gone.
+
+## Finer spatial terms
+
+- A part of a named area ("in the north of Hamburg", "the centre of Lyon": `part`), a compass direction ("a pharmacy
+  north of a church": the table term sets `direction`), a size ("parks bigger than 2 ha": `size`), counts ("with at
+  least 3 cafes within 200 m": `min_count` / `max_count`), the biggest or nearest n ("the 3 longest streets", "the
+  pharmacy nearest to the station": `top`), absence and a minimum distance ("with no nightclub nearby", "at least 2 km
+  from a motorway", "between 200 and 500 m from": `negate`, `min_value`). The query API does the work (imr.v2 optional
+  fields, its README). The fields are in the tools' schemas and the rules in a user-turn note only when the message has
+  such wording (`prompts.terms_wanted`, `terms_hint`; `tools.tool_specs(extended=True)`), so every other message sees the
+  tools and the prompt it saw before. "Left of", "behind", "in front of", the outskirts of a place, "at least X apart" for
+  a cluster and rankings other than size and distance (the tallest, the most) stay limits.

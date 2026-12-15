@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from run_testsets import META_FIELDS, meta_fields
+from run_testsets import META_FIELDS, meta_fields, side_outputs
 from spot_chat.config import Settings
 from spot_chat.policy import LIMITS, REFUSAL_CATEGORIES, refusal_for
 from spot_chat.prompts import get_system_prompt
@@ -279,3 +279,10 @@ def test_meta_fields_match_the_benchmark_columns():
     assert fields["area"] == fields["cluster"] == fields["1 entity"] == fields["non-roman alphabet"] == 0
     kyiv = {"area": {"type": "area", "value": "Київ"}, "entities": [{"id": 0, "name": "bakery", "type": "nwr"}]}
     assert meta_fields(kyiv)["non-roman alphabet"] == 1 and meta_fields(kyiv)["1 entity"] == 1
+
+
+def test_side_outputs_follow_out():
+    # an --out elsewhere keeps the prediction file and gold sheet next to it, not in the working directory
+    assert side_outputs("runs/a.xlsx", None, None) == ("runs/a.jsonl", "runs/a_gold.xlsx")
+    assert side_outputs("testset_results.xlsx", None, None) == ("testset_results.jsonl", "testset_gold.xlsx")
+    assert side_outputs("runs/a.xlsx", "p.jsonl", "g.xlsx") == ("p.jsonl", "g.xlsx")
