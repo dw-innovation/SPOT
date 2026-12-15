@@ -491,9 +491,10 @@ def set_area(data: str) -> None:
       - `{"area": {"type": "bbox", "bbox": [min_lon, min_lat, max_lon, max_lat]}}`
       - `{"area": {"type": "area", "geometry": <GeoJSON Polygon/MultiPolygon>}}`
 
-    For a bbox, the center is computed from the bounds; for a polygon, the centroid
-    is computed using Shapely. In both cases the UTM EPSG is determined from the
-    center/centroid and stored in `g.utm`.
+    For a bbox, the longitudes are wrapped and a box across the date line becomes two
+    (`split_box`, in `g.area["boxes"]`), and the center is the middle of the box; for a
+    polygon, the centroid is computed using Shapely. In both cases the UTM EPSG is
+    determined from the center/centroid and stored in `g.utm`.
 
     Args:
         data (dict): Area payload as described above.
@@ -509,10 +510,10 @@ def set_area(data: str) -> None:
 
         if type == "bbox":
             g.area["type"] = "bbox"
-            g.area["bbox"] = data["area"]["bbox"]
-            min_lon, min_lat, max_lon, max_lat = data["area"]["bbox"]
-            center_lon = (min_lon + max_lon) / 2
-            center_lat = (min_lat + max_lat) / 2
+            boxes, center_lon, center_lat = split_box(data["area"]["bbox"])
+            # A box across the date line keeps its own west and east edges (west is above east).
+            g.area["bbox"] = boxes[0] if len(boxes) == 1 else [boxes[0][0], boxes[0][1], boxes[1][2], boxes[0][3]]
+            g.area["boxes"] = boxes
             g.area["center"] = [center_lon, center_lat]
             g.utm = get_utm(center_lon, center_lat)
 

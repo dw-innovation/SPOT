@@ -292,7 +292,7 @@ def validate_spot_query_route():
         (flask.Response, int): 200 with {"status":"success"} on success;
         400 with {"status":"error","errorType":"spot_queryInvalid","message": "..."} on failure.
     """
-    data = request.json
+    data = unwrap_area_feature(request.json)
 
     try:
         check_draft(data)
@@ -332,7 +332,7 @@ def get_spot_query_route():
         500: Database-related exceptions (InterfaceError, ProgrammingError, DatabaseError,
             OperationalError); anything else is a JSON 500 "internalError" (`internal_error`).
     """
-    data = request.json
+    data = unwrap_area_feature(request.json)
     db = get_db()
     cursor = db.cursor(cursor_factory=psycopg2.extras.DictCursor)
 
@@ -411,7 +411,7 @@ def run_spot_query_route():
             500 database exceptions; anything else a JSON 500 internalError.
     """
     timer = Timer()
-    data = request.json
+    data = unwrap_area_feature(request.json)
     db = get_db()
 
     try:
@@ -470,7 +470,7 @@ def run_spot_query_route():
 
         distinct_set_names = list({result["set_name"] for result in results})
         set_name_counts = dict(Counter(result["set_name"] for result in results))
-        area_value = getattr(g, "area", None)
+        area_value = response_area(data)
 
         response = {
             "results": geojson,

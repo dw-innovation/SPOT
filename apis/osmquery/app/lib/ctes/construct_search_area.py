@@ -44,16 +44,21 @@ def construct_search_area_geometry(from_geojson=False):
     try:
         area_type = g.area["type"]
 
-        # Handle bounding box type
+        # Handle bounding box type: one box, or two on either side of the date line
+        # (`split_box`), collected into one MultiPolygon
         if area_type == "bbox":
-            return sql.SQL(
-                "ST_MakeEnvelope({xmin}, {ymin}, {xmax}, {ymax}, 4326)"
-            ).format(
-                xmin=sql.Literal(g.area["bbox"][0]),
-                ymin=sql.Literal(g.area["bbox"][1]),
-                xmax=sql.Literal(g.area["bbox"][2]),
-                ymax=sql.Literal(g.area["bbox"][3]),
-            )
+            envelopes = [
+                sql.SQL("ST_MakeEnvelope({xmin}, {ymin}, {xmax}, {ymax}, 4326)").format(
+                    xmin=sql.Literal(box[0]),
+                    ymin=sql.Literal(box[1]),
+                    xmax=sql.Literal(box[2]),
+                    ymax=sql.Literal(box[3]),
+                )
+                for box in g.area.get("boxes") or [g.area["bbox"]]
+            ]
+            if len(envelopes) == 1:
+                return envelopes[0]
+            return sql.SQL("ST_Collect(ARRAY[{}])").format(sql.SQL(", ").join(envelopes))
 
         # Handle geojson area type. The outline is simplified (0.001 degrees,
         # roughly 100 m) to keep the intersection test cheap for detailed
@@ -91,11 +96,10 @@ def construct_search_area_filter():
     selectivity; with a constant it can estimate from the column statistics how
     many rows the area covers and pick the plan accordingly.
 
-    A bounding box is tested with `&&`, which compares it with the bounding
-    box of each geometry. A GeoJSON area is tested with `ST_Intersects`:
-    comparing bounding boxes there would also return everything in the corners
-    of the area's bounding box that lies outside the area itself. Both use the
-    spatial index.
+    Both a box and a GeoJSON area are tested with `ST_Intersects`, which uses the
+    spatial index and then tests the geometry itself. A box used to be tested with
+    `&&` alone, which compares bounding boxes: a long road or river whose bounding
+    box reached into the map view was found although it never entered it.
 
     Returns:
         psycopg2.sql.Composed: A SQL condition on the `geom` column.
@@ -105,7 +109,4 @@ def construct_search_area_filter():
     """
     area = construct_search_area_geometry()
 
-    if g.area["type"] == "area":
-        return sql.SQL("ST_Intersects(geom, {area})").format(area=area)
-
-    return sql.SQL("geom && {area}").format(area=area)
+    return sql.SQL("ST_Intersects(geom, {area})").format(area=area)
