@@ -4,16 +4,22 @@ import React, { useEffect, useState } from "react";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import Select from "@/components/Select";
 import { fetchAreas } from "@/lib/apiServices";
+import { candidateLabel } from "@/lib/geocoding";
 import { calculateSurface, trackAction } from "@/lib/utils";
 import useGlobalStore from "@/stores/useGlobalStore";
 import useMapStore from "@/stores/useMapStore";
+import useResultsStore from "@/stores/useResultsStore";
 import useSpotQueryStore from "@/stores/useSpotQueryStore";
 import { NominatimArea } from "@/types/nominatim";
 
 import SurfaceAlert from "../SurfaceAlert";
 
+// Two candidates can share a display name (Paris the city and Paris the
+// département), so a candidate is picked by its OSM id.
+const areaKey = (area: NominatimArea) => `${area.osm_type}/${area.osm_id}`;
+
 const NamedArea = () => {
-  const [selectedAreaName, setSelectedAreaName] = useState("");
+  const [selectedAreaKey, setSelectedAreaKey] = useState("");
   const [surface, setSurface] = useState<number>(0);
   const area = useSpotQueryStore((state) => state.spotQuery.area);
   const areaType = area.type;
@@ -58,12 +64,12 @@ const NamedArea = () => {
       ? suggestedAreas[0].display_name
       : "";
 
-    setSelectedAreaName(displayName);
+    setSelectedAreaKey(areaKey(suggestedAreas[0]));
     setSearchAreaName(displayName);
     setSearchAreaGeometry(suggestedAreas[0].geojson);
 
     if (suggestedAreas && suggestedAreas.length === 1) {
-      trackAction("inputStepper", "areaSet", displayName);
+      trackAction("inputStepper", "areaSet");
       const bounds = suggestedAreas[0].boundingbox.map((b) => parseFloat(b));
       setBounds([
         [bounds[0], bounds[2]],
@@ -82,9 +88,16 @@ const NamedArea = () => {
   useEffect(() => {
     if (suggestedAreas) {
       const suggestion = suggestedAreas.find(
-        (a) => a.display_name === selectedAreaName
+        (a) => areaKey(a) === selectedAreaKey
       );
       if (suggestion) {
+        // Outline the picked area at once, before the search runs.
+        useResultsStore.getState().setSearchArea({
+          type: "FeatureCollection",
+          features: [
+            { type: "Feature", geometry: suggestion.geojson, properties: {} },
+          ],
+        });
         setSurface(calculateSurface(suggestion.geojson));
         const bounds = suggestion.boundingbox.map((b) => parseFloat(b));
         setBounds([
@@ -93,7 +106,7 @@ const NamedArea = () => {
         ]);
       }
     }
-  }, [selectedAreaName, suggestedAreas, setBounds]);
+  }, [selectedAreaKey, suggestedAreas, setBounds]);
 
   useEffect(() => {
     if (isError) {
@@ -102,18 +115,19 @@ const NamedArea = () => {
   }, [isError, setErrorType]);
 
   const options =
-    suggestedAreas?.map(({ display_name }) => ({
-      label: display_name,
-      value: display_name,
+    suggestedAreas?.map((area) => ({
+      // name, kind, region and country: places of one name told apart
+      label: candidateLabel(area),
+      value: areaKey(area),
     })) || [];
 
   const handleSetArea = (value: string) => {
-    const suggestion = suggestedAreas?.find((a) => a.display_name === value);
+    const suggestion = suggestedAreas?.find((a) => areaKey(a) === value);
 
     if (!suggestion) return;
 
-    trackAction("inputStepper", "areaSet", value);
-    setSelectedAreaName(value);
+    trackAction("inputStepper", "areaSet");
+    setSelectedAreaKey(value);
     setSurface(calculateSurface(suggestion.geojson));
 
     const bounds = suggestion.boundingbox.map((b) => parseFloat(b));
@@ -122,7 +136,7 @@ const NamedArea = () => {
       [bounds[1], bounds[3]],
     ]);
 
-    setSearchAreaName(value);
+    setSearchAreaName(suggestion.display_name);
     setSearchAreaGeometry(suggestion.geojson);
   };
 
@@ -134,6 +148,8 @@ const NamedArea = () => {
           <span className="font-semibold contents">&quot;{areaName}&quot;</span>{" "}
           as search area from your input. Please confirm or select another area
           from the list.
+          {options.length > 1 &&
+            ` ${options.length} places match this name; the first is outlined on the map.`}
         </p>
       )}
 
@@ -148,7 +164,7 @@ const NamedArea = () => {
         <>
           <Select
             options={options}
-            value={selectedAreaName}
+            value={selectedAreaKey}
             onSelect={handleSetArea}
             className="max-w-full"
             defaultValue={options[0]}

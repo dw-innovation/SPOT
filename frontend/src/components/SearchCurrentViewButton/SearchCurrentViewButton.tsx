@@ -4,6 +4,7 @@ import { useRef } from "react";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { Button } from "@/components/ui/button";
 import useQueryOSMData from "@/lib/hooks/useQueryOSMData";
+import { searchBox } from "@/lib/mapBounds";
 import useDisableMapInteraction from "@/stores/useDisableMapInteraction";
 import useMapStore from "@/stores/useMapStore";
 import useSpotQueryStore from "@/stores/useSpotQueryStore";
@@ -24,12 +25,7 @@ const SearchCurrentViewButton = () => {
 
   const handleSearchCurrentViewClick = () => {
     if (searchArea === "area") {
-      setSearchAreaBBox([
-        bounds[0][1],
-        bounds[0][0],
-        bounds[1][1],
-        bounds[1][0],
-      ]);
+      setSearchAreaBBox(searchBox(bounds));
     }
     queryOSM();
   };

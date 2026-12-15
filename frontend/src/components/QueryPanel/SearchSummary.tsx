@@ -1,5 +1,6 @@
 import React, { ReactNode } from "react";
 
+import { areaPhrase } from "@/lib/areaResolve";
 import useChatStore from "@/stores/useChatStore";
 import useGlobalStore from "@/stores/useGlobalStore";
 import useResultsStore from "@/stores/useResultsStore";
@@ -124,8 +125,10 @@ const SearchSummary = () => {
       <>
         in <Value>{area.value.split(",")[0]}</Value>
       </>
-    ) : (
+    ) : area.type === "bbox" ? (
       "in the current map view"
+    ) : (
+      <Value>{areaPhrase(area)}</Value>
     );
 
   return (

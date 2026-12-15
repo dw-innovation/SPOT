@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useMap } from "react-leaflet";
 
+import { searchBox } from "@/lib/mapBounds";
+import { bindMapListeners } from "@/lib/mapListeners";
 import useGlobalStore from "@/stores/useGlobalStore";
 import useMapStore from "@/stores/useMapStore";
 import useSpotQueryStore from "@/stores/useSpotQueryStore";
@@ -42,14 +44,13 @@ const MapEvents = () => {
   useEffect(() => {
     updateZoom();
     updateBounds();
-    map.on("moveend", () => updateBounds());
-    map.on("zoomend", () => updateZoom());
-
-    return () => {
-      map.off("moveend", () => updateBounds());
-      map.off("zoomend", () => updateZoom());
-    };
-  }, [map, setBounds, updateBounds, updateZoom]);
+    // The cleanup removes the very listeners it added; new arrow functions
+    // in map.off removed nothing, so listeners piled up on every change.
+    return bindMapListeners(map, {
+      moveend: updateBounds,
+      zoomend: updateZoom,
+    });
+  }, [map, updateBounds, updateZoom]);
 
   useEffect(() => {
     if (
@@ -64,12 +65,7 @@ const MapEvents = () => {
   useEffect(() => {
     if (searchArea === "bbox") {
       try {
-        setSearchAreaBBox([
-          bounds[0][1],
-          bounds[0][0],
-          bounds[1][1],
-          bounds[1][0],
-        ]);
+        setSearchAreaBBox(searchBox(bounds));
       } catch (e) {}
     }
   }, [bounds, searchArea, setSearchAreaBBox]);

@@ -4,6 +4,7 @@ import { useEffect } from "react";
 
 import { Button } from "@/components/ui/button";
 import { trackError } from "@/lib/apiServices";
+import { crashContext } from "@/lib/errorContext";
 
 // Catches uncaught render/runtime errors below the root layout.
 const ErrorPage = ({
@@ -19,6 +20,7 @@ const ErrorPage = ({
       severity: "error",
       message: error.message,
       stack: error.stack ?? error.digest,
+      ...crashContext(),
     });
   }, [error]);
 

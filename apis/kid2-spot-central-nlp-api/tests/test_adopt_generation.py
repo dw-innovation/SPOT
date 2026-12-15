@@ -1,5 +1,8 @@
+import asyncio
 import unittest
+from unittest import mock
 
+from app import adopt_generation as adopt
 from app.adopt_generation import build_filters, adopt_generation
 
 """
@@ -116,8 +119,21 @@ class TestAdoptFunction(unittest.TestCase):
         - Input node represents a 'house' with a property 'door color = green'.
         - Output should include a set of AND/OR filters for 'building' and 'barrier' keys.
         """
+        # build_filters became async, and it asked the live tag search: an invented index here.
+        index = {
+            'house': [{'or': [{'key': 'building', 'operator': '=', 'value': 'terrace'},
+                              {'key': 'building', 'operator': '=', 'value': 'house'},
+                              {'key': 'building', 'operator': '=', 'value': 'detached'}]}],
+            'door color': [{'or': [{'key': 'barrier', 'operator': '=', 'value': 'gate'},
+                                   {'key': 'barrier', 'operator': '=', 'value': 'entrance'}]}],
+        }
+
+        async def search(word):
+            return [{'imr': index[word]}] if word in index else []
+
         node = {'id': 0, 'name': 'house', 'properties': [{'name': 'door color', 'operator': '=', 'value': 'green'}], 'type': 'nwr'}
-        result = build_filters(node)
+        with mock.patch.object(adopt, 'search_osm_tag', search):
+            result = asyncio.run(build_filters(node))
         expected_result = [{'and': [{'or': [{'key': 'building', 'operator': '=', 'value': 'terrace'},
                                             {'key': 'building', 'operator': '=', 'value': 'house'},
                                             {'key': 'building', 'operator': '=', 'value': 'detached'}]
