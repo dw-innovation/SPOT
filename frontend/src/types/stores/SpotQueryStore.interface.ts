@@ -26,6 +26,11 @@ export default interface SpotQueryStoreInterface {
     newValue: any
   ) => void;
   updateNodeDisplayName: (nodeId: number, displayName: string) => void;
+  updateClusterSetting: (
+    nodeId: number,
+    field: "minPoints" | "maxDistance",
+    raw: string
+  ) => void;
   setRelationValue: (
     index: number,
     key: string,

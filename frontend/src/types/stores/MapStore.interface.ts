@@ -9,6 +9,9 @@ export default interface MapStoreInterface {
   bounds: [number, number][];
   setBounds: (bounds: [number, number][]) => void;
   activeSpot: string | undefined;
+  /** The place the chat was asked to show: a marker on the map until the next search or a new chat. */
+  focusPoint: { point: [number, number]; label: string } | null;
+  setFocusPoint: (focusPoint: { point: [number, number]; label: string } | null) => void;
   setActiveSpot: (activeSpot: string | undefined) => void;
   initialize: (initialData: any) => void;
 }

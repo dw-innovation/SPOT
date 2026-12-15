@@ -23,7 +23,7 @@ const LoadSessionDialog = () => {
     if (!sessionId) return;
     const session = findSessionById(sessionId);
 
-    trackAction("session", "load", session?.name);
+    trackAction("session", "load");
 
     if (!session) return;
 
@@ -36,7 +36,7 @@ const LoadSessionDialog = () => {
     if (!sessionId) return;
     const session = findSessionById(sessionId);
 
-    trackAction("session", "remove", session?.name);
+    trackAction("session", "remove");
 
     if (!session) return;
     removeSession(sessionId);

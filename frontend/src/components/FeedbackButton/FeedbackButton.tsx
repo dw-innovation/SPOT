@@ -3,8 +3,10 @@ import { CheckIcon } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
 
 import ThumbIcon from "@/assets/icons/ThumbIcon";
+import { CONSENT_TEXT } from "@/lib/consent";
 import { saveFeedback } from "@/lib/feedback";
 import useSaveSession from "@/lib/hooks/useSaveSession";
+import useConsentStore from "@/stores/useConsentStore";
 
 import LoadingSpinner from "../LoadingSpinner";
 import { Button } from "../ui/button";
@@ -22,6 +24,9 @@ const FeedbackButton = () => {
 
   const ref = useRef<HTMLDivElement>(null);
   const sessionMutation = useSaveSession({});
+  // Without the agreement the thumbs are sent alone: no share link (it holds
+  // the sentence and the search) and no comment.
+  const agreed = useConsentStore((state) => state.agreed) === true;
 
   useEffect(() => {
     if (ref.current) {
@@ -94,6 +99,8 @@ const FeedbackButton = () => {
                 className="text-green-500 hover:text-green-700 disabled:text-gray-500"
                 onClick={() => mutate({ thumbs: true })}
                 disabled={!!feedbackID}
+                aria-label="Yes, I enjoy using SPOT"
+                title="Yes"
               >
                 <ThumbIcon />
               </button>
@@ -101,6 +108,8 @@ const FeedbackButton = () => {
                 className="text-orange-500 hover:text-orange-700 rotate-180 disabled:text-gray-500"
                 onClick={() => mutate({ thumbs: false })}
                 disabled={!!feedbackID}
+                aria-label="No, I do not enjoy using SPOT"
+                title="No"
               >
                 <ThumbIcon />
               </button>
@@ -117,11 +126,13 @@ const FeedbackButton = () => {
               className="border rounded-sm text-sm p-2"
               value={text}
               onChange={(e) => setText(e.target.value)}
-              disabled={submitted}
+              disabled={submitted || !agreed}
               placeholder={
-                thumbsFeedback
-                  ? "Want to share more? What did you like?"
-                  : "Want to share more? What didn’t you like?"
+                !agreed
+                  ? CONSENT_TEXT.feedbackNeedsConsent
+                  : thumbsFeedback
+                    ? "Want to share more? What did you like?"
+                    : "Want to share more? What didn’t you like?"
               }
             />
             <Button
@@ -129,6 +140,7 @@ const FeedbackButton = () => {
               variant="secondary"
               size="sm"
               onClick={handleTextSubmit}
+              disabled={!agreed}
             >
               {submitted && <CheckIcon className="mr-1 h-4 w-4" />}
               Submit
