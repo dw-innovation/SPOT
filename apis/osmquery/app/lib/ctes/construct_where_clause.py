@@ -31,6 +31,16 @@ def construct_cte_where_clause(filters):
         return ""
 
     where_filters = [construct_filter(f) for f in filters]
+    if tag_tokens_ready():
+        # Every "=" a second time, from the GIN index on the tokens (`equal_value_sql`), as separate
+        # conditions after the plain ones. Each token test says what its plain test says, so the
+        # rows do not change; PostgreSQL runs the cheaper conditions first, so a plan that reads the
+        # rows of the area first (it often thinks an area holds one row) runs the token function
+        # (about 80 us a row) only on rows that already match, while a plan that starts from the
+        # index never runs it on the rows it fetches.
+        where_filters += [indexed for indexed, plain in
+                          ((construct_filter(f, tokens=True), p) for f, p in zip(filters, where_filters))
+                          if indexed != plain]
     where_filters.insert(0, construct_search_area_filter())
 
     return sql.SQL(" AND ").join(where_filters)
@@ -320,12 +330,12 @@ def construct_filter(filter, tokens=False):
     """
     if "and" in filter:
         return sql.SQL("({})").format(
-            sql.SQL(" AND ").join([construct_filter(f) for f in filter["and"]])
+            sql.SQL(" AND ").join([construct_filter(f, tokens) for f in filter["and"]])
         )
 
     if "or" in filter:
         return sql.SQL("({})").format(
-            sql.SQL(" OR ").join([construct_filter(f) for f in filter["or"]])
+            sql.SQL(" OR ").join([construct_filter(f, tokens) for f in filter["or"]])
         )
 
     key = filter.get("key", "key")
@@ -367,9 +377,6 @@ def construct_filter(filter, tokens=False):
         )
 
     else:
-        sql_template = sql.SQL("tags->> {key} = {value}").format(
-            key=sql.Literal(key),
-            value=sql.Literal(value)
-        )
+        sql_template = equal_value_sql(key, value, tokens)
 
     return sql_template

@@ -1,4 +1,4 @@
-import json
+import copy
 import os
 import sys
 import threading
@@ -9,6 +9,7 @@ from flask_cors import CORS
 from jsonschema import exceptions
 from werkzeug.exceptions import HTTPException
 import psycopg2
+import psycopg2.errors
 from psycopg2 import DatabaseError, ProgrammingError, InterfaceError, OperationalError
 from psycopg2.extensions import QueryCanceledError
 from psycopg2.pool import PoolError
@@ -31,6 +32,7 @@ from lib.opening_hours import ensure_function as ensure_opening_hours
 from lib import area_kinds
 from lib.imr_schema import check_draft, check_resolved, error_message
 import lib.constructor as constructor
+from lib.speed import remember_temp, temp_tables_enabled
 from lib.construct_relations import get_max_nodes_per_set
 from collections import Counter
 from lib.timer import Timer
@@ -387,7 +389,7 @@ def run_spot_query_route():
     Process:
         1) Validate input JSON (the resolved form of schemas/imr.v2.json + custom checks).
         2) Clean query, set area, and verify area surface (via `check_area_surface`).
-        3) Construct the SQL query from the graph.
+        3) Construct the SQL from the graph (`constructor.construct_plan`: temporary tables and a query).
         4) Apply statement timeout from TIMEOUT env var and execute the query.
         5) Transform rows to GeoJSON; compute set stats; include timing checkpoints.
 
@@ -434,7 +436,10 @@ def run_spot_query_route():
         counted = check_area_surface(db, cleaned_spot_query)
         timer.add_checkpoint("area_check")
 
-        query = constructor.construct_query_from_graph(cleaned_spot_query)
+        ensure_opening_hours(db, cleaned_spot_query)
+        use_temp = temp_tables_enabled(db)
+        plain_source = copy.deepcopy(cleaned_spot_query) if use_temp else None
+        setup, query = constructor.construct_plan(cleaned_spot_query, temp_tables=use_temp)
 
         timer.add_checkpoint("query_construction")
 
@@ -442,11 +447,41 @@ def run_spot_query_route():
         timeout = int(os.getenv("TIMEOUT", 20000))
         cursor.execute("SET statement_timeout = %s", (timeout,))
         db.commit()
-        cursor.execute(query)
+        if setup:
+            # the temporary tables of the related nodes, then the query, in one transaction that
+            # shares one time limit: each statement gets what is left of it
+            deadline = time.monotonic() + timeout / 1000
+            in_setup = True
+            try:
+                for index, statement in enumerate([*setup, query]):
+                    # True while a setup statement (a temporary table) runs; the query is last.
+                    in_setup = index < len(setup)
+                    if timeout > 0:   # TIMEOUT=0 is PostgreSQL's "no limit", not a limit of 1 ms
+                        remaining = max(1, int((deadline - time.monotonic()) * 1000))
+                        cursor.execute(f"SET LOCAL statement_timeout = {remaining}")
+                    cursor.execute(statement)
+            except (psycopg2.errors.InsufficientPrivilege, psycopg2.errors.ReadOnlySqlTransaction) as refused:
+                # a read replica or a role without TEMP that the check did not see: once, the single
+                # query, and the check remembers it (never a 500 for a search the database can answer).
+                # Only a refused CREATE TEMP TABLE: a search refused for another reason (a role
+                # without SELECT on the view) is the database's error, not a reason to turn the
+                # temporary tables off.
+                if not in_setup or (isinstance(refused, psycopg2.errors.InsufficientPrivilege)
+                                    and "temporary" not in str(refused).lower()):
+                    raise
+                db.rollback()
+                remember_temp(False)
+                print("CREATE TEMP TABLE was refused: running the search as one query")
+                setup, query = constructor.construct_plan(plain_source, temp_tables=False)
+                cursor.execute(query)
+        else:
+            cursor.execute(query)
         timer.add_checkpoint("query_execution")
 
         # Fetch all results as a list of dictionaries
         results = [dict(record) for record in cursor]
+        if setup:
+            db.rollback()   # ends the transaction: the temporary tables go with it
 
         # The query returns at most max_nodes_per_set + 1 rows per set; the
         # extra row only signals that a set exceeded the limit.
@@ -475,7 +510,7 @@ def run_spot_query_route():
         response = {
             "results": geojson,
             **(
-                {"query": query.as_string(cursor)}
+                {"query": ";\n".join(statement.as_string(cursor) for statement in [*setup, query])}
                 if environment == "development"
                 else {}
             ),
