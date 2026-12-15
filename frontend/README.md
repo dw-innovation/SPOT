@@ -26,6 +26,7 @@ pnpm dev        # start the dev server
 pnpm build      # production build
 pnpm typecheck  # next typegen + tsc --noEmit
 pnpm lint       # eslint . (use lint:fix to autofix)
+pnpm test       # unit tests (vitest)
 ```
 
 `predev` and `prebuild` copy the maplibre worker into `public/maplibre/`; see
