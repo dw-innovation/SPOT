@@ -45,9 +45,18 @@ One turn of the conversation.
   "query_yaml": null,   // alternative to "query": the same thing as a YAML string
   "history": [],        // the "history" of the previous response, unchanged (see "Follow-up messages")
   "model": null,        // optional, one of the server's LLM_MODELS
-  "country": null       // optional, where the user is: a two-letter ISO code such as "DE"
+  "country": null,      // optional, where the user is: a two-letter ISO code such as "DE"
+  "search_result": null // optional, what the last search of "query" found (see "Results back to the chat")
 }
 ```
+
+**Results back to the chat.** The client runs the search, so it can tell the chat what came back:
+`search_result` = `{status: found|empty|truncated|refused|error, total, sets: [{name, count, truncated}],
+limit, areaKm2, counts: {node: n}, detail, examples: [{set, label}]}` (at most 10 sets, 5 examples of 160
+characters, a detail of 400). The chat answers "how many?", "where is the first one?" and "why nothing?" from it
+and does not invent results; a refused large area (`counts`, `detail`) gets a suggestion for a smaller area.
+Send it only while the query is still the one that was searched. It is data for the model: never logged,
+never stored, and without it a turn is exactly as before.
 
 `country` is only used for the self-harm reply (see "Declined messages"): it picks the
 helpline directory's page for that country and, where SPOT has checked them, local phone

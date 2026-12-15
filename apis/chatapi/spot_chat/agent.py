@@ -73,7 +73,8 @@ def build_messages(conversation: list[dict], user_message: str, query: dict, his
     return [
         {"role": "system", "content": get_system_prompt()},
         *({"role": turn["role"], "content": turn["content"]} for turn in recent),   # no markers
-        {"role": "user", "content": user_turn(user_message, query)},
+        {"role": "user", "content": user_turn(user_message, query, search_result)
+         + after_focus_hint(user_message, earlier, is_empty(query)) + language_hint(user_message, earlier)},
     ]
 
 

@@ -37,9 +37,10 @@ from spot_chat.descriptors import get_descriptors, tag_candidates
 from spot_chat import service_auth
 from spot_chat.focus import focus_place
 from spot_chat.guard import classify
+from spot_chat.results import SearchResult
 from spot_chat.policy import (REFUSAL_CATEGORIES, for_country, guess_language, lock_in, refusal_for,
                               self_harm_words)
-from spot_chat.query import QueryError, build_query, empty_query, from_yaml, to_export, to_yaml
+from spot_chat.query import QueryError, build_query, empty_query, from_yaml, normalize_area, to_export, to_yaml
 from spot_chat.tag_search import get_tag_search
 
 settings = load_settings()
@@ -178,6 +179,10 @@ class ChatRequest(BaseModel):
     history: list[Message] = Field(
         default_factory=list, max_length=MAX_HISTORY_MESSAGES, description="Earlier turns, oldest first.")
     model: str | None = Field(default=None, description="One of the models the server offers (LLM_MODELS).")
+    search_result: SearchResult | None = Field(
+        default=None,
+        description="What the last search of the current query found (counts, a cut, a large area's counts, "
+                    "up to five examples). The chat answers questions about the results from it. Never logged.")
     country: str | None = Field(
         default=None, pattern=r"^[A-Za-z]{2}$",
         description="Where the user is, as a two-letter ISO 3166-1 code (e.g. DE). Optional; only "
@@ -360,8 +365,12 @@ def read_query(query: dict | None, query_yaml: str | None) -> dict:
     try:
         if query_yaml:
             return from_yaml(query_yaml)
-        if query:
+        if query and query.get("entities"):
             return build_query(query.get("area"), query.get("entities") or [], query.get("relations") or [])
+        if query and query.get("area"):
+            # A chat whose last turn built nothing (a question back, a place shown on the map) sends its empty
+            # query back; it was refused as invalid (400), so the next message, a new search, never arrived.
+            return {**empty_query(), "area": normalize_area(query["area"])}
     except QueryError as exc:
         raise HTTPException(status_code=400, detail=f"The query is not valid: {exc}") from None
     return empty_query()
@@ -416,7 +425,8 @@ def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(def
     reply, tool_calls, refusal, limitations, shown = "", [], None, [], None
     repair = (0, 0)     # RL6-repair: the coverage check's notes shown to the model, and those left
 
-    for event in run_turn(client, settings, conversation, request.message, query, model=request.model):
+    for event in run_turn(client, settings, conversation, request.message, query, model=request.model,
+                          search_result=request.search_result):
         query = event.query
         if isinstance(event, ToolEvent):
             result = event.result
