@@ -326,10 +326,12 @@ the first sentence, not `history`. A shared link therefore carries no conversati
 **Errors.** The frontend shows the `message` field of an error body, which is why every error
 of this API has one. The chat branch reads `detail` as well, which still works.
 
-**What is logged where.** This API logs no message text. The frontend's route logs every chat
-message with the pseudonymous user name to the platform log, and sends the message text to
-Matomo for users who allowed analytics (`trackAction("chat", "message", ...)`); server errors
-are stored in MongoDB with the message. The NLP API stores every sentence with its result and
+**What is logged where.** This API logs no message text. On the frontend's `lodestar` branch
+(27 Nov 2026) the frontend asks every user before the first message whether what they type may be
+stored: with the agreement its request and error records in MongoDB hold the message and the
+search, and the platform log the message; without it they hold no text. Matomo never gets the
+message text (and is off until the user switches it on). Before, the route logged every chat
+message to the platform log and sent it to Matomo for users who allowed analytics. The NLP API stores every sentence with its result and
 the user name in MongoDB (`nlpRequests`); chat turns are stored nowhere in that form, which
 matters if real conversations are to be labelled later.
 
@@ -371,7 +373,7 @@ What the server does on its own, and what the deployment has to add.
 | Cost | Message, history and request size are capped; the client cannot pick a model outside `LLM_MODELS`. | Set a spending limit on the LLM account. |
 | Forged history | Only `user` and `assistant` turns are accepted, and every assistant turn must carry the server's signature, so a client cannot invent one or remove a lock marker from one. A reply that copies the system prompt word for word, or names the internal tools, is replaced by an off-topic refusal. | Set `SPOT_API_KEY` (signing then uses a key derived from it) or `SPOT_HISTORY_SECRET`. A client can still drop the whole declined turn, which is the same as starting a new chat (accepted, see `docs/ROADMAP.md`, decision 3). |
 | Kill switch | `SPOT_CHAT_ENABLED=false` makes `/chat` answer 503 with a fixed message; `/validate` keeps working. | Whoever owns the chat can set it and restart the service. |
-| Second check | With `SPOT_GUARD_MODEL` set, a second model reads each turn after the response is sent and the log says whether it agrees (`guard outcome=... chat=... agree=...`). It never blocks and adds no wait, only one model call per turn. `guard_eval.py` scores a candidate model on the test sets. | Off by default. Whether it may block is still open. |
+| Second check | With `SPOT_GUARD_MODEL` set, a second model reads each turn after the response is sent and the log says whether it agrees (`guard outcome=... chat=... agree=...`). It never blocks and adds no wait, only one model call per turn. `guard_eval.py` scores a candidate model on the test sets. With `SPOT_GUARD_MODE=block` it reads the turn before the response instead and declines a turn the chat model answered when it names a harmful category (the reply and lock as for the chat model's own refusal); it adds its wait to the turn, and a failed or slow guard (`SPOT_GUARD_TIMEOUT`, 10 s) never blocks. | Off by default, and `log` by default. Whether it may block is still open (decision 4). |
 | Internals | `/docs`, `tool_calls` and the details of `/health` are off unless `SPOT_DEBUG=1`. Errors of the LLM provider go to the log, not to the client. | Leave `SPOT_DEBUG` unset in production. |
 | Logging | One line per `/chat` call on the logger `spot.api`: outcome (`ok`, a refusal category, `llm_error`, `timeout`, `rate_limited`, `forged_history`, `switched_off`), reported limits, number of tool calls, lengths and duration. No message text and no client address. | Collect the log and run `log_summary.py` over it once a week: it counts the outcomes per week and flags a category that has doubled. |
 | Privacy | Nothing is stored by this server. | Every message, the chat history and the query are sent to the LLM provider behind `LLM_BASE_URL`, and object names go to the tag search. The privacy notice of the public site has to say so, and it depends on that provider's retention terms. |

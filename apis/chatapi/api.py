@@ -14,6 +14,7 @@ import base64
 import hashlib
 import hmac
 import json
+import dataclasses
 import logging
 import os
 import threading
@@ -31,15 +32,24 @@ from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from spot_chat.agent import ErrorEvent, ReplyEvent, ToolEvent, run_turn
-from spot_chat.config import load_settings, make_client
+from spot_chat.config import load_settings, make_client, number_setting
 from spot_chat.descriptors import get_descriptors
 from spot_chat import service_auth
 from spot_chat.guard import classify
-from spot_chat.policy import for_country, lock_in
+from spot_chat.policy import (REFUSAL_CATEGORIES, for_country, guess_language, lock_in, refusal_for,
+                              self_harm_words)
 from spot_chat.query import QueryError, build_query, empty_query, from_yaml, to_export, to_yaml
 from spot_chat.tag_search import get_tag_search
 
 settings = load_settings()
+# Fail fast: the API ends a turn after TURN_TIMEOUT_DEFAULT seconds (a 504) unless
+# LLM_TURN_TIMEOUT says otherwise ("0" switches it off), below the frontend's 50 s abort and its 60 s
+# limit. While a limit is set, a failed model call is not retried (it would run past it). The
+# command-line tools and the benchmark keep their own default (no limit).
+TURN_TIMEOUT_DEFAULT = 45.0
+TURN_BUDGET_TOTAL = 49.0   # the frontend ends its call at 50 s: the turn and a blocking guard fit in 49
+if not os.getenv("LLM_TURN_TIMEOUT", "").strip():
+    settings = dataclasses.replace(settings, turn_timeout=TURN_TIMEOUT_DEFAULT)
 client = make_client(settings)
 API_KEY = os.getenv("SPOT_API_KEY", "").strip()          # optional; unset means open
 CORS_ORIGINS = [o.strip() for o in os.getenv("SPOT_CORS_ORIGINS", "*").split(",") if o.strip()]
@@ -54,6 +64,17 @@ CHAT_OFF = "The chat assistant is switched off for the moment. You can still bui
 # response, and its verdict is only compared with the chat model's in the log.
 GUARD_MODEL = os.getenv("SPOT_GUARD_MODEL", "").strip()
 guard_pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="guard") if GUARD_MODEL else None
+# "block" lets the guard decline a turn the chat model answered, before
+# the response is sent (one more model call per turn, and the wait for it); "log" (the default)
+# only logs its verdict, as before. A guard that fails or times out never blocks (fail open,
+# logged as guard outcome=error).
+GUARD_MODE = os.getenv("SPOT_GUARD_MODE", "log").strip().lower()
+if GUARD_MODE not in ("log", "block"):
+    raise RuntimeError(f"SPOT_GUARD_MODE must be 'log' or 'block', not '{GUARD_MODE}'")
+GUARD_TIMEOUT = number_setting("SPOT_GUARD_TIMEOUT", "10", float, 0)
+# The categories a blocking guard may decline with: a harmful purpose or self-harm, never
+# off_topic (a question the chat answered is no harm).
+GUARD_BLOCKS = {name for name, entry in REFUSAL_CATEGORIES.items() if entry.locks}
 # Signs the assistant turns in the history, so a client cannot invent them or remove a lock
 # marker from one. Without its own secret the key is derived from SPOT_API_KEY; with neither,
 # histories are not signed.
@@ -367,6 +388,8 @@ def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(def
     started = time.monotonic()
 
     query = read_query(request.query, request.query_yaml)
+    # The query as the client sent it: a turn the guard blocks goes back to it.
+    incoming = query
     before = to_export(query)
     conversation = [m.model_dump() for m in request.history]
     reply, tool_calls, refusal, limitations = "", [], None, []
@@ -388,13 +411,30 @@ def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(def
             log.error("chat outcome=%s detail=%r", "timeout" if event.timed_out else "llm_error", event.detail)
             raise HTTPException(status_code=504 if event.timed_out else 502, detail=event.text)
 
+    if GUARD_MODEL and GUARD_MODE == "block" and not lock_in(conversation) and \
+            (refusal is None or refusal.category not in GUARD_BLOCKS):
+        # the blocking guard shares the turn's budget: with 45 s of the turn used, 10 s more would run
+        # past the frontend's 50 s abort. What is left caps it (and a guard with nothing left is skipped,
+        # as a guard that fails is: fail open).
+        guard_time = min(GUARD_TIMEOUT, TURN_BUDGET_TOTAL - (time.monotonic() - started)) if settings.turn_timeout else GUARD_TIMEOUT
+        guard = classify(client, GUARD_MODEL, conversation, request.message, query,
+                         timeout=guard_time) if guard_time > 0.5 else "error"
+        chat_outcome = refusal.category if refusal else "ok"
+        log.info("guard outcome=%s chat=%s agree=%s mode=block",
+                 "ok" if guard == "none" else guard, chat_outcome,
+                 ("ok" if guard == "none" else guard) == chat_outcome)
+        if guard in GUARD_BLOCKS:
+            # Declined as the guard says: the query stays as it came, the reply is the fixed one.
+            refusal = for_country(refusal_for(guard, rule="guard"), request.country)
+            reply, query, tool_calls, limitations = refusal.reply, incoming, [], []
+
     # Counts and categories only: what users write is not logged.
     log.info("chat outcome=%s locked=%s limitations=%s tools=%d history=%d chars=%d seconds=%.1f",
              refusal.category if refusal else "ok", bool(refusal and refusal.locked),
              ",".join(item["category"] for item in limitations) or "-", len(tool_calls),
              len(request.history), len(request.message), time.monotonic() - started)
 
-    if guard_pool and not lock_in(conversation):
+    if guard_pool and GUARD_MODE == "log" and not lock_in(conversation):
         guard_pool.submit(run_guard, conversation, request.message, query,
                           refusal.category if refusal else "ok")
 
