@@ -71,7 +71,8 @@ export const fetchGeocodeApiData = async (
 };
 
 export const fetchNLToSpotQueryTransformation = async (
-  naturalLanguagePrompt: string
+  naturalLanguagePrompt: string,
+  signal?: AbortSignal
 ): Promise<any> => {
   const requestId = newRequestId();
   const response = await fetch("/api/transformSentence", {

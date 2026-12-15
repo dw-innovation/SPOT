@@ -11,7 +11,8 @@ import { clearLastSearch, firstAnswerStep } from "@/lib/chat";
 import { panToPlace } from "@/lib/focus";
 import { candidateOptions } from "@/lib/interface36";
 import { searchBox } from "@/lib/mapBounds";
-import { currentRun } from "@/lib/searchControl";
+import { transformQueryKey } from "@/lib/promptInput";
+import { currentRun, isCurrentRun } from "@/lib/searchControl";
 import useChatStore from "@/stores/useChatStore";
 import useGlobalStore from "@/stores/useGlobalStore";
 import useMapStore from "@/stores/useMapStore";
@@ -49,8 +50,8 @@ const NaturalLanguageTransformationStep = () => {
   const resetChat = useChatStore((state) => state.reset);
 
   const { data, error, isSuccess, isError } = useQuery({
-    queryKey: ["transformNLToSpotQuery", naturalLanguageSentence],
-    queryFn: () => fetchNLToSpotQueryTransformation(naturalLanguageSentence),
+    queryKey: transformQueryKey(naturalLanguageSentence),
+    queryFn: ({ signal }) => fetchNLToSpotQueryTransformation(naturalLanguageSentence, signal),
     enabled: !!naturalLanguageSentence,
     retry: false,
   });
@@ -91,6 +92,8 @@ const NaturalLanguageTransformationStep = () => {
       const started = currentRun();
       validateSpotQuery(spotQuery, naturalLanguageSentence)
         .then(() => {
+          if (!isCurrentRun(started)) return;
+          clearLastSearch();
           setSpotQuery(spotQuery);
           showWarnings(data.warnings);
           // Only the chat API returns a history; it starts a new chat.
@@ -106,9 +109,9 @@ const NaturalLanguageTransformationStep = () => {
           nextStep();
         })
         .catch((validationError) => {
-          setErrorType(validationError.message, {
-            stack: validationError.stack,
-          });
+          if (!isCurrentRun(started)) return;
+          const { type, details } = errorReport(validationError);
+          setErrorType(type, details);
           setSearchActive(false);
           toggleDialog("error");
         });
