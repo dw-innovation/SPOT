@@ -2,6 +2,7 @@
 
 import { connectToDatabase } from "@/lib/db";
 import { validateDateRange } from "@/lib/inputValidation";
+import { withoutMonitorRequests } from "@/lib/monitorTraffic";
 import { stringify } from "csv-stringify/sync";
 
 export const exportToCSV = async ({
@@ -35,6 +36,7 @@ export const exportToCSV = async ({
             },
           ]
         : []),
+      withoutMonitorRequests,
     ];
 
     const documents = await collection.aggregate(pipeline).toArray();
@@ -48,6 +50,7 @@ export const exportToCSV = async ({
       "status",
       "username",
       "rawOutput",
+      "demo",
     ];
     const rows = documents.map((doc) =>
       header.map((key) => (doc[key] !== undefined ? doc[key] : ""))

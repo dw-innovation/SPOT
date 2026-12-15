@@ -2,8 +2,15 @@
 
 import { connectToDatabase } from "@/lib/db";
 import { validateDateRange } from "@/lib/inputValidation";
-import { SingleResultOf } from "@/types/shared";
+import {
+  EXCLUDED_USERS,
+  beforeRequests,
+  firstRequestDate,
+  mergeCounts,
+  requestsMatch,
+} from "@/lib/promptStores";
 
+/** Prompts per day or month: the frontend's `requests`, and the NLP log before them (lib/promptStores). */
 export const getPromptsOverTime = async ({
   startDate,
   endDate,
@@ -14,75 +21,42 @@ export const getPromptsOverTime = async ({
   timeUnit: "day" | "month";
 }): Promise<{ date: string; count: number }[]> => {
   try {
-    const { collection } = await connectToDatabase("nlpRequests");
-
-    const parsedInput = validateDateRange({
+    const { startDate: parsedStartDate, endDate: parsedEndDate } = validateDateRange({
       startDate,
       endDate,
-    });
+    }).data;
+    const format = timeUnit === "day" ? "%Y-%m-%d" : "%Y-%m";
 
-    const { startDate: parsedStartDate, endDate: parsedEndDate } =
-      parsedInput.data;
-
-    const pipeline = [
-      ...(startDate && endDate
-        ? [
-            {
-              $match: {
-                timestamp: {
-                  $gte: parsedStartDate,
-                  $lte: parsedEndDate,
-                },
-              },
-            },
-          ]
-        : []),
-      {
-        $match: {
-          timestamp: { $ne: null },
-          username: { $ne: "KID2-736b0" },
-        },
-      },
-      {
-        $addFields: {
-          isoDate: {
-            $dateFromString: {
-              dateString: "$timestamp",
-              format: "%Y-%m-%d %H:%M:%S",
-            },
-          },
-        },
-      },
-      {
-        $group: {
-          _id: {
-            $dateToString: {
-              format: timeUnit === "day" ? "%Y-%m-%d" : "%Y-%m",
-              date: "$isoDate",
-            },
-          },
-          count: { $sum: 1 },
-        },
-      },
-      {
-        $sort: { _id: 1 },
-      },
-      {
-        $project: {
-          _id: 0,
-          date: "$_id",
-          count: 1,
-        },
-      },
-    ];
-
-    const result = await collection
-      .aggregate<SingleResultOf<typeof getPromptsOverTime>>(pipeline)
+    const { collection: requests } = await connectToDatabase("requests");
+    const fromRequests = await requests
+      .aggregate<{ date: string; count: number }>([
+        ...requestsMatch(parsedStartDate, parsedEndDate),
+        { $group: { _id: { $dateToString: { format, date: "$date" } }, count: { $sum: 1 } } },
+        { $project: { _id: 0, date: "$_id", count: 1 } },
+      ])
       .toArray();
 
-    return result;
+    const { collection: nlpRequests } = await connectToDatabase("nlpRequests");
+    const fromNlp = await nlpRequests
+      .aggregate<{ date: string; count: number }>([
+        ...(parsedStartDate && parsedEndDate
+          ? [{ $match: { timestamp: { $gte: parsedStartDate, $lte: parsedEndDate } } }]
+          : []),
+        ...beforeRequests(await firstRequestDate(requests)),
+        { $match: { timestamp: { $ne: null }, username: { $nin: EXCLUDED_USERS } } },
+        {
+          $addFields: {
+            isoDate: { $dateFromString: { dateString: "$timestamp", format: "%Y-%m-%d %H:%M:%S" } },
+          },
+        },
+        { $group: { _id: { $dateToString: { format, date: "$isoDate" } }, count: { $sum: 1 } } },
+        { $project: { _id: 0, date: "$_id", count: 1 } },
+      ])
+      .toArray();
+
+    return mergeCounts(fromRequests, fromNlp);
   } catch (error) {
-    console.error("Error in getUsersOverTime:", error);
+    console.error("Error in getPromptsOverTime:", error);
     throw new Error("Failed to fetch aggregated data");
   }
 };

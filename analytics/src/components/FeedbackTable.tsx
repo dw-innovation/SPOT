@@ -34,7 +34,10 @@ const FeedbackTable = ({
                   ? "👍"
                   : "👎"}
             </td>
-            <td className={td}>{item.text}</td>
+            <td className={td}>
+              {item.demo && <strong className="mr-1 text-amber-800">[DEMO DATA]</strong>}
+              {item.text}
+            </td>
             <td className={td}>
               <ExternalLink href={item.sessionLink} />
             </td>

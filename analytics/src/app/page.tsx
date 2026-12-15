@@ -1,6 +1,8 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
+import { getConsentOverTime } from "@/actions/consents";
+import { getDemoNotice } from "@/actions/demoNotice";
 import { getErrorsOverTime } from "@/actions/errorsOverTime";
 import { getRecentErrors, getTopFailingPrompts } from "@/actions/errors";
 import { getTextFeedbackWithThumbs } from "@/actions/feedback";
@@ -16,6 +18,7 @@ import DateRangePickerModal from "@/components/DatePickerModal";
 import DownloadData from "@/components/DownloadData";
 import DownloadXLSXButton from "@/components/DownloadXLSXButton";
 import ErrorsTable, { useErrorFilters } from "@/components/ErrorsTable";
+import ConsentTable from "@/components/ConsentTable";
 import FeedbackTable from "@/components/FeedbackTable";
 import TopFailingPromptsTable from "@/components/TopFailingPromptsTable";
 import TopUsersTable from "@/components/TopUsersTable";
@@ -41,6 +44,7 @@ type DashboardData = {
   errorsOverTime: ResultOf<typeof getErrorsOverTime>;
   errors: ResultOf<typeof getRecentErrors>;
   failingPrompts: ResultOf<typeof getTopFailingPrompts>;
+  consents: ResultOf<typeof getConsentOverTime>;
 };
 
 const sum = (rows: { count: number }[]) =>
@@ -73,6 +77,7 @@ const useDashboardData = (
           errorsOverTime,
           errors,
           failingPrompts,
+          consents,
         ] = await Promise.all([
           getUsersOverTime({ ...range, timeUnit }),
           getPromptsOverTime({ ...range, timeUnit }),
@@ -82,6 +87,7 @@ const useDashboardData = (
           getErrorsOverTime({ ...range, timeUnit }),
           getRecentErrors(range),
           getTopFailingPrompts(range),
+          getConsentOverTime({ ...range, timeUnit }),
         ]);
         if (cancelled) return;
         setData({
@@ -93,6 +99,7 @@ const useDashboardData = (
           errorsOverTime,
           errors,
           failingPrompts,
+          consents,
         });
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load");
@@ -110,7 +117,18 @@ const useDashboardData = (
   return { data, loading, error };
 };
 
+const useDemoNotice = () => {
+  const [text, setText] = useState("");
+  useEffect(() => {
+    getDemoNotice()
+      .then((notice) => setText(notice.text))
+      .catch(() => setText(""));
+  }, []);
+  return text;
+};
+
 const DashboardContent = () => {
+  const demoNotice = useDemoNotice();
   const { dateRange, setDateRange } = useDateRange();
   const [timeUnit, setTimeUnit] = useState<TimeUnit>("day");
   const [errorSeverity, setErrorSeverity] = useState<Severity>("all");
@@ -128,8 +146,26 @@ const DashboardContent = () => {
 
   return (
     <div className="flex flex-col gap-6">
+      {demoNotice && (
+        <div
+          role="note"
+          className="rounded-lg border border-amber-400 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900"
+        >
+          {demoNotice}
+        </div>
+      )}
       <header className="sticky top-0 z-10 -mx-2 flex flex-wrap items-center gap-3 border-b border-gray-200 bg-white/95 px-2 py-3 backdrop-blur">
         <h1 className="text-xl font-bold">SPOT Dashboard</h1>
+        {process.env.NEXT_PUBLIC_STATUS_URL && (
+          <nav aria-label="SPOT status and analytics" className="flex gap-1 text-sm">
+            <a className="rounded border border-gray-300 px-3 py-1 text-blue-700" href={process.env.NEXT_PUBLIC_STATUS_URL}>
+              Status
+            </a>
+            <span aria-current="page" className="rounded border border-gray-300 bg-gray-100 px-3 py-1 font-semibold">
+              Analytics
+            </span>
+          </nav>
+        )}
         <Button variant="secondary" onClick={() => setShowDatePicker(true)}>
           {dateRange.startDate?.toLocaleDateString("en-GB")} –{" "}
           {dateRange.endDate?.toLocaleDateString("en-GB")}
@@ -206,8 +242,28 @@ const DashboardContent = () => {
           {data && <FeedbackOverTimeChart data={data.feedbackOverTime} />}
         </Card>
 
-        <Card title="Text Feedback">
+        <Card
+          title="Text Feedback"
+          actions={
+            data && (
+              <DownloadData
+                data={data.feedback.map((item) => ({
+                  date: new Date(item.date).toISOString(),
+                  thumbs: item.thumbs === null || item.thumbs === undefined ? "" : item.thumbs ? "up" : "down",
+                  comment: item.text,
+                  session: item.sessionLink,
+                  demo: item.demo ? "DEMO DATA" : "",
+                }))}
+                filename="comments.csv"
+              />
+            )
+          }
+        >
           {data && <FeedbackTable feedback={data.feedback} />}
+        </Card>
+
+        <Card title="Agreements to store what users type">
+          {data && <ConsentTable rows={data.consents} />}
         </Card>
 
         <Card
@@ -235,7 +291,7 @@ const DashboardContent = () => {
           {data && <TopFailingPromptsTable prompts={data.failingPrompts} />}
         </Card>
 
-        <Card title="Errors" className="lg:col-span-2" actions={errorControls}>
+        <Card id="errors" title="Errors" className="lg:col-span-2" actions={errorControls}>
           {data && <ErrorsTable errors={errorRows} />}
         </Card>
       </div>

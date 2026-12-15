@@ -5,11 +5,14 @@ type Props = {
   // Rendered right-aligned in the header (toggles, counts, buttons).
   actions?: ReactNode;
   className?: string;
+  // The anchor of a link to this card (the status page links to #errors).
+  id?: string;
   children: ReactNode;
 };
 
-const Card = ({ title, actions, className = "", children }: Props) => (
+const Card = ({ title, actions, className = "", id, children }: Props) => (
   <section
+    id={id}
     className={`flex flex-col gap-4 rounded-lg border border-gray-200 bg-white p-4 shadow-sm ${className}`}
   >
     <header className="flex flex-wrap items-center gap-2">
