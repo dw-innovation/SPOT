@@ -27,7 +27,8 @@ docker run -p 5000:5000 \
   -e DATABASE_HOST='host.docker.internal' \
   -e DATABASE_PORT='5432' \
   -e TABLE_VIEW='germany' \
-  -e JWT_SECRET='your_jwt_secret' \
+  -e SERVICE_TOKEN_SECRET='a-secret-of-16-or-more-characters' \
+  -e TIMEOUT='20000' \
   osmapi
 ```
 

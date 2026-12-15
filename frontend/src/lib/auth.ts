@@ -6,15 +6,10 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import EmailProvider from "next-auth/providers/email";
 import { createTransport } from "nodemailer";
 
+import { findSharedAccount } from "./credentials";
 import mongoClientPromise from "./mongoClient";
-
-const parseEnvCredentials = (envCreds: string) => {
-  const credsArray = envCreds.split(";").map((cred) => {
-    const [username, password] = cred.split(":");
-    return { username, password };
-  });
-  return credsArray;
-};
+import { accountKey, overSignInLimit } from "./signInLimit.server";
+import { testSignInProviders } from "./testSignIn";
 
 // Email sign-in can be limited to a comma-separated list of domains via
 // EMAIL_ALLOWED_DOMAINS (e.g. "dw.com,dot.studio" for the pilot on production).
@@ -131,12 +126,14 @@ export const authOptions: NextAuthOptions = {
           throw new Error("Credentials environment variable not set");
         }
 
-        const parsedCredentials = parseEnvCredentials(envCreds);
+        // At most SIGN_IN_LIMIT tries per account in 15 minutes.
+        if (username && (await overSignInLimit(accountKey("credentials", username)))) {
+          console.warn("sign-in refused: too many attempts for one account");
+          return null;
+        }
 
-        const user = parsedCredentials.find(
-          (userCred) =>
-            userCred.username === username && userCred.password === password
-        );
+        // Constant-time, and the secret may be a scrypt hash.
+        const user = findSharedAccount(envCreds, username, password);
 
         if (user) {
           return {
@@ -149,6 +146,8 @@ export const authOptions: NextAuthOptions = {
         }
       },
     }),
+    // Only in development with SPOT_TEST_SIGN_IN=1 (lib/testSignIn.ts).
+    ...testSignInProviders(),
   ],
   callbacks: {
     // Magic-link users have an email but no name, and the API routes identify
@@ -159,8 +158,20 @@ export const authOptions: NextAuthOptions = {
     },
     // Runs when a code is requested (so no mail goes to other addresses) and
     // again when it is redeemed. Credentials logins are unaffected.
-    signIn: ({ account, user }) =>
-      account?.provider !== "email" || isAllowedEmail(user.email),
+    // Who may sign in by email is EMAIL_ALLOWED_DOMAINS (a decision for the
+    // team); a code is sent at most SIGN_IN_LIMIT times per address in 15
+    // minutes.
+    signIn: async ({ account, user, email }) => {
+      if (account?.provider !== "email") return true;
+      if (!isAllowedEmail(user.email)) return false;
+      if (email?.verificationRequest && user.email) {
+        if (await overSignInLimit(accountKey("email", user.email))) {
+          console.warn("sign-in code refused: too many requests for one address");
+          return false;
+        }
+      }
+      return true;
+    },
   },
   session: {
     strategy: "jwt",

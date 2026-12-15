@@ -1,14 +1,17 @@
 import json
 import os
+import sys
+import threading
 import time
 from datetime import datetime
 from flask import Flask, request, jsonify, g
 from flask_cors import CORS
-from jsonschema import validate as validate_json_schema, exceptions
-import threading
+from jsonschema import exceptions
+from werkzeug.exceptions import HTTPException
 import psycopg2
 from psycopg2 import DatabaseError, ProgrammingError, InterfaceError, OperationalError
 from psycopg2.extensions import QueryCanceledError
+from psycopg2.pool import PoolError
 from lib.ctes.construct_search_area import (
     AreaInvalidError,
 )
@@ -19,18 +22,31 @@ from lib.utils import (
     check_area_surface,
     validate_spot_query,
     clean_spot_query,
+    response_area,
+    unwrap_area_feature,
+    check_area_resolved,
 )
 from lib.database import initialize_connection_pool, get_db, close_db
+from lib.opening_hours import ensure_function as ensure_opening_hours
+from lib import area_kinds
+from lib.imr_schema import check_draft, check_resolved, error_message
 import lib.constructor as constructor
 from lib.construct_relations import get_max_nodes_per_set
 from collections import Counter
 from lib.timer import Timer
 from flask_compress import Compress
 from dotenv import load_dotenv
-import jwt
-from jwt import InvalidTokenError
+import service_auth
 
 load_dotenv()
+
+# The names this service used before the service token: JWT_SECRET is the secret,
+# AUTH_ENABLED=false switches the check off. The check is on unless SERVICE_AUTH or AUTH_ENABLED
+# say off (it was off by default).
+if os.getenv("JWT_SECRET") and not os.getenv("SERVICE_TOKEN_SECRET"):
+    os.environ["SERVICE_TOKEN_SECRET"] = os.environ["JWT_SECRET"]
+if os.getenv("AUTH_ENABLED", "").strip().lower() in ("false", "0", "no", "off") and not os.getenv("SERVICE_AUTH"):
+    os.environ["SERVICE_AUTH"] = "off"
 
 def check_env_vars():
     """
@@ -41,7 +57,8 @@ def check_env_vars():
 
     Required vars:
         DATABASE_NAME, DATABASE_USER, DATABASE_PASSWORD, DATABASE_HOST, DATABASE_PORT,
-        TABLE_VIEW, JWT_SECRET, TIMEOUT
+        TABLE_VIEW, TIMEOUT; and, unless SERVICE_AUTH=off, SERVICE_TOKEN_SECRET (the old name
+        JWT_SECRET is read when it is unset)
     """
     required_vars = [
         "DATABASE_NAME",
@@ -50,7 +67,6 @@ def check_env_vars():
         "DATABASE_HOST",
         "DATABASE_PORT",
         "TABLE_VIEW",
-        "JWT_SECRET",
         "TIMEOUT"
     ]
     missing_vars = [var for var in required_vars if os.getenv(var) is None]
@@ -58,6 +74,8 @@ def check_env_vars():
         raise EnvironmentError(f"Missing required environment variables: {', '.join(missing_vars)}")
 
 check_env_vars()
+if service_auth.startup_problem():
+    raise EnvironmentError(service_auth.startup_problem())
 
 environment = os.getenv("ENVIRONMENT") or "production"
 
@@ -74,28 +92,50 @@ DATABASE = {
     "port": os.getenv("DATABASE_PORT"),
 }
 
-JWT_SECRET = os.getenv("JWT_SECRET")
-AUTH_ENABLED = os.getenv("AUTH_ENABLED", "false").lower() in ["true", "1", "yes"]
-
-with open("./schemas/spot_query.json", "r") as file:
-    schema = json.load(file)
-
 _pool_lock = threading.Lock()
 _pool_ready = False
 
+@app.before_request
+def check_service_token():
+    """Every route but /health needs the service token: `Authorization: Bearer <token>`
+    signed with SERVICE_TOKEN_SECRET (see service_auth.py). A monitor token (scope "monitor") is
+    read-only, and every route here only reads. The caller's name is `g.caller`.
+
+    Returns:
+        flask.Response | None: 401 response on failure; None to continue on success.
+    """
+    if request.endpoint in ("static", "health"):
+        return None
+    try:
+        g.caller = service_auth.authorize(request.headers)["sub"]
+    except service_auth.ServiceTokenError as exc:
+        return jsonify({"status": "error", "errorType": "unauthenticated",
+                        "message": f"unauthenticated: {exc}"}), 401
+    return None
+
+# Registered after check_service_token, so a caller without a token never makes the service
+# connect to the database.
 @app.before_request
 def setup():
     """
     Initialize the database connection pool once, before the first request.
 
-    Replaces Flask's removed `before_first_request` hook (gone in Flask 2.3+).
+    Replaces Flask's removed `before_first_request` hook (gone in Flask 2.3+). A failed start is
+    tried again on the next request; for /health it is not an error of the route: it answers 503
+    and names it.
     """
     global _pool_ready
     if _pool_ready:
         return
     with _pool_lock:
         if not _pool_ready:
-            initialize_connection_pool(DATABASE)
+            try:
+                initialize_connection_pool(DATABASE)
+            except Exception as exc:  # noqa: BLE001 - /health reports it, other routes raise it
+                if request.endpoint == "health":
+                    g.pool_error = exc
+                    return
+                raise
             _pool_ready = True
 
 @app.teardown_appcontext
@@ -108,50 +148,90 @@ def teardown(e=None):
     """
     close_db(e)
 
-def validate_jwt(token):
-    """
-    Validate a JWT using the configured secret and HS256 algorithm.
-
-    Args:
-        token (str): The bearer token string (without the 'Bearer ' prefix).
-
-    Returns:
-        dict: The decoded JWT payload if validation succeeds.
-
-    Raises:
-        ValueError: If the token is invalid or expired.
-    """
-    try:
-        payload = jwt.decode(token, JWT_SECRET, algorithms=["HS256"])
-        return payload
-    except InvalidTokenError as e:
-        raise ValueError(f"Invalid token: {str(e)}")
-
-@app.before_request
-def check_jwt():
-    """
-    Enforce JWT authentication on incoming requests when AUTH_ENABLED is true.
-
-    Behavior:
-        - Expects an 'Authorization: Bearer <token>' header.
-        - On missing/invalid token, returns a 401 JSON error response.
-        - Skips authentication for Flask's 'static' endpoint.
-
-    Returns:
-        flask.Response | None: 401 response on failure; None to continue on success.
-    """
-    if AUTH_ENABLED and request.endpoint not in ['static', 'health']:
-        auth_header = request.headers.get("Authorization")
-        if auth_header is None or not auth_header.startswith("Bearer "):
-            return jsonify({"status": "error", "message": "Missing or invalid token"}), 401
-        
-        token = auth_header.split(" ")[1]
-        try:
-            validate_jwt(token)
-        except ValueError as e:
-            return jsonify({"status": "error", "message": str(e)}), 401
-
 HEALTH_TIMEOUT = float(os.getenv("HEALTH_TIMEOUT_SECONDS", "5"))
+
+
+@app.errorhandler(HTTPException)
+def http_error(error):
+    """Errors Flask raises itself (unknown route, wrong method, a body that is not JSON) as JSON,
+    like every other answer of this API, instead of an HTML page."""
+    return (
+        jsonify(
+            {
+                "status": "error",
+                "errorType": type(error).__name__[:1].lower() + type(error).__name__[1:],
+                "message": error.description,
+            }
+        ),
+        error.code,
+    )
+
+
+@app.errorhandler(Exception)
+def internal_error(error):
+    """Anything a route did not expect is a bug: logged with its traceback, answered as a JSON
+    500 that says so, without internals. Expected failures (a bad query, a bad area, a timeout,
+    the database) are answered by the routes themselves."""
+    app.logger.exception("Unexpected error on %s", request.path)
+    return (
+        jsonify(
+            {
+                "status": "error",
+                "errorType": "internalError",
+                "message": "internalError: the query API failed on this request; the error is logged",
+            }
+        ),
+        500,
+    )
+
+
+def database_unreachable(error) -> bool:
+    """Whether the database could not be reached or went away (a connection error, a pool that
+    cannot give a connection), as opposed to a query it refused. The first is the service being
+    unavailable (503), the second a bug or a bad query of ours (500)."""
+    # A timeout is an OperationalError too, but then the database did answer.
+    return isinstance(error, (OperationalError, InterfaceError, PoolError)) and not isinstance(
+        error, QueryCanceledError)
+
+
+def area_too_large_fields(error) -> dict:
+    """What a 422 `areaExceedsLimit` after counting adds: the reason in words (`detail`),
+    the objects counted per node (`counts`, each cut at AREA_COUNT_LIMIT + 1) and the area's size
+    (`areaKm2`). The message stays "areaExceedsLimit", the key clients know."""
+    reason = error.args[0] if error.args else None
+    if not isinstance(reason, area_kinds.AreaTooLarge):
+        return {}
+    return {"detail": reason.detail, "counts": reason.counts,
+            **({"areaKm2": round(reason.area_km2, 1)} if reason.area_km2 is not None else {})}
+
+
+def database_error(timing=None, error=None):
+    """A database failure as a JSON answer that says what kind it is and nothing more: the text of
+    a PostgreSQL error holds the SQL, table and column names and sometimes values. The
+    error and its traceback are in the log. A database that cannot be reached is a 503
+    `databaseUnavailable` (it was a 500, which looked like a bug of this API); a query it
+    refused is a 500 `databaseError`."""
+    app.logger.exception("Database error on %s", request.path)
+    unreachable = database_unreachable(error or sys.exc_info()[1])
+    body = {
+        "status": "error",
+        "errorType": "databaseUnavailable" if unreachable else "databaseError",
+        "message": ("databaseUnavailable: the database does not answer; try again shortly"
+                    if unreachable else
+                    "databaseError: the database failed on this request; the error is logged"),
+    }
+    if timing is not None:
+        body["timing"] = timing
+    return jsonify(body), 503 if unreachable else 500
+
+
+@app.errorhandler(OperationalError)
+@app.errorhandler(InterfaceError)
+@app.errorhandler(PoolError)
+def database_unreachable_handler(error):
+    """A connection that cannot be made outside a route's own handler (the pool's start, a
+    connection taken before the query)."""
+    return database_error(error=error)
 
 
 @app.route("/health", methods=["GET"])
@@ -171,6 +251,8 @@ def health():
     started = time.monotonic()
 
     try:
+        if "pool_error" in g:
+            raise g.pool_error
         connection = get_db()
         with connection.cursor() as cursor:
             cursor.execute(f"SET LOCAL statement_timeout = {int(HEALTH_TIMEOUT * 1000)}")
@@ -202,8 +284,9 @@ def validate_spot_query_route():
     Validate a spot query JSON payload against the JSON Schema and custom rules.
 
     Expects:
-        JSON body matching ./schemas/spot_query.json plus extra semantic checks
-        applied by `validate_spot_query`.
+        JSON body matching the draft form of ./schemas/imr.v2.json (the area may still be a
+        name, or a bbox area without its box) plus extra semantic checks applied by
+        `validate_spot_query`.
 
     Returns:
         (flask.Response, int): 200 with {"status":"success"} on success;
@@ -212,14 +295,14 @@ def validate_spot_query_route():
     data = request.json
 
     try:
-        validate_json_schema(data, schema)
+        check_draft(data)
         validate_spot_query(data)
 
         return jsonify({"status": "success"}), 200
     except (exceptions.ValidationError, ValueError) as e:
         return (
             jsonify(
-                {"status": "error", "errorType": "spot_queryInvalid", "message": str(e)}
+                {"status": "error", "errorType": "spot_queryInvalid", "message": error_message(e)}
             ),
             400,
         )
@@ -240,24 +323,36 @@ def get_spot_query_route():
         str | flask.Response: SQL query string on success; JSON error response otherwise.
 
     Errors:
+        400 (spot_queryInvalid): The schema or the checks of `validate_spot_query` failed,
+            including a value the query cannot convert ("invalidDistance: ...").
+        400 (spot_queryInvalid) "areaNotResolved: ...": an area by name without its outline, a
+            bbox area without its box (`check_area_resolved`).
         422 (areaInvalid): When the area is invalid.
-        400 (valueError): Validation errors.
-        500: Database-related exceptions (InterfaceError, ProgrammingError, DatabaseError, OperationalError).
+        400 (valueError): A value error while building the query.
+        500: Database-related exceptions (InterfaceError, ProgrammingError, DatabaseError,
+            OperationalError); anything else is a JSON 500 "internalError" (`internal_error`).
     """
     data = request.json
     db = get_db()
     cursor = db.cursor(cursor_factory=psycopg2.extras.DictCursor)
 
     try:
-        validate_json_schema(data, schema)
+        check_area_resolved(data)
+        check_resolved(data)
         validate_spot_query(data)
     except (exceptions.ValidationError, ValueError) as e:
-        print(e)
-        return jsonify({"error": str(e)}), 400
+        return (
+            jsonify(
+                {"status": "error", "errorType": "spot_queryInvalid", "message": error_message(e)}
+            ),
+            400,
+        )
 
     try:
         cleaned_spot_query = clean_spot_query(data)
         set_area(cleaned_spot_query)
+        check_area_surface(db, cleaned_spot_query)
+        ensure_opening_hours(db, cleaned_spot_query)
         query = constructor.construct_query_from_graph(cleaned_spot_query)
 
         return query.as_string(cursor)
@@ -267,6 +362,7 @@ def get_spot_query_route():
             "status": "error",
             "errorType": "areaInvalid",
             "message": str(e),
+            **area_too_large_fields(e),
         }
 
         return jsonify(response), 422
@@ -280,13 +376,8 @@ def get_spot_query_route():
 
         return jsonify(response), 400
 
-    except (InterfaceError, ProgrammingError, DatabaseError, OperationalError) as e:
-        response = {
-            "status": "error",
-            "errorType": str(e),
-        }
-
-        return jsonify(response), 500
+    except (InterfaceError, ProgrammingError, DatabaseError, OperationalError):
+        return database_error()
 
 @app.route("/run-spot-query", methods=["POST"])
 def run_spot_query_route():
@@ -311,23 +402,27 @@ def run_spot_query_route():
               "status": "success"
             }
         Error responses:
+            400 spot_queryInvalid (schema "schemaInvalid: ... (at <place>)", `validate_spot_query`,
+                e.g. "invalidDistance: ..."),
+                "areaNotResolved: ..." for an area without its outline or box,
             422 areaInvalid,
-            408 queryTimeout (QueryCanceledError),
+            504 queryTimeout (QueryCanceledError; it was a 408, which clients may retry at once),
             400 valueError,
-            500 database exceptions.
+            500 database exceptions; anything else a JSON 500 internalError.
     """
     timer = Timer()
     data = request.json
     db = get_db()
 
     try:
-        validate_json_schema(data, schema)
+        check_area_resolved(data)
+        check_resolved(data)
         validate_spot_query(data)
 
     except (exceptions.ValidationError, ValueError) as e:
         return (
             jsonify(
-                {"status": "error", "errorType": "spot_queryInvalid", "message": str(e)}
+                {"status": "error", "errorType": "spot_queryInvalid", "message": error_message(e)}
             ),
             400,
         )
@@ -336,7 +431,8 @@ def run_spot_query_route():
         cleaned_spot_query = clean_spot_query(data)
         set_area(cleaned_spot_query)
         timer.add_checkpoint("area_setting")
-        check_area_surface(g.db)
+        counted = check_area_surface(db, cleaned_spot_query)
+        timer.add_checkpoint("area_check")
 
         query = constructor.construct_query_from_graph(cleaned_spot_query)
 
@@ -384,6 +480,8 @@ def run_spot_query_route():
                 else {}
             ),
             **({"area": area_value} if area_value is not None else {}),
+            # an area larger than MAX_AREA was counted first and held few enough objects
+            **({"counted": {"areaKm2": round(g.area["area_km2"], 1), "counts": counted}} if counted is not None else {}),
             "sets": {"distinct_sets": distinct_set_names, "stats": set_name_counts},
             **(
                 {
@@ -415,6 +513,7 @@ def run_spot_query_route():
             "status": "error",
             "errorType": "areaInvalid",
             "message": str(e),
+            **area_too_large_fields(e),
             "timing": timer.get_all_checkpoints(),
         }
 
@@ -425,10 +524,13 @@ def run_spot_query_route():
         response = {
             "status": "error",
             "errorType": "queryTimeout",
+            "message": "queryTimeout: the query ran longer than the time limit; try a smaller area or fewer objects",
             "timing": timer.get_all_checkpoints(),
         }
 
-        return jsonify(response), 408
+        # 504, not 408: a 408 says the client was too slow to send its request, and some
+        # clients and proxies repeat the request at once, running the same slow query again
+        return jsonify(response), 504
 
     except ValueError as e:
         timer.add_checkpoint("error")
@@ -441,15 +543,9 @@ def run_spot_query_route():
 
         return jsonify(response), 400
 
-    except (InterfaceError, ProgrammingError, DatabaseError, OperationalError) as e:
+    except (InterfaceError, ProgrammingError, DatabaseError, OperationalError):
         timer.add_checkpoint("error")
-        response = {
-            "status": "error",
-            "errorType": str(e),
-            "timing": timer.get_all_checkpoints(),
-        }
-
-        return jsonify(response), 500
+        return database_error(timer.get_all_checkpoints())
 
 if __name__ == "__main__":
     app.run(debug=True)
