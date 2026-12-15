@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 
+import { errorReport } from "@/lib/apiErrors";
 import {
   fetchNLToSpotQueryTransformation,
   validateSpotQuery,
@@ -69,6 +70,7 @@ const NaturalLanguageTransformationStep = () => {
   }, [
     isSuccess,
     data,
+    naturalLanguageSentence,
     setSpotQuery,
     setChat,
     resetChat,
@@ -81,12 +83,8 @@ const NaturalLanguageTransformationStep = () => {
 
   useEffect(() => {
     if (isError && error) {
-      if (typeof error === "object" && error !== null && "message" in error) {
-        const err = error as { message: string; stack?: string };
-        setErrorType(err.message, { stack: err.stack });
-      } else {
-        setErrorType("An unexpected error occurred");
-      }
+      const { type, details } = errorReport(error);
+      setErrorType(type, details);
 
       setSearchActive(false);
       toggleDialog("error");

@@ -18,6 +18,8 @@ import urllib.request
 from dataclasses import dataclass
 from functools import lru_cache
 
+from . import service_auth
+
 DEFAULT_URL = "https://tags.findthatspot.io/api/search"
 
 
@@ -46,7 +48,8 @@ class TagSearch:
             return None
         query = urllib.parse.urlencode({"word": key, "limit": self.limit, "detail": "false"})
         try:
-            with urllib.request.urlopen(f"{self.url}?{query}", timeout=self.timeout) as response:
+            request = urllib.request.Request(f"{self.url}?{query}", headers=service_auth.auth_header("chat"))
+            with urllib.request.urlopen(request, timeout=self.timeout) as response:
                 matches = parse_results(json.load(response))
         except Exception as exc:  # network down, blocked, bad JSON: use the local check for now
             print(f"Tag search unavailable ({exc!r}); using the local descriptor check.")
