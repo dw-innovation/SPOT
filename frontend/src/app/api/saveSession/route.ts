@@ -1,21 +1,12 @@
-import { Db, MongoClient } from "mongodb";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import shortUUID from "short-uuid";
 
 import { authOptions } from "@/lib/auth";
+import { connectToDatabase, ensureIndexes } from "@/lib/db";
+import { readJsonObject } from "@/lib/requestBody";
 
-let cachedDb: Db;
-
-// Function to connect to MongoDB, reusing a cached connection if available
-async function connectToDatabase(): Promise<Db> {
-  if (cachedDb) return cachedDb;
-
-  const client = await MongoClient.connect(process.env.MONGODB_URI || "");
-  const db = client.db(process.env.MONGODB_DBNAME);
-  cachedDb = db;
-  return db;
-}
+const MAX_SESSION_BYTES = 1024 * 1024;
 
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
@@ -35,8 +26,11 @@ export async function POST(req: NextRequest) {
   // Generate a short UUID for the new session
   const id = shortUUID.generate();
 
-  // Parse the request payload
-  const payload = await req.json();
+  // Parse the request payload; a session is the stores' state with the area
+  // as a box, far below 1 MB (sessions grew without limit).
+  const body = await readJsonObject(req, { maxBytes: MAX_SESSION_BYTES });
+  if (!body.ok) return body.response;
+  const payload = body.data;
 
   // Construct the data object to be inserted into the database
   const data = {
@@ -48,6 +42,7 @@ export async function POST(req: NextRequest) {
   try {
     // Connect to MongoDB and get the 'sessions' collection
     const db = await connectToDatabase();
+    await ensureIndexes(db);
     const collection = db.collection("sessions");
 
     // Insert the new session data into the database

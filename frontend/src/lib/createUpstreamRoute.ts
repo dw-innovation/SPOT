@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession, Session } from "next-auth";
-import { getToken } from "next-auth/jwt";
 
 import { authOptions } from "@/lib/auth";
 import { proxyUpstream } from "@/lib/proxyUpstream";
+import { readJsonObject } from "@/lib/requestBody";
+import { requestIdFrom } from "@/lib/requestContext";
 
 type JsonBody = Record<string, unknown>;
 
@@ -24,7 +25,7 @@ type UpstreamRouteConfig = {
 
 const unauthenticated = () =>
   NextResponse.json(
-    { status: "error", message: "unauthenticated" },
+    { status: "error", errorType: "unauthenticated", message: "unauthenticated" },
     { status: 401 }
   );
 
@@ -44,13 +45,15 @@ export const createUpstreamRoute =
   }: UpstreamRouteConfig) =>
   async (req: NextRequest) => {
     const session = await getServerSession(authOptions);
-    const token = await getToken({ req, raw: true });
 
     if (!session || (requireUsername && !session.user?.name)) {
       return unauthenticated();
     }
 
-    const data: JsonBody = await req.json();
+    const requestId = requestIdFrom(req.headers);
+    const parsed = await readJsonObject(req);
+    if (!parsed.ok) return parsed.response;
+    const data: JsonBody = parsed.data;
     const body = buildBody ? buildBody(data, session) : data;
 
     if (logRequestBody) console.log(body);
@@ -58,9 +61,9 @@ export const createUpstreamRoute =
     return proxyUpstream({
       route,
       url: url(),
-      token,
       body,
       session,
+      requestId,
       ...errorContext?.(data),
     });
   };

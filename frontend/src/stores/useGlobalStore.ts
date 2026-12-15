@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
 import { trackError } from "@/lib/apiServices";
-import { saveSessionStores } from "@/lib/hooks/useSaveSession";
+import { compactSpotQuery } from "@/lib/errorRecord";
 import useSpotQueryStore from "@/stores/useSpotQueryStore";
 import GlobalStoreInterface, {
   DIALOG_NAMES,
@@ -79,21 +79,26 @@ const useGlobalStore = create<GlobalStoreInterface>((set) => ({
     set((state) => ({ dialogs: patchDialog(state.dialogs, name, { data }) })),
   isError: false,
   errorType: "",
+  errorDetail: "",
   setError: async (type, details) => {
-    set({ isError: true, errorType: type });
+    set({ isError: true, errorType: type, errorDetail: details?.message ?? "" });
     const { naturalLanguageSentence, spotQuery } = useSpotQueryStore.getState();
-    const sessionLink = await saveSessionStores().catch(() => undefined);
+    // No share link is made for an error any more: it stored the
+    // prompt and the area for anyone with the link. The report keeps the
+    // search (summarised) and, with the user's agreement, the prompt.
     await trackError({
       errorType: type,
       severity: INFO_ERROR_TYPES.includes(type) ? "info" : "error",
       message: details?.message,
       stack: details?.stack,
-      sessionLink,
+      requestId: details?.requestId,
       prompt: naturalLanguageSentence,
-      spotQuery,
+      // The area as a box and a hash: a whole outline made the report too
+      // large for /api/trackError, and it was lost.
+      spotQuery: compactSpotQuery(spotQuery),
     });
   },
-  clearError: () => set({ isError: false, errorType: "" }),
+  clearError: () => set({ isError: false, errorType: "", errorDetail: "" }),
   youTubeConsent: false,
   toggleYouTubeConsent: () =>
     set((state) => ({ youTubeConsent: !state.youTubeConsent })),
