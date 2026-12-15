@@ -22,7 +22,8 @@ const PromptAgainButton = () => {
 
   const handleSearch = () => {
     if (naturalLanguageSentence === "") return;
-    trackAction("inputStepper", "nlTransformation", naturalLanguageSentence);
+    // Never the sentence itself: Matomo gets no free text.
+    trackAction("inputStepper", "nlTransformation");
     toggleDialog("error", false);
     setTimeout(() => {
       clearError();
