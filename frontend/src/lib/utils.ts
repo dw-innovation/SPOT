@@ -195,6 +195,7 @@ export const setResults = (data: any) => {
     setSets,
     setSearchArea,
     setSpots,
+    setSummary,
   } = state;
 
   clearGeoJSON();
@@ -267,8 +268,11 @@ export const trackAction = async (
     e_a?: string;
     e_n?: string;
   };
+  // Off unless the user switched analytics on, and never without a
+  // configured Matomo. Events carry fixed names only, never what the user
+  // typed or which places they looked at (tests/unit/tracking.test.ts).
   const trackingEnabled = usePersistedStore.getState().trackingEnabled;
-  if (!trackingEnabled) return;
+  if (!trackingEnabled || !process.env.NEXT_PUBLIC_MATOMO_URL) return;
 
   const params: MatomoParams = {
     idsite: process.env.NEXT_PUBLIC_MATOMO_SITE_ID,
@@ -288,7 +292,7 @@ export const trackAction = async (
     if (value !== undefined) searchParams.set(key, String(value));
   });
 
-  await fetch(`${process.env.NEXT_PUBLIC_MATOMO_URL}?${searchParams}`);
+  await fetch(`${process.env.NEXT_PUBLIC_MATOMO_URL}?${searchParams}`).catch(() => undefined);
 };
 
 export const createMailtoLink = ({

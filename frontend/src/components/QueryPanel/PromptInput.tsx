@@ -1,6 +1,7 @@
 import { SearchIcon } from "lucide-react";
-import React, { KeyboardEvent, useEffect, useState } from "react";
+import { KeyboardEvent, useEffect, useState } from "react";
 
+import ConsentGate, { useConsentAnswer } from "@/components/Consent";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn, trackAction } from "@/lib/utils";
@@ -30,6 +31,9 @@ const PromptInput = () => {
   const setSearchActive = useGlobalStore((state) => state.setSearchActive);
 
   const [inputValue, setInputValue] = useState(naturalLanguageSentence);
+  // No message before the user has answered whether what they type is stored.
+  const { agreed, ready } = useConsentAnswer();
+  const unanswered = agreed === null;
 
   useEffect(() => {
     setInputValue(naturalLanguageSentence);
@@ -40,7 +44,8 @@ const PromptInput = () => {
     resetSteps();
     nextStep();
     setSearchActive(true);
-    trackAction("promptInput", "search", sentence);
+    // Never the sentence itself: Matomo gets no free text.
+    trackAction("promptInput", "search");
     setNaturaLanguageSentence(sentence);
   };
 
@@ -70,13 +75,15 @@ const PromptInput = () => {
             key={example}
             type="button"
             onClick={() => search(example)}
-            className="px-3 py-2 text-sm text-left text-gray-700 transition-colors border border-gray-200 rounded-md hover:border-gray-400 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            disabled={unanswered}
+            className="px-3 py-2 text-sm text-left text-gray-700 transition-colors border border-gray-200 rounded-md hover:border-gray-400 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {example}
           </button>
         ))}
       </div>
 
+      {unanswered && ready && <ConsentGate />}
       <div className="flex flex-col gap-2 shrink-0 empty:hidden">
         <SearchFlow />
         <SearchStatusBar />
@@ -88,6 +95,8 @@ const PromptInput = () => {
           value={inputValue}
           onKeyDown={handleKeyPress}
           rows={3}
+          maxLength={2000}
+          aria-label="Describe your search"
         />
         <Button
           onClick={() => search(inputValue)}
