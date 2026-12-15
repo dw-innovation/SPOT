@@ -1,0 +1,37 @@
+{
+  "name": "kid2-spot-analytics",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --turbopack",
+    "build": "next build",
+    "start": "next start --port 8080",
+    "lint": "next lint"
+  },
+  "dependencies": {
+    "chart.js": "^4.4.7",
+    "csv-stringify": "^6.5.2",
+    "date-fns": "^4.1.0",
+    "mongodb": "^6.12.0",
+    "next": "16.1.5",
+    "react": "^19.2.4",
+    "react-chartjs-2": "^5.3.0",
+    "react-date-range": "^2.0.1",
+    "react-dom": "^19.2.4",
+    "react-tooltip": "^5.28.0",
+    "xlsx": "^0.18.5",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@eslint/eslintrc": "^3",
+    "@types/node": "^25.0.10",
+    "@types/react": "^19.2.9",
+    "@types/react-date-range": "^1.4.9",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "16.1.5",
+    "postcss": "^8",
+    "tailwindcss": "^3.4.1",
+    "typescript": "^5"
+  }
+}
