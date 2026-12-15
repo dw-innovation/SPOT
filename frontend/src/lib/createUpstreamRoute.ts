@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession, Session } from "next-auth";
-import { getToken } from "next-auth/jwt";
 
 import { authOptions } from "@/lib/auth";
 import { proxyUpstream } from "@/lib/proxyUpstream";
@@ -44,7 +43,6 @@ export const createUpstreamRoute =
   }: UpstreamRouteConfig) =>
   async (req: NextRequest) => {
     const session = await getServerSession(authOptions);
-    const token = await getToken({ req, raw: true });
 
     if (!session || (requireUsername && !session.user?.name)) {
       return unauthenticated();
@@ -58,7 +56,6 @@ export const createUpstreamRoute =
     return proxyUpstream({
       route,
       url: url(),
-      token,
       body,
       session,
       ...errorContext?.(data),
