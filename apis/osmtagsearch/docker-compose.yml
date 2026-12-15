@@ -3,17 +3,33 @@ services:
   elastic:
     image: docker.elastic.co/elasticsearch/elasticsearch:8.6.2
     environment:
-      - xpack.security.enabled=false
+      # Security on (INF8): the elastic user's password is ELASTIC_PASSWORD from the environment or
+      # an .env file next to this one; the tag search gets the same as SEARCH_ENGINE_PASSWORD.
+      - xpack.security.enabled=true
+      - ELASTIC_PASSWORD=${ELASTIC_PASSWORD:?set ELASTIC_PASSWORD}
       - discovery.type=single-node
       - ES_JAVA_OPTS=-Xmx4g
       - cluster.routing.allocation.disk.threshold_enabled=false
     ports:
-      - "9200:9200"
+      - "127.0.0.1:9200:9200"   # on this machine only (QA5/INF9); a reverse proxy or a private network does the rest
     networks:
       - elastic
 #    volumes:
 #      - ./es_data:/usr/share/elasticsearch/data
     user: 1000:1000
+    mem_limit: 2g
+    pids_limit: 4096
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -u elastic:$$ELASTIC_PASSWORD 'http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow&timeout=5s' >/dev/null"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
 
 networks:
   elastic:

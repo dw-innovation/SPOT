@@ -69,8 +69,9 @@ def index_from_file(fpath: str, index_name: str, config: dict, keep: int = 2, cl
     if clear_index:
         logger.info("--clear_index is not needed any more: each run fills a new index")
     es = Elasticsearch(
-        os.getenv("SEARCH_ENGINE_HOST"),  # Elasticsearch endpoint
-        request_timeout = 120
+        SETTINGS.search_engine_host,  # Elasticsearch endpoint
+        request_timeout = 120,
+        **({"basic_auth": SETTINGS.basic_auth} if SETTINGS.basic_auth else {}),
     )
 
     settings = read_config(config["settings"])

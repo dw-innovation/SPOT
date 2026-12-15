@@ -37,11 +37,11 @@ def connect_search_engine():
                                    index_name=os.getenv("SEARCH_ENGINE_INDEX"))
 
 
-def search_engine_client():
-    return Elasticsearch(
-        os.getenv("SEARCH_ENGINE_HOST"),  # Elasticsearch endpoint
-
-    )
+def search_engine_client(**options):
+    """The Elasticsearch client; signs in with SEARCH_ENGINE_PASSWORD when it is set."""
+    if SETTINGS.basic_auth:
+        options["basic_auth"] = SETTINGS.basic_auth
+    return Elasticsearch(SETTINGS.search_engine_host, **options)
 
 
 def encode(text: str, model):
