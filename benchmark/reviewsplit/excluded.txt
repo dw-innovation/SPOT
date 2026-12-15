@@ -1,0 +1,11 @@
+# Paths the equality script (`python -m reviewsplit equal`) leaves out of the comparison between
+# the step branches and the review target, and that no review PR carries: the plans and the
+# hand-over papers of this work, the status helper for the worktrees, and the scratch folder.
+# One line per rule: <repository> <path or glob> (a trailing / means the whole folder).
+# Printed with every run of `equal`.
+Spot-Chatbot docs/*-plan.md
+Spot-Chatbot docs/lodestar-handover.md
+Spot-Chatbot docs/lodestar-runbook.md
+Spot-Chatbot docs/lodestar-osm-engine-review.md
+Spot-Chatbot scripts/lodestar_status.sh
+Spot-Chatbot data/work/
