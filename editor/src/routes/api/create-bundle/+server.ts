@@ -1,10 +1,13 @@
 import { json } from '@sveltejs/kit';
-import { GITHUB_TOKEN, GITHUB_ASSIGNEE } from '$env/static/private';
-import { escapeCsvField } from '$lib/sanitize';
+import { env } from '$env/dynamic/private';
+import { appendBundleRow, reviewerNote } from '$lib/csv';
+import { readSettings } from '$lib/server/settings';
 import type { RequestHandler } from './$types';
 import { randomUUID } from 'crypto';
 
 export const POST: RequestHandler = async ({ request }) => {
+	const settings = readSettings(env);
+	const { githubToken: GITHUB_TOKEN, githubAssignee: GITHUB_ASSIGNEE } = settings;
 	if (!GITHUB_TOKEN) {
 		return json({ error: 'GitHub token not configured' }, { status: 500 });
 	}
@@ -16,9 +19,9 @@ export const POST: RequestHandler = async ({ request }) => {
 	}
 
 	try {
-		const owner = 'dw-innovation';
-		const repo = 'kid2-spot';
-		const filePath = 'SPOT_OSM-tag-bundles.csv';
+		const owner = settings.bundleOwner;
+		const repo = settings.bundleRepo;
+		const filePath = settings.bundleFile;
 		const clusterId = randomUUID();
 		const branchName = `new-bundle-${clusterId.substring(0, 8)}-${Date.now()}`;
 
@@ -98,10 +101,7 @@ export const POST: RequestHandler = async ({ request }) => {
 		const fileSha = fileData.sha;
 		const currentContent = Buffer.from(fileData.content, 'base64').toString('utf-8');
 
-		// Append new row (strip trailing newline, add row, restore newline)
-		const fields = [clusterId, descriptors, 'POINT/AREA', 'CORE/PROP', humanReadable];
-		const newRow = fields.map((f) => escapeCsvField(f)).join(',');
-		const newContent = currentContent.trimEnd() + '\n' + newRow + '\n';
+		const newContent = appendBundleRow(currentContent, clusterId, descriptors, humanReadable);
 
 		// Update file in new branch
 		const updateFileResponse = await fetch(
@@ -140,7 +140,7 @@ export const POST: RequestHandler = async ({ request }) => {
 			},
 			body: JSON.stringify({
 				title: `Add new OSM tag bundle: ${firstDescriptor}`,
-				body: `This PR adds a new OSM tag bundle to \`${filePath}\`\n\n## New Bundle\n\n**Cluster ID:** \`${clusterId}\`\n**Descriptors:** ${descriptors.split('|').join(', ')}\n\n**Tags:**\n\`\`\`\n${humanReadable}\n\`\`\``,
+				body: `This PR adds a new OSM tag bundle to \`${filePath}\`\n\n## New Bundle\n\n**Cluster ID:** \`${clusterId}\`\n**Descriptors:** ${descriptors.split('|').join(', ')}\n\n**Tags:**\n\`\`\`\n${humanReadable}\n\`\`\`\n\n${reviewerNote(filePath)}`,
 				head: branchName,
 				base: defaultBranch
 			})

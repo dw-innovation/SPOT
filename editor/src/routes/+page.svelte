@@ -8,6 +8,7 @@
 	import HowItWorksModal from '$lib/components/HowItWorksModal.svelte';
 	import { tagStore } from '$lib/stores/appState.svelte';
 	import { page } from '$app/state';
+	import { resolve } from '$app/paths';
 	const initialQuery = page.url.searchParams.get('q') ?? '';
 	let query = $state(initialQuery);
 	let debouncedQuery = $state(initialQuery);
@@ -82,6 +83,9 @@
 					onclick={() => openHowItWorks()}
 					class="text-blue-500 cursor-pointer block bg-blue-100 rounded-sm p-2 mt-2 hover:bg-blue-200"
 					>How does this work?</button
+				>
+				<a href={resolve('/bundles')} class="text-blue-500 hover:underline inline-block mt-2"
+					>Browse all tag bundles</a
 				>
 			</p>
 		</div>
