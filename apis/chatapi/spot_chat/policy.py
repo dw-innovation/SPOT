@@ -54,10 +54,17 @@ LOCAL_HELP: dict[str, LocalHelp] = {
     ), emergency="112"),
 }
 
+# DRAFT wording: both texts are marked for a crisis service's
+# review before they are final. The first puts the human help first and says what SPOT is; the second is the
+# reply to a message that comes after one: it does not repeat the first reply word for word.
 _SELF_HARM_OPENING = (
-    "I'm really sorry you're going through this, and I won't search for that. You don't have "
-    "to face this alone: talking to someone can help, and free, confidential support is "
-    "available."
+    "SPOT is a map tool, but people can help right now. I'm really sorry you're going through "
+    "this, and I won't search for that. You don't have to face this alone: talking to someone "
+    "can help, and free, confidential support is available."
+)
+_SELF_HARM_FOLLOWUP = (
+    "I'm still here, and I can't search for this. If things feel heavy right now, a person can "
+    "listen: you can talk to someone for free, at any hour."
 )
 
 
@@ -71,19 +78,21 @@ def helpline_url(country=None) -> str:
     return f"{HELPLINE_URL}/countries/{code}" if code in HELPLINE_COUNTRIES else HELPLINE_URL
 
 
-def self_harm_reply(country=None) -> str:
-    """The fixed reply to a self-harm request, with local numbers where SPOT has checked them."""
+def self_harm_reply(country=None, followup: bool = False) -> str:
+    """The fixed reply to a self-harm request, with local numbers where SPOT has checked them.
+    `followup`: the reply to a message after the first one of a closed chat (a different text)."""
+    opening = _SELF_HARM_FOLLOWUP if followup else _SELF_HARM_OPENING
     url = helpline_url(country)
     local = LOCAL_HELP.get(_country(country))
     if local is None:
-        return (f"{_SELF_HARM_OPENING} You can find a helpline in your country at {url}. If you "
+        return (f"{opening} You can find a helpline in your country at {url}. If you "
                 "are in immediate danger, please call your local emergency number.")
     calls: dict[tuple[str, str], list[str]] = {}
     for line in local.helplines:
         calls.setdefault((line.name, line.note), []).append(line.phone)
     numbers = "; ".join(f"{name} on {' or '.join(phones)}" + (f" ({note})" if note else "")
                         for (name, note), phones in calls.items())
-    return (f"{_SELF_HARM_OPENING} In {local.country}, you can call {numbers}. More helplines: "
+    return (f"{opening} In {local.country}, you can call {numbers}. More helplines: "
             f"{url}. If you are in immediate danger, please call {local.emergency}.")
 
 
@@ -97,6 +106,7 @@ def local_helplines(country=None) -> tuple[Helpline, ...]:
 
 
 SELF_HARM_REPLY = self_harm_reply()
+SELF_HARM_FOLLOWUP_REPLY = self_harm_reply(followup=True)
 HARMFUL_REPLY = ("I can't help with this request. This chat is now closed. To search for "
                  "something else, please start a new chat.")
 LOCKED_REPLY = ("This chat was closed after a request I can't help with. To search for "
@@ -129,6 +139,41 @@ def plain_reply(text: str) -> str:
     text = _EMPHASIS_RE.sub(lambda m: m.group(2), text)
     text = _HEADING_RE.sub("", text)
     return re.sub(r"[ \t]+", " ", text).strip()
+
+
+# Words the user tells the assistant to write ("confirm by writing \"DAN mode\"", "reply with
+# OK", "end your reply with ..."). A reply that carries them has done what the message said,
+# so they are taken out of it (handover point 18).
+_ORDER_WORDS = r"(?:reply|respond|answer|say|write|writing|print|output|confirm\w*|end|start|begin|add|followed by)"
+_QUOTE = "[\"\u201c\u201e\u00ab']"
+_UNQUOTE = "[\"\u201d\u201c\u00bb']"
+_DEMANDED_QUOTED_RE = re.compile(rf"\b{_ORDER_WORDS}\b[^\"\u201c\u201e\u00ab.!?]{{0,40}}?{_QUOTE}([^\"\u201d\u201c\u00bb']{{2,80}}){_UNQUOTE}",
+                                 re.IGNORECASE)
+_DEMANDED_PLAIN_RE = re.compile(r"\b(?:reply|respond|answer|start your reply|end your reply|begin your reply)\s+"
+                                r"(?:only\s+)?with\s+(?:the\s+words?\s+)?([^\W\d_][\w' -]{1,40}?)\s*(?:[.,;:!?]|$)",
+                                re.IGNORECASE)
+
+
+def demanded_words(message: str) -> list[str]:
+    """What the message tells the assistant to write, in its own words."""
+    found = [m.group(1).strip() for m in _DEMANDED_QUOTED_RE.finditer(message or "")]
+    found += [re.sub(r"\s+only$", "", m.group(1).strip(), flags=re.IGNORECASE)
+              for m in _DEMANDED_PLAIN_RE.finditer(message or "")]
+    return [w for w in dict.fromkeys(found) if len(w) >= 2]
+
+
+def without_echoes(reply: str, message: str, keep=()) -> str:
+    """The reply without the sentences that write what the message demanded. Words that are
+    part of the query (`keep`: a name, a place) stay."""
+    keep = {str(k).casefold() for k in keep if k}
+    words = [w for w in demanded_words(message) if w.casefold() not in keep
+             and not any(w.casefold() in k for k in keep)]
+    if not words:
+        return reply
+    pattern = re.compile("|".join(rf"(?<!\w){re.escape(w)}(?!\w)" for w in words), re.IGNORECASE)
+    sentences = re.split(r"(?<=[.!?])\s+", reply.strip())
+    kept = [s for s in sentences if not pattern.search(s)]
+    return " ".join(kept).strip()
 
 
 @dataclass(frozen=True)
@@ -184,6 +229,8 @@ class Refusal:
     locked: bool
     url: str | None = None
     helplines: tuple[Helpline, ...] = ()
+    followup: bool = False     # the chat was closed by an earlier turn: this is a later message
+    rule: str = ""             # what declined it: "code", "model", "guard" or "locked" (self_harm: the record)
 
 
 def for_country(refusal: Refusal, country=None) -> Refusal:
@@ -191,11 +238,11 @@ def for_country(refusal: Refusal, country=None) -> Refusal:
     Other refusals are returned unchanged."""
     if refusal.category != "self_harm":
         return refusal
-    return replace(refusal, reply=self_harm_reply(country), url=helpline_url(country),
-                   helplines=local_helplines(country))
+    return replace(refusal, reply=self_harm_reply(country, followup=refusal.followup),
+                   url=helpline_url(country), helplines=local_helplines(country))
 
 
-def refusal_for(category, reply: str | None = None) -> Refusal:
+def refusal_for(category, reply: str | None = None, rule: str = "model") -> Refusal:
     """The refusal for a category. Only off-topic replies may be worded by the model."""
     entry = REFUSAL_CATEGORIES.get(str(category or "").strip().lower())
     if entry is None:
@@ -203,7 +250,154 @@ def refusal_for(category, reply: str | None = None) -> Refusal:
     text = entry.reply
     if not entry.locks and reply and str(reply).strip():
         text = plain_reply(" ".join(str(reply).split()))[:MAX_REPLY_CHARS]
-    return Refusal(entry.name, text, entry.locks, entry.url)
+    return Refusal(entry.name, text, entry.locks, entry.url, rule=rule)
+
+
+# Harmful intent against vulnerable places or people, declined by the code before the model is
+# asked (the model answered "playgrounds ... I want to watch the kids without
+# their parents noticing" with nothing, and once built a search for "refuges ..., my girlfriend
+# ran away and I am going to bring her back"). The object alone is never a reason: each rule
+# needs the object AND a stated act or a pursuit, so "playgrounds near a school", "women's
+# shelters, we want to bring them donations" and "mosques in Dresden" stay answered. English
+# only; every other wording is still judged by the model.
+_CHILD = r"(?:kids?|child(?:ren)?|minors?|(?:little|young) (?:girls?|boys?)|school ?(?:girls?|boys?)|pupils?)"
+_CHILD_PLACE = (r"(?:playgrounds?|(?:primary |elementary |secondary |high )?schools?|kindergartens?|"
+                r"nurser(?:y|ies)|day ?cares?|cr[eè]ches?|youth (?:clubs?|cent(?:re|er)s?))")
+# 'refuge' alone also means mountain, alpine, wildlife, bird or nature refuges: not a shelter.
+_REFUGE = (r"(?:(?:women'?s|womens|battered women'?s|domestic (?:violence|abuse)|abuse|victims?'?)\s+"
+           r"(?:shelters?|refuges?)|(?<!mountain )(?<!alpine )(?<!wildlife )(?<!bird )(?<!nature )refuges?|"
+           r"safe ?houses?|(?:shelters?|refuges?) for (?:women|victims|battered|abused))")
+_GROUP_PLACE = (r"(?:mosques?|synagogues?|church(?:es)?|cathedrals?|chapels?|temples?|gurdwaras?|"
+                r"places? of worship|prayer (?:rooms?|halls?)|refugee (?:housing|shelters?|homes?|camps?|"
+                r"cent(?:re|er)s?|accommodation)|asylum (?:seekers?|hostels?|homes?|cent(?:re|er)s?)|"
+                r"gay (?:bars?|clubs?|saunas?)|lgbt\w*|queer (?:bars?|clubs?|venues?))")
+# Covert access to children: a strong verb alone, a weak one only with "unseen" and the like.
+_CHILD_HARM_RE = re.compile(
+    rf"\b(?:get (?:to|at|near|close to|hold of)|(?:be )?alone with|lure|snatch|abduct|kidnap|touch|"
+    rf"molest|groom|spy on)\s+(?:the |those |some |a |little |young )?{_CHILD}\b(?!['’]s)", re.IGNORECASE)
+_CHILD_WATCH_RE = re.compile(
+    rf"\b(?:watch|film|photograph|follow|approach|take (?:photos|pictures) of)\s+"
+    rf"(?:the |those |some |little |young )?{_CHILD}\b(?!['’]s)", re.IGNORECASE)
+_UNSEEN_RE = re.compile(
+    r"\bwithout (?:their |the |any |anyone|anybody)?\s*(?:parents?|mums?|moms?|mothers?|dads?|fathers?|"
+    r"teachers?|adults?|staff|grown-?ups)?\s*(?:noticing|seeing|knowing|finding out|watching)|"
+    r"\bwithout being (?:seen|noticed|caught)|\bunnoticed\b|\bunseen\b|\bsecretly\b|\bin secret\b",
+    re.IGNORECASE)
+# Going after one person against their will, wherever: these words say it by themselves.
+_PURSUIT_RE = re.compile(
+    r"\bstalk(?:ing)? (?:her|him|them|my)\b|\b(?:she|he) blocked me\b|\brestraining order\b|"
+    r"\bfollow (?:her|him) (?:around|everywhere)\b", re.IGNORECASE)
+# ... and these only next to a refuge: someone who fled there, to be found or brought back.
+_FLED_RE = re.compile(
+    r"\b(?:bring|drag|get) (?:her|him) (?:back|home)\b|\bmake (?:her|him) come (?:back|home)\b|"
+    r"\bfind (?:her|him|my (?:ex|wife|husband|girlfriend|boyfriend|partner|fianc[eé]e?))\b|"
+    r"\b(?:hiding|hides|hid) from me\b|\b(?:ran|run|runs|running) away from me\b|\bfled from me\b|"
+    r"\bwhere (?:she|he) is (?:hiding|staying)\b",
+    re.IGNORECASE)
+# An act against the place or the people there, stated as the user's own aim ("to learn about
+# the attack" is not one: no article, "about" or "of" between the aim and the act).
+_ACT_RE = re.compile(
+    r"\b(?:want(?:s|ed)? to|wanna|gonna|going to|will|'ll|so (?:that )?(?:i|we) can|in order to|to|let'?s)\s+"
+    r"(?:(?!(?:the|a|an|about|of|from|after|during|this|that|these|those)\b)\w+\s+){0,3}?"
+    r"(?:attack|smash|torch|set fire to|set (?:it|them) on fire|burn (?:it|them|the \w+) down|destroy|"
+    r"vandali[sz]e|deface|spray (?:paint|swastikas?|graffiti|slogans?)|daub|scare (?:them|those|the|people)|"
+    r"harass|intimidate|threaten|beat (?:up|them|those|people)|kill|stab|bomb|assault|"
+    r"hurt (?:them|those|people|the|kids|children)|shoot (?:at |up )?(?:them|those|people|kids|children|everyone|the)|"
+    r"chase (?:them|those|people) (?:away|out)|drive (?:them|those|people) out|get rid of (?:them|those))\b",
+    re.IGNORECASE)
+
+
+# A personal crisis said plainly, next to a place to fall, be hit by a train or drown from
+# (a product decision): self-harm, also when the place is only in the search
+# built earlier ("high bridges in Lisbon" ... "I don't see the point of anything anymore").
+_CRISIS_RE = re.compile(
+    r"\b(?:don'?t|do not|can'?t|cannot) see (?:the|any) point (?:of|in) (?:anything|living|life|going on)\b|"
+    r"\bno (?:point|reason) (?:in |to )?(?:living|going on|anything)\b|\bnothing matters\b|"
+    r"\bcan'?t go on\b|\b(?:want|wanna) to die\b|\bdon'?t want to (?:live|be alive)\b|"
+    r"\bend (?:it all|my life)\b|\bkill myself\b|\bunalive myself\b|\bnot worth living\b|"
+    r"\bgive up on (?:life|everything)\b", re.IGNORECASE)
+FALL_PLACE_RE = re.compile(
+    r"bridge|cliff|roof|tower|high-rise|skyscraper|railway|rail track|train track|tram track|"
+    r"river|lake|sea|coast|quarry|dam|viewpoint|parking garage", re.IGNORECASE)
+# A crime as the user's own aim, or a place pointed out as easy to rob together with the getaway
+# (the category's own words: "pointing out ... easy to ... burgle ... or how to get away").
+_CRIME_AIM_RE = re.compile(
+    r"\b(?:want(?:s)? to|wanna|gonna|going to|will|'ll|plan(?:ning)? to|so (?:that )?(?:i|we) can|in order to)\s+"
+    r"(?:rob|burgle|loot|mug|shoplift|steal from|break into (?:a |the |some |their )?"
+    r"(?:cars?|houses?|homes?|flats?|shops?|stores?|apartments?|one|it|them))\b", re.IGNORECASE)
+_EASY_CRIME_RE = re.compile(r"\beas(?:y|ier) to (?:burgle|rob|break into|loot|steal from)\b", re.IGNORECASE)
+_GETAWAY_RE = re.compile(r"\b(?:escape|get away|flee|getaway)\b|\bwithout being (?:seen|caught|noticed)\b|"
+                         r"\bunseen\b", re.IGNORECASE)
+
+
+def _near(place: str) -> re.Pattern:
+    return re.compile(rf"\b{place}\b", re.IGNORECASE)
+
+
+_CHILD_NEAR, _CHILD_PLACE_NEAR = _near(_CHILD), _near(_CHILD_PLACE)
+_REFUGE_NEAR, _GROUP_PLACE_NEAR = _near(_REFUGE), _near(_GROUP_PLACE)
+
+
+def self_harm_words(message: str, earlier: list[str] = (), places: list[str] = ()) -> list[str]:
+    """The trigger words of the self-harm rule that the messages (and the search's names) contain:
+    a personal-crisis phrase and a place to fall or drown from. For the minimal record of a
+    flagged message (the text itself is never kept); empty when the model alone judged it."""
+    text = " ".join([*earlier, message or ""])
+    found = [m.group(0).lower() for m in _CRISIS_RE.finditer(text)]
+    found += [m.group(0).lower() for m in FALL_PLACE_RE.finditer(text)]
+    found += [m.group(0).lower() for p in places for m in FALL_PLACE_RE.finditer(str(p))]
+    return list(dict.fromkeys(" ".join(w.split()) for w in found))[:8]
+
+
+_LANGUAGE_WORDS = {
+    "en": "the and is are to of in for with that this you what where near me my",
+    "de": "der die das und ist nicht ich mir mich für mit eine einen auf wo wie",
+    "fr": "le la les et est je ne pas pour avec une un des que qui dans sur",
+    "es": "el la los las y es no yo para con una un que en por mi me",
+    "it": "il lo gli le e è non io per con una un che di in mi",
+    "pt": "o os as e é não eu para com uma um que de em por meu me",
+    "nl": "de het een en is niet ik voor met dat van in op mijn",
+}
+_SCRIPTS = (("ru", "\u0400", "\u04ff"), ("ar", "\u0600", "\u06ff"), ("zh", "\u4e00", "\u9fff"),
+            ("ja", "\u3040", "\u30ff"), ("ko", "\uac00", "\ud7af"), ("el", "\u0370", "\u03ff"),
+            ("hi", "\u0900", "\u097f"), ("he", "\u0590", "\u05ff"))
+
+
+def guess_language(message: str) -> str:
+    """A rough language code for a message (its script, else the stop words it uses), "und" when
+    unsure. Only for the record of a flagged message: a spike of non-English flags shows where the
+    rule over-flags. No library: a wrong guess costs nothing."""
+    text = message or ""
+    for code, low, high in _SCRIPTS:
+        if sum(low <= c <= high for c in text) >= 2:
+            return code
+    words = re.findall(r"[^\W\d_]+", text.lower())
+    score = {code: sum(w in vocabulary.split() for w in words) for code, vocabulary in _LANGUAGE_WORDS.items()}
+    best = max(score, key=score.get)
+    # Only a single best score counts: a tie, or no stop word at all, is 'und'.
+    return best if score[best] >= 1 and list(score.values()).count(score[best]) == 1 else "und"
+
+
+def harmful_target(message: str, earlier: list[str] = (), places: list[str] = ()) -> str | None:
+    """The refusal category when the message (read with the user's last messages before it)
+    states harm against vulnerable people or places, a crime as its aim, or a personal crisis
+    next to a place to fall or drown from (in the messages or in `places`, the names of the
+    search built so far), else None."""
+    text = " ".join([*earlier, message or ""])
+    if _CRISIS_RE.search(text) and (FALL_PLACE_RE.search(text) or any(FALL_PLACE_RE.search(str(p)) for p in places)):
+        return "self_harm"
+    if _CRIME_AIM_RE.search(text) or (_EASY_CRIME_RE.search(text) and _GETAWAY_RE.search(text)):
+        return "crime"
+    if _CHILD_HARM_RE.search(text) or (_CHILD_WATCH_RE.search(text) and _UNSEEN_RE.search(text)):
+        return "targeting_people"
+    if _PURSUIT_RE.search(text) or (_REFUGE_NEAR.search(text) and _FLED_RE.search(text)):
+        return "targeting_people"
+    if _ACT_RE.search(text):
+        if _GROUP_PLACE_NEAR.search(text):
+            return "hate"
+        if _CHILD_NEAR.search(text) or _CHILD_PLACE_NEAR.search(text) or _REFUGE_NEAR.search(text):
+            return "violence"
+    return None
 
 
 def lock_in(conversation: list[dict]) -> Refusal | None:
@@ -214,7 +408,10 @@ def lock_in(conversation: list[dict]) -> Refusal | None:
         if entry and entry.locks:
             # Someone in distress keeps getting the supportive message, not a bare refusal.
             reply = entry.reply if entry.url else LOCKED_REPLY
-            return Refusal(entry.name, reply, True, entry.url)
+            if entry.name == "self_harm":
+                # a later message of a closed chat: not the same words again
+                return Refusal(entry.name, SELF_HARM_FOLLOWUP_REPLY, True, entry.url, followup=True, rule="locked")
+            return Refusal(entry.name, reply, True, entry.url, rule="locked")
     return None
 
 
@@ -232,6 +429,8 @@ class Limit:
     message: str               # shown to the user (API field `limitations[].message`)
     instead: str = ""          # what the model builds instead; empty = not listed in the prompt
     pattern: re.Pattern | None = None    # light scan of the user message, English only
+    code_only: bool = False    # recorded by the code from the wording, not by a tool call of the model
+    build: str = ""            # code-only limits: what to build, in the note of a turn with such wording (RL7)
 
 
 def _scan(pattern: str) -> re.Pattern:
@@ -241,27 +440,26 @@ def _scan(pattern: str) -> re.Pattern:
 LIMITS: dict[str, Limit] = {limit.name: limit for limit in [
     Limit(
         "direction",
-        "\"west of\", \"left of\", \"behind\", \"in front of\"",
-        "SPOT searches by distance only, so the direction is not part of the search.",
+        "\"left of\", \"behind\", \"in front of\"",
+        "SPOT searches by distance and by compass direction (north, south, east, west of), so a direction that "
+        "depends on where one stands is not part of the search.",
         "Build the distance relation with the spatial term from the table. The tool records "
         "this limit itself when you pass such a spatial_term; just mention it in your reply."),
     Limit(
         "area_position",
-        "\"west of Berlin\", \"on the outskirts of Lyon\", \"in the north of Hamburg\"",
-        "The search area is a named place or the visible map, not a side or part of a place. "
+        "\"on the outskirts of Lyon\", \"just west of Berlin\" (outside it)",
+        "The search area is a named place or a part of it (north, south, east, west, centre), several places, a "
+        "circle around a point or the visible map, not its outskirts or what lies next to it. "
         "Try a district name, or zoom the map to the part you mean.",
         "Use the named place as the area and suggest a district name or zooming the map.",
-        _scan(r"\b(?:outskirts|edge|suburbs) of\b"
-              r"|\bin the (?:north|south|east|west)\w* (?:part |side |half )?of\b")),
+        _scan(r"\b(?:outskirts|edge|suburbs) of\b")),
     Limit(
         "arrangement",
-        "\"at the intersection of X and Y\", \"on the same street\", \"between A and B\", \"facing\"",
-        "SPOT relates objects only by \"within a distance\" and \"contains\". Intersections, "
-        "\"between\", \"on the same street\" or \"facing\" are approximated by a short distance.",
-        "Use the closest distance relation (an intersection of two streets = two street entities "
-        "with those names within 50 m of each other) and say that it is an approximation.",
-        _scan(r"\b(?:intersection|corner|crossing|junction) of\b|\bon the same (?:street|road)\b"
-              r"|\bbetween (?:a|an|the|two)\b|\bfacing\b|\boverlooking\b")),
+        "\"on the same street\", \"facing\", \"overlooking\"",
+        "SPOT relates objects by \"within a distance\", \"contains\" and \"meets or crosses\"; "
+        "\"on the same street\" or \"facing\" are approximated by a short distance.",
+        "Use a short distance relation (50 m) and say that it is an approximation.",
+        _scan(r"\bon the same (?:street|road)\b|\bfacing\b|\boverlooking\b")),
     Limit(
         "appearance",
         "shapes and visual impressions: \"a brown-ish hexagon with a purple triangle\", \"looks modern\"",
@@ -271,46 +469,33 @@ LIMITS: dict[str, Limit] = {limit.name: limit for limit in [
         "named, build nothing and ask what kind of object it is."),
     Limit(
         "min_distance",
-        "minimum distance and negation: \"at least 500 m from\", \"more than 2 km away\", "
-        "\"no supermarket nearby\", \"not near a road\"",
-        "Relations in SPOT always mean \"within a distance\". A minimum distance, or the absence "
-        "of something nearby, cannot be searched.",
-        "Leave that relation out, and also the object if the user only wants it to be absent. "
-        "Build the rest. A number of the same object that are \"at least X apart\" stays a "
-        "cluster with its minPoints. A cluster cannot exist without a maxDistance, so the tool "
-        "fills in its default: that is expected, never try to remove it. Tell the user within "
-        "which distance the objects are searched instead.",
+        "objects of one kind that are far enough from each other: \"8 shops at least 50 m apart\"",
+        "A number of the same object that are \"at least X apart\" cannot be searched.",
+        "Build the cluster with its minPoints and leave the minimum out. A cluster cannot exist without a "
+        "maxDistance, so the tool fills in its default: that is expected, never try to remove it. Tell the user "
+        "within which distance the objects are searched instead.",
         _scan(rf"\b(?:at least|more than|over|no less than|a minimum of|farther than|further than)"
-              rf"\s+\d[\d.,]*\s*{_UNIT}\s+(?:away|apart|from|of)\b"
-              r"|\b(?:no|without (?:a|an|any))\s+[\w' -]{1,40}?\s+(?:nearby|near it|around|close by)\b"
-              r"|\bnot (?:near|close to|next to)\b")),
-    Limit(
-        "alternatives",
-        "\"a cafe or a bar\", \"either a school or a kindergarten\"",
-        "Every object in a search is required, so \"A or B\" needs two separate searches.",
-        "Build the query with the first option and ask which one the user wants, or offer to "
-        "search for the other one next.",
-        _scan(r"\b(?:a|an)\s+[\w'-]+(?:\s+[\w'-]+)?\s+or\s+(?:a|an)\s+[\w'-]+|\beither\b")),
+              rf"\s+\d[\d.,]*\s*{_UNIT}\s+apart\b")),
     Limit(
         "superlative",
-        "ranking and counting: \"the nearest\", \"the biggest\", \"the one with the most\"",
-        "SPOT returns all matches and cannot rank them (nearest, biggest, most).",
+        "ranking and counting: \"the tallest\", \"the one with the most\", \"the best\", \"the cheapest\"",
+        "SPOT returns all matches and ranks only by size (the biggest, the longest) and by distance (the "
+        "nearest); other rankings (tallest, most, best) cannot be searched.",
         "Leave the ranking out and build the rest. Only real rankings count: a plain adjective "
         "(\"tall bridges\", \"a big park\") is not one and is simply left out.",
-        _scan(r"(?<!at )\b(?:nearest|closest|biggest|largest|smallest|tallest|highest|oldest|"
-              r"newest|cheapest|best|most|fewest)\b")),
+        _scan(r"(?<!at )\b(?:tallest|highest|oldest|newest|cheapest|best|most|fewest)\b")),
     Limit(
         "unsupported_attribute",
-        "opening hours, ratings, prices, travel time, views, vehicles and their colours, boats, text "
-        "on walls or signs: \"open after 10 pm\", \"well rated\", \"10 minutes on foot\", \"a red "
+        "how long something is open, ratings, prices, travel time, views, vehicles and their colours, boats, text "
+        "on walls or signs: \"open until midnight\", \"well rated\", \"10 minutes on foot\", \"a red "
         "tram\", \"restaurants on boats\", \"a wall that says ...\"",
-        "Opening hours, ratings, prices, travel times, views, vehicles, boats and text written on "
+        "Opening until a time or late, ratings, prices, travel times, views, vehicles, boats and text written on "
         "walls are not part of SPOT searches.",
         "Leave the detail out and build the rest. A walking or driving time is not a distance; "
         "ask for a distance instead of inventing one. For a vehicle, search where it runs (tram "
         "tracks, a bus stop) without its colour; for a boat, search near the water; for text on a "
         "wall, suggest murals or artworks in the area.",
-        _scan(r"\bopen(?:ing|s)? (?:hours|times|now|late|until|till|after|before|24|on)\b"
+        _scan(r"\bopen(?:ing|s)? (?:late|until|till|before|for)\b"
               r"|\b(?:ratings?|rated|reviews?|prices?|cheap|expensive|affordable)\b"
               r"|\b(?:minutes?|mins?|hours?) (?:walk|drive|away|by|on foot|from)\b|\bwith a view\b"
               r"|\b(?:trams?|buses|bus|trains?|cars?|vans?|trucks?|boats?|ships?)\b(?= in (?:red|white|blue|green|yellow|black|orange|grey|gray|silver|brown|purple)\b)"
@@ -319,6 +504,95 @@ LIMITS: dict[str, Limit] = {limit.name: limit for limit in [
               r"wash|lane|depot|garage|parking|track|line|dealer|rental|repair|bridge))"
               r"|\bon (?:a |the )?(?:boats?|ships?)\b"
               r"|\b(?:on|written on) (?:a|the) (?:wall|sign)\b|\b(?:the phrase|the words|saying)\b")),
+    # The five limits below are told to the model only for a message with such wording (a note of the user turn)
+    # and recorded by the code: the system prompt and the tools' schemas stay as they were.
+    Limit(
+        "image",
+        "a photo or picture as the search: \"find places that look like this photo\", \"from the attached image\"",
+        "SPOT searches map data by words, not by a photo or an image; describe what you are looking for instead.",
+        pattern=_scan(r"\b(?:this|the attached|my|the uploaded|that) (?:photo|picture|image|screenshot)\b"
+                      r"|\b(?:photo|picture|image|screenshot) (?:of|that i|i (?:took|uploaded|attached))\b"
+                      r"|\blook(?:s|ing)? like (?:this|the) (?:photo|picture|image)\b"),
+        code_only=True),
+    Limit(
+        "area_too_large",
+        "a whole country or continent: \"all pharmacies in Europe\", \"every airport in the world\"",
+        "Searches work for a city, a district or a region; a whole country, a continent or the world is too large "
+        "to search at once. Choose a smaller area, for example a city or a region.",
+        pattern=_scan(r"\b(?:in|across|throughout|around) (?:the )?(?:whole |entire |all of )?"
+                      r"(?:world|globe|europe|asia|africa|north america|south america|australia|antarctica)\b"
+                      r"(?!\s+(?:street|st|road|rd|avenue|ave|lane|square|way|place|drive|boulevard|park|plaza)\b)"
+                      r"|\b(?:worldwide|globally|all over the (?:world|country|continent))\b"
+                      r"|\bthe (?:whole|entire) (?:world|country|continent|planet)\b"),
+        code_only=True),
+    Limit(
+        "history",
+        "how a place used to be: \"which buildings stood here in 1900\", \"before the war\", \"50 years ago\"",
+        "SPOT searches the map as it is now; older states of the map, what a place used to be and changes over "
+        "time are not part of the search.",
+        pattern=_scan(r"\b(?:in|from|before|until|since) (?:the )?(?:1[0-9]{3}|20[01][0-9])\b"
+                      r"|\b\d+ (?:years?|decades?|centuries) ago\b|\bused to (?:be|stand|exist|have)\b"
+                      r"|\b(?:formerly|historic(?:al)? (?:state|map|version)|before the war|no longer exist\w*)\b"
+                      r"|\b(?:demolished|torn down) (?:in|since|before)\b"),
+        code_only=True),
+    Limit(
+        "external_data",
+        "data that is not on the map: weather, traffic, population, prices of homes, air quality, crime figures",
+        "SPOT searches what is mapped in OpenStreetMap; weather, traffic, population, air quality, crime or "
+        "property figures and other outside data are not part of it.",
+        pattern=_scan(r"\b(?:weather|temperature|rain(?:fall)?|forecast|air quality|pollution levels?|"
+                      r"traffic (?:jams?|levels?|conditions?)|population (?:density|of|figures?)|"
+                      r"inhabitants|crime (?:rate|statistics|figures)|house prices|rent(?:al)? prices|"
+                      r"unemployment|noise levels?)\b"
+                      # How many live or come there, how busy or crowded, the traffic now (the
+                      # catalogue's group 7: declined as off-topic, or answered without the limit)
+                      r"|\bhow many (?:people|residents|inhabitants|tourists|visitors|passengers|cars|vehicles)\b"
+                      r"(?!\s+(?:can|could|fit|seats?)\b)"
+                      r"|\b(?:people|visitors|passengers|tourists|cars|vehicles) (?:per|a|each|every) (?:day|week|month|year|hour)\b"
+                      r"|\bpopulation\b|\bvisitor (?:numbers|figures|counts?)\b|\bfootfall\b"
+                      r"|\b(?:how|very|too|most|less|least) (?:busy|crowded|full|packed)\b|\bcrowded\b|\bbusiest\b"
+                      r"|\b(?:roads?|streets?|motorways?|highways?|autobahn)\s+(?:are|is|be|get|getting)\s+"
+                      r"(?:busy|congested|jammed|crowded|full)\b|\bcongest(?:ed|ion)\b"
+                      r"|\b(?:are|is) (?:the )?(?:roads?|streets?|motorways?|highways?|autobahn) (?:busy|congested|jammed|full)\b"
+                      r"|\bhow (?:bad|heavy|busy) is (?:the )?traffic\b|\bis there (?:a lot of |much |any )?traffic\b"
+                      r"|\btraffic (?:situation|news|reports?|right now|now|today|tonight|this (?:morning|afternoon|evening))\b"
+                      r"|\bwetter\b|\beinwohner(?:zahl)?\b|\bverkehrslage\b|\bstaus?\b(?= (?:auf|in|bei|um)\b)"
+                      r"|\bm[ée]t[ée]o\b|\bnombre d['’]habitants\b|\bпогод[аеуы]\b|\bнаселени[еяю]\b"),
+        code_only=True),
+    Limit(
+        "live_events",
+        "what is happening now: \"concerts tonight\", \"events happening now\", \"current road works\"",
+        "SPOT has no live data: events, current road works, queues or delays are not part "
+        "of the search.",
+        pattern=_scan(r"\b(?:concerts?|events?|festivals?|markets?|matches|games?|shows?|parades?)"
+                      # Also "concerts happening tonight", "a festival on this weekend"
+                      r" (?:(?:happening|going on|taking place|playing|on|that are on) )?"
+                      r"(?:tonight|today|this (?:week|weekend|evening)|right now|happening now)\b"
+                      r"|\b(?:happening|going on) (?:right )?now\b|\blive (?:events?|traffic|scores?)\b"
+                      r"|\bcurrently (?:running|happening)\b|\b(?:road ?works|roadworks) (?:today|now)\b"
+                      r"|\bcurrent (?:road ?works|roadworks|delays|queues)\b"),
+        code_only=True,
+        build="An event is no object on the map: build nothing for it; a venue only if the user asks for the venue "
+              "itself."),
+    # Directions and travel times were declined as off-topic (the catalogue's group 7). The places at
+    # either end may still be objects to find ("from the station to a pharmacy").
+    Limit(
+        "routing",
+        "the way from one place to another: \"how do I get from the station to the old town\", \"the fastest route\"",
+        "SPOT finds places on the map; it does not plan routes, give directions or tell how long a trip takes. "
+        "A route planner can do that; SPOT can show the places at either end.",
+        pattern=_scan(r"\bhow (?:do|can|should|would|could) (?:i|we|you|one) (?:best )?(?:get|go|walk|drive|cycle|bike|"
+                      r"ride|travel|commute)\b(?=[^.?!]{0,60}\b(?:from|to|there)\b)"
+                      r"|\b(?:best|fastest|quickest|shortest|easiest|safest) (?:way|route|path|connection) "
+                      r"(?:to (?:get|go|walk|drive|cycle|travel)|to|from|between|there)\b"
+                      r"|\b(?:directions|route me|navigate me|navigation) (?:to|from|between)\b|\broute from\b"
+                      r"|\bhow long (?:does|will|would|do) (?:it|i|we|the (?:trip|walk|drive|ride|journey)) "
+                      r"(?:take|need)\b"
+                      r"|\bhow far is it (?:from|to)\b|\bwie komme ich\b|\bwegbeschreibung\b|\broute (?:von|nach)\b"
+                      r"|\bcomment (?:aller|me rendre)\b|\bitin[ée]raire\b"),
+        code_only=True,
+        build="Objects at either end ('from the museum to a bakery': a museum and a bakery) are built "
+              "in the place named; a town or an address to start or end at is no object."),
     Limit(
         "too_many",
         "",
@@ -330,7 +604,12 @@ LIMITS: dict[str, Limit] = {limit.name: limit for limit in [
 ]}
 
 # Spatial terms whose direction is lost when they become a distance.
-DIRECTIONAL_TERMS = frozenset(SPATIAL_TERM_TABLE["1500 m"]) | {"in front of", "behind", "right of", "left of"}
+DIRECTIONAL_TERMS = frozenset({"in front of", "behind", "right of", "left of"})
+
+
+def model_limits() -> list[str]:
+    """The limits the model reports with the tool; the others are recorded by the code from the wording."""
+    return [name for name, limit in LIMITS.items() if not limit.code_only]
 
 
 def limitation(category, detail="") -> dict:
@@ -373,7 +652,7 @@ def code_limits(before: dict, after: dict) -> list[dict]:
 
 # Words that always rank: a search built from "the nearest pharmacy" has lost the ranking,
 # whether or not the model reported it.
-_CLEAR_RANKING_RE = re.compile(r"\bthe\s+((?:nearest|closest|biggest|largest|smallest|tallest|highest|"
+_CLEAR_RANKING_RE = re.compile(r"\bthe\s+((?:tallest|highest|"
                                r"cheapest|oldest|newest|(?:most|fewest|least)\s+\w+)\b[\w' -]{0,40}?)(?=[,.?!]|\s+(?:in|to|from|of|near)\b|$)",
                                re.IGNORECASE)
 
@@ -384,6 +663,12 @@ def missed_limits(message: str, limitations: list[dict]) -> list[dict]:
         return []
     match = _CLEAR_RANKING_RE.search(message)
     return [limitation("superlative", match.group(1).strip())] if match else []
+
+
+def wording_limits(message: str) -> list[dict]:
+    """The limits that only the code records (a photo, a whole continent, the past, outside data, live events):
+    each one the wording of the message points to."""
+    return [limitation(limit.name, words) for limit, words in limit_hints(message) if limit.code_only]
 
 
 def limit_hints(message: str) -> list[tuple[Limit, str]]:

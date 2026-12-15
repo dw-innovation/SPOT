@@ -1,7 +1,7 @@
 import React from "react";
 import ReactMarkdown from "react-markdown";
 
-import { STRINGS } from "@/lib/const/strings/errors";
+import { describeError } from "@/lib/apiErrors";
 import useGlobalStore from "@/stores/useGlobalStore";
 
 import Dialog from "../Dialog";
@@ -69,19 +69,14 @@ const COMPONENTS = {
 
 const ErrorDialog = () => {
   const errorType = useGlobalStore((state) => state.errorType);
+  const errorDetail = useGlobalStore((state) => state.errorDetail);
 
-  const errorKey = Object.keys(STRINGS).find(
-    (key) => key === errorType && !key.endsWith("Title")
+  // Never the raw type or message as the title: an error the app has no
+  // words for gets a general title, with the service's reason below.
+  const { title: dialogTitle, description: dialogDescription } = describeError(
+    errorType,
+    errorDetail
   );
-
-  const dialogTitle = errorKey
-    ? errorKey.endsWith("Title")
-      ? STRINGS[errorKey as keyof typeof STRINGS]
-      : STRINGS[`${errorKey}Title` as keyof typeof STRINGS]
-    : errorType;
-
-  const dialogDescription =
-    STRINGS[errorType as keyof typeof STRINGS] || errorType;
 
   return (
     <Dialog dialogName={DIALOG_NAME} dialogTitle={dialogTitle}>

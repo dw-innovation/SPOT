@@ -19,6 +19,7 @@ from datetime import datetime
 from typing import Any, Awaitable, Callable, Dict, Tuple
 
 import httpx
+import service_auth
 from loguru import logger
 
 TIMEOUT_SECONDS = float(os.getenv("HEALTH_TIMEOUT_SECONDS", "5"))
@@ -55,7 +56,8 @@ async def _check_tag_search() -> str:
 
     async with httpx.AsyncClient(verify=False, timeout=TIMEOUT_SECONDS) as client:
         response = await client.get(
-            endpoint, params={"word": "bakery", "limit": 1, "detail": False}
+            endpoint, params={"word": "bakery", "limit": 1, "detail": False},
+            headers=service_auth.auth_header("nlp"),
         )
         response.raise_for_status()
 
@@ -71,11 +73,20 @@ async def _check_llm_hub() -> str:
     key = os.getenv("LLMHUB_KEY")
     headers = {"Authorization": f"Bearer {key}"} if key else {}
 
-    async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS) as client:
-        response = await client.get(
-            f"{endpoint.rstrip('/')}/models", headers=headers
-        )
-        response.raise_for_status()
+    # Once more after a short pause when the first try cannot connect: this host's DNS fails now
+    # and then, and one such failure made /health 503 for a hub that was up.
+    for attempt in (1, 2):
+        try:
+            async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS) as client:
+                response = await client.get(
+                    f"{endpoint.rstrip('/')}/models", headers=headers
+                )
+            break
+        except httpx.ConnectError:
+            if attempt == 2:
+                raise
+            await asyncio.sleep(0.5)
+    response.raise_for_status()
 
     return "reachable, credentials accepted (no inference performed)"
 
