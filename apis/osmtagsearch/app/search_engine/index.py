@@ -3,7 +3,10 @@ import os
 from argparse import ArgumentParser
 
 import pandas as pd
-from app.search_engine.utils import OSMTag, encode, load_model, connect_search_engine
+from app.search_engine.index_meta import meta_for
+from app.search_engine.reindex import document_id, rebuild
+from app.search_engine.search_ops import lowercase_placeholders
+from app.search_engine.utils import SETTINGS, load_model
 from dotenv import load_dotenv
 from elasticsearch import Elasticsearch
 from elasticsearch import helpers
@@ -26,87 +29,68 @@ def read_config(config_path: str) -> dict:
     return config
 
 
-def index_from_file(fpath: str, index_name: str, clear_index: bool, config: dict):
+def manual_mapping_documents(rows, model):
+    """(fixed id, document) per index file row; the id is the bundle id and the descriptor."""
+    for row in rows:
+        row = json.loads(row) if isinstance(row, str) else row
+        name = row['key'].strip().lower()
+        yield document_id(row['cluster_id'], name), {
+            "name": name,
+            "imr": lowercase_placeholders(row['imr']),
+            "cluster_id": row['cluster_id'],
+            "description": name,
+            "embeddings": model.encode(name),
+            "descriptors": row['descriptors'],
+        }
+
+
+def index_from_file(fpath: str, index_name: str, config: dict, keep: int = 2, clear_index: bool = False):
     """
-    Indexes documents from a file into an Elasticsearch index.
+    Fill a new version of the index `index_name` from a JSONL file and switch to it.
 
     Args:
         fpath (str): Path to the input JSONL file (one JSON object per line).
-        index_name (str): Name of the Elasticsearch index to use/create.
-        clear_index (bool): Whether to delete and recreate the index before indexing.
+        index_name (str): The alias the service searches (MANUAL_MAPPING), e.g. manual_mapping_v5.
         config (dict): Configuration dictionary with keys:
                        - 'settings': Path to index settings JSON file.
                        - 'mappings': Path to index mappings JSON file.
+        keep (int): Versions to keep, the new one included (2: the one before stays to roll back).
+        clear_index (bool): Ignored. Every run fills a new index, so there is nothing to clear;
+                       deleting the live index first took the search down for minutes.
 
     Behavior:
-        - Optionally deletes the existing index.
-        - Creates a new index with provided settings and mappings.
-        - Reads input data from file.
-        - Encodes document names using a loaded ML model.
-        - Indexes the documents in batches.
+        - Creates `<index_name>-<UTC time>` with the given settings and mappings, the mappings'
+          `_meta` naming the model and a probe vector.
+        - Encodes each descriptor with the model and sends the documents in batches, each with a
+          fixed id; a failed document or a wrong count stops the run and deletes the new index.
+        - Points the alias `index_name` at the new index in one atomic step, then deletes the
+          versions beyond `keep`.
     """
-    es = Elasticsearch(
-        os.getenv("SEARCH_ENGINE_HOST"),  # Elasticsearch endpoint
-        request_timeout = 120
-    )
-
     if clear_index:
-        es.indices.delete(index=index_name, ignore=[400, 404])
-        logger.info(f"Deleted the index {index_name}")
+        logger.info("--clear_index is not needed any more: each run fills a new index")
+    es = Elasticsearch(
+        SETTINGS.search_engine_host,  # Elasticsearch endpoint
+        request_timeout = 120,
+        **({"basic_auth": SETTINGS.basic_auth} if SETTINGS.basic_auth else {}),
+    )
 
     settings = read_config(config["settings"])
     mappings = read_config(config["mappings"])
 
-    es.indices.create(
-        index=index_name,
-        settings=settings,
-        mappings=mappings,
-        ignore=[400, 404]
-    )
-
-    logger.info(f"Created index {index_name}.")
-
     logger.info(f"Loading data at {fpath}")
-
     with open(fpath, 'r') as json_file:
         data = list(json_file)
-
     logger.info(f"Data loaded. It has {len(data)} entries.")
 
     model = load_model()
-
     logger.info(f"ML model is loaded.")
 
-    actions = []
-    batch_size = 500
-    logger.info(f"Document indexing started.")
-    for row in tqdm(data, total=len(data)):
-        row = json.loads(row)
-        imr = row['imr']
-        name = row['key'].strip().lower()
-        cluster_id = row['cluster_id']
-        descriptors = row['descriptors']
-
-        action = {"index": {"_index": index_name}}
-
-        doc = {
-            "name": name,
-            "imr": imr,
-            "cluster_id": cluster_id,
-            "description": name,
-            "embeddings": model.encode(name),
-            "descriptors": descriptors
-        }
-        actions.append(action)
-        actions.append(doc)
-
-        if len(actions) == batch_size:
-            es.bulk(index=index_name, operations=actions)
-            actions.clear()
-    if len(actions) > 0:
-        es.bulk(index=index_name, operations=actions)
-    result = es.count(index=index_name)
-    logger.info(f"{result.body['count']} tags indexed.")
+    # The model goes with the index (index_meta.py)
+    mappings = {**mappings, "_meta": meta_for(model, SETTINGS.sent_transformer)}
+    documents = manual_mapping_documents(tqdm(data, total=len(data)), model)
+    result = rebuild(es, index_name, documents, settings=settings, mappings=mappings, keep=keep)
+    logger.info(f"{result['count']} tags indexed in {result['index']}, now searched as {index_name}.")
+    return result
 
 
 if __name__ == '__main__':
@@ -114,7 +98,8 @@ if __name__ == '__main__':
     parser = ArgumentParser()
     parser.add_argument("--index_manual_mappings", action="store_true")
     parser.add_argument("--index_name", type=str)
-    parser.add_argument("--clear_index", action="store_true")
+    parser.add_argument("--clear_index", action="store_true", help="ignored: each run fills a new index")
+    parser.add_argument("--keep", type=int, default=2, help="versions to keep, the new one included")
     parser.add_argument("--config_settings", type=str)
     parser.add_argument("--config_mappings", type=str)
     parser.add_argument("--fpath", type=str)
@@ -123,7 +108,8 @@ if __name__ == '__main__':
 
     if args.index_manual_mappings:
         index_from_file(fpath=args.fpath,
-                        index_name=args.index_name,
+                        index_name=args.index_name or SETTINGS.manual_mapping,
+                        keep=args.keep,
                         clear_index=args.clear_index,
                         config={"settings": args.config_settings,
                                 "mappings": args.config_mappings})

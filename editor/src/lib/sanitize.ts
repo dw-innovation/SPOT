@@ -1,14 +1,4 @@
-/**
- * Escape a value for safe inclusion in a CSV field.
- * Wraps in double quotes if the value contains commas, quotes, or newlines.
- * Inner double quotes are escaped by doubling them (RFC 4180).
- */
-export function escapeCsvField(value: string): string {
-	if (value.includes('"') || value.includes(',') || value.includes('\n') || value.includes('\r')) {
-		return `"${value.replace(/"/g, '""')}"`;
-	}
-	return value;
-}
+export { escapeCsvField } from './csv';
 
 /**
  * Validate that a string looks like a UUID (v4).
