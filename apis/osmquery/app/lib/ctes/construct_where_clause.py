@@ -345,8 +345,13 @@ def construct_filter(filter, tokens=False):
     if is_any(value):
         return sql.SQL("tags ? {key}").format(key=sql.Literal(key))
 
-    is_dimension = key in ["height", "width", "length"]
-    numeric = operator in [">", "<"] or (is_dimension and operator == "=")
+    if key == OPENING_HOURS_KEY and operator in ("=", "~"):
+        # "open now", "open Sunday 14:30": read by spot_open_at; any other value stays an equality
+        if always_open(value):
+            return equal_value_sql(key, "24/7", tokens)
+        need = parse_need(value)
+        if need is not None:
+            return open_at_sql(need)
 
     if key in LENGTH_KEYS and operator in ("=", "~"):
         # a length equals the value in metres, whatever unit the tag uses: "=" used to compare
