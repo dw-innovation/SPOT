@@ -22,10 +22,24 @@ docker run -dit -v $(pwd)/model:/app/model -p 8080:8080 --env-file .env op_seman
 To index manual mappings (e.g. synonym_json_test.json), execute the following command.
 
 ```bash
-bash scripts/index_manual_mapping.sh
+bash scripts/index_manual_mapping.sh        # the bundles (MANUAL_MAPPING, manual_mapping_v5)
+python -m app.search_engine.index_colors    # the colours (COLOR_MAPPING, color_mappings)
 ```
 
-It is recomended to remove the previous index, so activate clear_index as True
+Each run fills a new index named `<name>-<UTC time>` (e.g. `manual_mapping_v5-20261127093000`),
+checks that every document went in, and then points the alias `<name>`, which the service
+searches, at it in one atomic step. The search keeps answering from the old index the whole
+time; when a run fails, the new index is deleted and nothing changes. Every document has a
+fixed id, so nothing is duplicated. An index that still has the alias's own name (filled before
+this way of indexing) is replaced in the same atomic step. The version before stays (`--keep 2`,
+the default) for a rollback:
+
+```bash
+curl -X POST "[HOST]:9200/_aliases" -H 'Content-Type: application/json' -d '{"actions": [
+  {"add": {"index": "manual_mapping_v5-<previous time>", "alias": "manual_mapping_v5"}},
+  {"remove": {"index": "manual_mapping_v5-<current time>", "alias": "manual_mapping_v5"}}]}'
+curl "[HOST]:9200/_cat/aliases/manual_mapping_v5?v"     # which version is live
+```
 
 To validate indexing, run the following command by changing the index_name and synonyms values accordingly:
 
@@ -54,12 +68,6 @@ python -m tests.validation.check_duplicates \
 ```
 
 If duplicates.txt is not empty, contact with the data providers at the team.
-
-### Clearing index
-
-```bash
-curl -X DELETE "[HOST]:9200/manual_mapping?pretty"
-```
 
 A sample `docker-compose.yml` with an embedded Elasticsearch service is provided in this repo for local development.
 
