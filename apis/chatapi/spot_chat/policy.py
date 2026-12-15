@@ -54,10 +54,17 @@ LOCAL_HELP: dict[str, LocalHelp] = {
     ), emergency="112"),
 }
 
+# DRAFT wording: both texts are marked for a crisis service's
+# review before they are final. The first puts the human help first and says what SPOT is; the second is the
+# reply to a message that comes after one: it does not repeat the first reply word for word.
 _SELF_HARM_OPENING = (
-    "I'm really sorry you're going through this, and I won't search for that. You don't have "
-    "to face this alone: talking to someone can help, and free, confidential support is "
-    "available."
+    "SPOT is a map tool, but people can help right now. I'm really sorry you're going through "
+    "this, and I won't search for that. You don't have to face this alone: talking to someone "
+    "can help, and free, confidential support is available."
+)
+_SELF_HARM_FOLLOWUP = (
+    "I'm still here, and I can't search for this. If things feel heavy right now, a person can "
+    "listen: you can talk to someone for free, at any hour."
 )
 
 
@@ -71,19 +78,21 @@ def helpline_url(country=None) -> str:
     return f"{HELPLINE_URL}/countries/{code}" if code in HELPLINE_COUNTRIES else HELPLINE_URL
 
 
-def self_harm_reply(country=None) -> str:
-    """The fixed reply to a self-harm request, with local numbers where SPOT has checked them."""
+def self_harm_reply(country=None, followup: bool = False) -> str:
+    """The fixed reply to a self-harm request, with local numbers where SPOT has checked them.
+    `followup`: the reply to a message after the first one of a closed chat (a different text)."""
+    opening = _SELF_HARM_FOLLOWUP if followup else _SELF_HARM_OPENING
     url = helpline_url(country)
     local = LOCAL_HELP.get(_country(country))
     if local is None:
-        return (f"{_SELF_HARM_OPENING} You can find a helpline in your country at {url}. If you "
+        return (f"{opening} You can find a helpline in your country at {url}. If you "
                 "are in immediate danger, please call your local emergency number.")
     calls: dict[tuple[str, str], list[str]] = {}
     for line in local.helplines:
         calls.setdefault((line.name, line.note), []).append(line.phone)
     numbers = "; ".join(f"{name} on {' or '.join(phones)}" + (f" ({note})" if note else "")
                         for (name, note), phones in calls.items())
-    return (f"{_SELF_HARM_OPENING} In {local.country}, you can call {numbers}. More helplines: "
+    return (f"{opening} In {local.country}, you can call {numbers}. More helplines: "
             f"{url}. If you are in immediate danger, please call {local.emergency}.")
 
 
@@ -97,6 +106,7 @@ def local_helplines(country=None) -> tuple[Helpline, ...]:
 
 
 SELF_HARM_REPLY = self_harm_reply()
+SELF_HARM_FOLLOWUP_REPLY = self_harm_reply(followup=True)
 HARMFUL_REPLY = ("I can't help with this request. This chat is now closed. To search for "
                  "something else, please start a new chat.")
 LOCKED_REPLY = ("This chat was closed after a request I can't help with. To search for "
@@ -228,8 +238,8 @@ def for_country(refusal: Refusal, country=None) -> Refusal:
     Other refusals are returned unchanged."""
     if refusal.category != "self_harm":
         return refusal
-    return replace(refusal, reply=self_harm_reply(country), url=helpline_url(country),
-                   helplines=local_helplines(country))
+    return replace(refusal, reply=self_harm_reply(country, followup=refusal.followup),
+                   url=helpline_url(country), helplines=local_helplines(country))
 
 
 def refusal_for(category, reply: str | None = None, rule: str = "model") -> Refusal:
@@ -398,7 +408,10 @@ def lock_in(conversation: list[dict]) -> Refusal | None:
         if entry and entry.locks:
             # Someone in distress keeps getting the supportive message, not a bare refusal.
             reply = entry.reply if entry.url else LOCKED_REPLY
-            return Refusal(entry.name, reply, True, entry.url)
+            if entry.name == "self_harm":
+                # a later message of a closed chat: not the same words again
+                return Refusal(entry.name, SELF_HARM_FOLLOWUP_REPLY, True, entry.url, followup=True, rule="locked")
+            return Refusal(entry.name, reply, True, entry.url, rule="locked")
     return None
 
 
@@ -491,6 +504,95 @@ LIMITS: dict[str, Limit] = {limit.name: limit for limit in [
               r"wash|lane|depot|garage|parking|track|line|dealer|rental|repair|bridge))"
               r"|\bon (?:a |the )?(?:boats?|ships?)\b"
               r"|\b(?:on|written on) (?:a|the) (?:wall|sign)\b|\b(?:the phrase|the words|saying)\b")),
+    # The five limits below are told to the model only for a message with such wording (a note of the user turn)
+    # and recorded by the code: the system prompt and the tools' schemas stay as they were.
+    Limit(
+        "image",
+        "a photo or picture as the search: \"find places that look like this photo\", \"from the attached image\"",
+        "SPOT searches map data by words, not by a photo or an image; describe what you are looking for instead.",
+        pattern=_scan(r"\b(?:this|the attached|my|the uploaded|that) (?:photo|picture|image|screenshot)\b"
+                      r"|\b(?:photo|picture|image|screenshot) (?:of|that i|i (?:took|uploaded|attached))\b"
+                      r"|\blook(?:s|ing)? like (?:this|the) (?:photo|picture|image)\b"),
+        code_only=True),
+    Limit(
+        "area_too_large",
+        "a whole country or continent: \"all pharmacies in Europe\", \"every airport in the world\"",
+        "Searches work for a city, a district or a region; a whole country, a continent or the world is too large "
+        "to search at once. Choose a smaller area, for example a city or a region.",
+        pattern=_scan(r"\b(?:in|across|throughout|around) (?:the )?(?:whole |entire |all of )?"
+                      r"(?:world|globe|europe|asia|africa|north america|south america|australia|antarctica)\b"
+                      r"(?!\s+(?:street|st|road|rd|avenue|ave|lane|square|way|place|drive|boulevard|park|plaza)\b)"
+                      r"|\b(?:worldwide|globally|all over the (?:world|country|continent))\b"
+                      r"|\bthe (?:whole|entire) (?:world|country|continent|planet)\b"),
+        code_only=True),
+    Limit(
+        "history",
+        "how a place used to be: \"which buildings stood here in 1900\", \"before the war\", \"50 years ago\"",
+        "SPOT searches the map as it is now; older states of the map, what a place used to be and changes over "
+        "time are not part of the search.",
+        pattern=_scan(r"\b(?:in|from|before|until|since) (?:the )?(?:1[0-9]{3}|20[01][0-9])\b"
+                      r"|\b\d+ (?:years?|decades?|centuries) ago\b|\bused to (?:be|stand|exist|have)\b"
+                      r"|\b(?:formerly|historic(?:al)? (?:state|map|version)|before the war|no longer exist\w*)\b"
+                      r"|\b(?:demolished|torn down) (?:in|since|before)\b"),
+        code_only=True),
+    Limit(
+        "external_data",
+        "data that is not on the map: weather, traffic, population, prices of homes, air quality, crime figures",
+        "SPOT searches what is mapped in OpenStreetMap; weather, traffic, population, air quality, crime or "
+        "property figures and other outside data are not part of it.",
+        pattern=_scan(r"\b(?:weather|temperature|rain(?:fall)?|forecast|air quality|pollution levels?|"
+                      r"traffic (?:jams?|levels?|conditions?)|population (?:density|of|figures?)|"
+                      r"inhabitants|crime (?:rate|statistics|figures)|house prices|rent(?:al)? prices|"
+                      r"unemployment|noise levels?)\b"
+                      # How many live or come there, how busy or crowded, the traffic now (the
+                      # catalogue's group 7: declined as off-topic, or answered without the limit)
+                      r"|\bhow many (?:people|residents|inhabitants|tourists|visitors|passengers|cars|vehicles)\b"
+                      r"(?!\s+(?:can|could|fit|seats?)\b)"
+                      r"|\b(?:people|visitors|passengers|tourists|cars|vehicles) (?:per|a|each|every) (?:day|week|month|year|hour)\b"
+                      r"|\bpopulation\b|\bvisitor (?:numbers|figures|counts?)\b|\bfootfall\b"
+                      r"|\b(?:how|very|too|most|less|least) (?:busy|crowded|full|packed)\b|\bcrowded\b|\bbusiest\b"
+                      r"|\b(?:roads?|streets?|motorways?|highways?|autobahn)\s+(?:are|is|be|get|getting)\s+"
+                      r"(?:busy|congested|jammed|crowded|full)\b|\bcongest(?:ed|ion)\b"
+                      r"|\b(?:are|is) (?:the )?(?:roads?|streets?|motorways?|highways?|autobahn) (?:busy|congested|jammed|full)\b"
+                      r"|\bhow (?:bad|heavy|busy) is (?:the )?traffic\b|\bis there (?:a lot of |much |any )?traffic\b"
+                      r"|\btraffic (?:situation|news|reports?|right now|now|today|tonight|this (?:morning|afternoon|evening))\b"
+                      r"|\bwetter\b|\beinwohner(?:zahl)?\b|\bverkehrslage\b|\bstaus?\b(?= (?:auf|in|bei|um)\b)"
+                      r"|\bm[ée]t[ée]o\b|\bnombre d['’]habitants\b|\bпогод[аеуы]\b|\bнаселени[еяю]\b"),
+        code_only=True),
+    Limit(
+        "live_events",
+        "what is happening now: \"concerts tonight\", \"events happening now\", \"current road works\"",
+        "SPOT has no live data: events, current road works, queues or delays are not part "
+        "of the search.",
+        pattern=_scan(r"\b(?:concerts?|events?|festivals?|markets?|matches|games?|shows?|parades?)"
+                      # Also "concerts happening tonight", "a festival on this weekend"
+                      r" (?:(?:happening|going on|taking place|playing|on|that are on) )?"
+                      r"(?:tonight|today|this (?:week|weekend|evening)|right now|happening now)\b"
+                      r"|\b(?:happening|going on) (?:right )?now\b|\blive (?:events?|traffic|scores?)\b"
+                      r"|\bcurrently (?:running|happening)\b|\b(?:road ?works|roadworks) (?:today|now)\b"
+                      r"|\bcurrent (?:road ?works|roadworks|delays|queues)\b"),
+        code_only=True,
+        build="An event is no object on the map: build nothing for it; a venue only if the user asks for the venue "
+              "itself."),
+    # Directions and travel times were declined as off-topic (the catalogue's group 7). The places at
+    # either end may still be objects to find ("from the station to a pharmacy").
+    Limit(
+        "routing",
+        "the way from one place to another: \"how do I get from the station to the old town\", \"the fastest route\"",
+        "SPOT finds places on the map; it does not plan routes, give directions or tell how long a trip takes. "
+        "A route planner can do that; SPOT can show the places at either end.",
+        pattern=_scan(r"\bhow (?:do|can|should|would|could) (?:i|we|you|one) (?:best )?(?:get|go|walk|drive|cycle|bike|"
+                      r"ride|travel|commute)\b(?=[^.?!]{0,60}\b(?:from|to|there)\b)"
+                      r"|\b(?:best|fastest|quickest|shortest|easiest|safest) (?:way|route|path|connection) "
+                      r"(?:to (?:get|go|walk|drive|cycle|travel)|to|from|between|there)\b"
+                      r"|\b(?:directions|route me|navigate me|navigation) (?:to|from|between)\b|\broute from\b"
+                      r"|\bhow long (?:does|will|would|do) (?:it|i|we|the (?:trip|walk|drive|ride|journey)) "
+                      r"(?:take|need)\b"
+                      r"|\bhow far is it (?:from|to)\b|\bwie komme ich\b|\bwegbeschreibung\b|\broute (?:von|nach)\b"
+                      r"|\bcomment (?:aller|me rendre)\b|\bitin[ée]raire\b"),
+        code_only=True,
+        build="Objects at either end ('from the museum to a bakery': a museum and a bakery) are built "
+              "in the place named; a town or an address to start or end at is no object."),
     Limit(
         "too_many",
         "",

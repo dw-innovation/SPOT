@@ -221,8 +221,8 @@ model (`"400 meters"` → `"400 m"`, entity ids renumbered). Returns
 
 ### `GET /health`
 
-`{"status": "ok", "chat": "on"}` (`"off"` when the kill switch is set); with `SPOT_DEBUG=1`
-also the model, the guard model, whether histories are signed and what is loaded.
+`{"status": "ok", "chat": "on", "model": "..."}` (`"off"` when the kill switch is set; the model's name is shown
+next to every answer, so it is not secret); with `SPOT_DEBUG=1` also the guard model, whether histories are signed and what is loaded.
 
 ### Status codes
 

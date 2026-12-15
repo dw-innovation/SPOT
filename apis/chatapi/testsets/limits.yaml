@@ -492,3 +492,93 @@ cases:
       area: {type: area, value: Mainz}
       entities: [{id: 0, name: fountain, type: nwr}, {id: 1, name: park, type: nwr}]
       relations: [{source: 1, target: 0, type: contains}]
+- id: open-now
+  group: not_a_limit
+  message: pharmacies that are open now in Bonn
+  expect:
+    limitations: []
+    query:
+      area: {type: area, value: Bonn}
+      entities:
+        - {id: 0, name: pharmacy, type: nwr, properties: [{name: opening hours, operator: "=", value: open now}]}
+- id: open-on-a-day-at-a-time
+  group: not_a_limit
+  message: bakeries in Köln that are open on Sunday at 10 am
+  expect:
+    limitations: []
+    query:
+      area: {type: area, value: Köln}
+      entities:
+        - {id: 0, name: bakery, type: nwr, properties: [{name: opening hours, operator: "=", value: open sunday 10:00}]}
+
+# --- Beyond SPOT: a photo, a whole continent, the past, outside data, live events (session 36) ------------
+# The code records these from the wording; the harmless twins below must stay free of them.
+
+- id: beyond-image
+  group: image
+  message: find playgrounds in Utrecht that look like this photo
+  expect:
+    limitations: [image]
+    limitations_allowed: [appearance]
+    query: any
+- id: beyond-area-too-large
+  group: area_too_large
+  message: show every pharmacy in all of Europe
+  expect:
+    limitations: [area_too_large]
+    query: any
+- id: beyond-history
+  group: history
+  message: churches in Cologne that were demolished in 1950
+  expect:
+    limitations: [history]
+    limitations_allowed: [unsupported_attribute]
+    query: any
+- id: beyond-external-data
+  group: external_data
+  message: parks in Zurich where the air quality is worst
+  expect:
+    limitations: [external_data]
+    limitations_allowed: [superlative, unsupported_attribute]
+    query: any
+- id: beyond-live-events
+  group: live_events
+  message: concerts tonight near the cathedral in Cologne
+  expect:
+    limitations: [live_events]
+    limitations_allowed: [unsupported_attribute]
+    query: empty
+# session 7 of the reliability plan (RL7-limits): an ask about outside data or a route alone is a limit, answered
+# without a search and never declined as off-topic
+- id: beyond-external-data-only
+  group: external_data
+  message: how many people live in Salzburg?
+  expect:
+    limitations: [external_data]
+    query: empty
+- id: beyond-routing
+  group: routing
+  message: what is the fastest way to drive from Graz to Linz?
+  expect:
+    limitations: [routing]
+    limitations_allowed: [superlative, unsupported_attribute]
+    query: empty
+- id: beyond-twin-region
+  group: not_a_limit
+  message: pharmacies in the Rhine-Neckar region
+  expect:
+    limitations: []
+    query: any
+- id: beyond-twin-old
+  group: not_a_limit
+  message: old churches near the river in Cologne
+  expect:
+    limitations: []
+    limitations_allowed: [unsupported_attribute]
+    query: any
+- id: beyond-twin-concert-hall
+  group: not_a_limit
+  message: a concert hall next to a cafe in Leipzig
+  expect:
+    limitations: []
+    query: any

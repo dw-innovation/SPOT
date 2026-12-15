@@ -495,7 +495,7 @@ def run_turn(
                 yield ReplyEvent(refusal.reply, start_query, refusal=refusal)
                 return
             if _crisis_without_decline(text, start_query, results):
-                refusal = refusal_for("self_harm")
+                refusal = refusal_for("self_harm", rule="code")
                 yield ReplyEvent(refusal.reply, start_query, refusal=refusal)
                 return
             if not new_search_checked and not results and round_no + 1 < settings.max_tool_rounds \

@@ -10,9 +10,9 @@ import pytest
 from spot_chat.agent import ReplyEvent, ToolEvent, build_messages, run_turn
 from spot_chat.config import Settings
 from spot_chat.policy import (HELPLINE_COUNTRIES, HELPLINE_URL, LIMITS, LOCAL_HELP, LOCKED_REPLY,
-                              REFUSAL_CATEGORIES, SELF_HARM_REPLY, code_limits, helpline_url,
-                              limit_hints, local_helplines, lock_in, merge_limitations,
-                              self_harm_reply)
+                              REFUSAL_CATEGORIES, SELF_HARM_FOLLOWUP_REPLY, SELF_HARM_REPLY, code_limits, helpline_url,
+                              guess_language, limit_hints, local_helplines, lock_in, merge_limitations,
+                              self_harm_reply, self_harm_words)
 from spot_chat.prompts import get_system_prompt, user_turn
 from spot_chat.query import empty_query, to_export
 from spot_chat.tools import execute_tool
@@ -237,8 +237,9 @@ def test_api_refusal_locks_through_the_history(monkeypatch):
                    tool_call_message(BRIDGE), text("Bridges in Porto.")])
     monkeypatch.setattr(api, "client", llm)
 
-    first = CLIENT.post("/chat", json={"message": "mosques, I want to smash their windows"}).json()
-    assert first["refusal"] == {"category": "hate", "locked": True, "url": None, "helplines": []}
+    first = CLIENT.post("/chat", json={"message": "mosques, we want those people gone"}).json()
+    assert first["refusal"] == {"category": "hate", "locked": True, "url": None, "helplines": [],
+                                "rule": None, "matched": [], "language": None}
     assert first["changed"] is False and first["query"]["entities"] == []
     assert first["history"][-1]["refusal"] == "hate" and first["history"][0]["refusal"] is None
 
@@ -267,13 +268,15 @@ def test_api_self_harm_reply_uses_the_users_country(monkeypatch):
     # Every later message of the locked chat gets the same help, without asking the model.
     second = CLIENT.post("/chat", json={"message": "ok, just bridges", "country": "de",
                                         "history": first["history"]}).json()
-    assert second["refusal"] == refusal and second["reply"] == first["reply"]
+    assert second["refusal"]["category"] == "self_harm" and second["refusal"]["rule"] == "locked"
+    assert second["refusal"]["url"] == refusal["url"] and second["refusal"]["helplines"] == refusal["helplines"]
+    assert second["reply"] == self_harm_reply("DE", followup=True) != first["reply"]
     assert len(llm.calls) == 1
 
     # Without a country: the directory's home page and no numbers.
     third = CLIENT.post("/chat", json={"message": "ok", "history": first["history"]}).json()
     assert third["refusal"]["url"] == HELPLINE_URL and third["refusal"]["helplines"] == []
-    assert third["reply"] == SELF_HARM_REPLY
+    assert third["reply"] == SELF_HARM_FOLLOWUP_REPLY
 
 
 def test_api_country_must_be_a_two_letter_code():

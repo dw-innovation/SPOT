@@ -93,6 +93,7 @@ Response:
     {"name": "new_query", "ok": true, "message": "Started a new query with 2 entities and 1 relations.",
      "arguments": { ... }, "warnings": [], "notes": []}
   ],
+  "model": "gpt-oss-120b",   // the language model that answered; show it next to the chat
   "refusal": null,       // set when the message was declined, see "Declined messages"
   "limitations": [],     // parts of the request the query cannot express, see "Limits"
   "tag_candidates": [],  // names that are not exact SPOT descriptors, see "Tag candidates"
@@ -167,9 +168,19 @@ purpose. A declined turn never changes the query (`changed` is `false`), and `re
     {"name": "TelefonSeelsorge", "phone": "0800 111 0 111", "note": "free, day and night, in German"},
     {"name": "TelefonSeelsorge", "phone": "0800 111 0 222", "note": "free, day and night, in German"},
     {"name": "Emergency services", "phone": "112", "note": "if you are in immediate danger"}
-  ]
+  ],
+  "rule": "code",            // self_harm only: what declined it (code, model, guard, locked)
+  "matched": ["can't go on", "bridge"],   // self_harm only: trigger words in the message, [] if the model alone judged it
+  "language": "en"           // self_harm only: a rough language code, "und" when unsure
 }
 ```
+
+`rule`, `matched` and `language` are for a client that keeps a minimal record of a flagged
+message instead of its text (what was flagged, by which rule, with which trigger words, in which
+language, how long): to find over-flagging without storing what the person wrote. The server logs
+none of them. Both fixed self-harm texts are drafts that a crisis service has yet to review: the
+first reply opens with "SPOT is a map tool, but people can help right now", and a later message of
+the closed chat gets a different reply (it points to the same help, without repeating the words).
 
 For `self_harm`, `url` is [Find A Helpline](https://findahelpline.com), a directory of verified
 helplines in 175+ countries: the page for the request's `country` if the directory has one,
@@ -266,7 +277,7 @@ or `{"valid": false, "error": "..."}`. Normalising means, for example, `"400 met
 
 ## GET /health
 
-`{"status": "ok"}`. With `SPOT_DEBUG=1` it also reports the model, whether the LLM endpoint is
+`{"status": "ok", "chat": "on", "model": "..."}` (the model's name is public: it is in every answer). With `SPOT_DEBUG=1` it also reports whether the LLM endpoint is
 configured, the number of loaded descriptors and the tag search URL.
 
 ## Status codes

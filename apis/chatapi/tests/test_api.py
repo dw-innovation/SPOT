@@ -174,7 +174,7 @@ def test_llm_error_text_stays_on_the_server(monkeypatch, caplog):
 def test_internals_are_hidden_without_debug(monkeypatch):
     use_llm(monkeypatch, [NEW_QUERY, REPLY])
     monkeypatch.setattr(api, "DEBUG", False)
-    assert CLIENT.get("/health").json() == {"status": "ok", "chat": "on"}
+    assert CLIENT.get("/health").json() == {"status": "ok", "chat": "on", "model": api.settings.model}
     body = CLIENT.post("/chat", json={"message": "show me all bars next to rivers in cologne"}).json()
     assert body["tool_calls"] == [] and body["changed"] is True
 

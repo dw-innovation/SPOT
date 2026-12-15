@@ -126,7 +126,13 @@ async def http_error(request: Request, exc: StarletteHTTPException) -> JSONRespo
 
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
-    """422: `detail` stays FastAPI's list of fields, `message` says the same in one line."""
+    """422: `detail` stays FastAPI's list of fields, `message` says the same in one line. On the routes behind the
+    key an unauthorised caller gets the 401 first (a wrong body must not tell a stranger anything)."""
+    if request.url.path in ("/chat", "/validate"):
+        try:
+            check_key(request.headers.get("x-api-key"), request.headers.get("authorization"))
+        except HTTPException as denied:
+            return error_response(denied.status_code, str(denied.detail), headers=denied.headers)
     errors = exc.errors()
     message = "; ".join(
         f"{'.'.join(str(part) for part in error['loc'][1:]) or 'body'}: {error['msg']}" for error in errors)
@@ -212,6 +218,18 @@ class Refusal(BaseModel):
         default_factory=list,
         description="self_harm only: phone numbers for the user's country, for a help card. Empty "
                     "when the request has no country or SPOT has no checked numbers for it.")
+    rule: str | None = Field(
+        default=None,
+        description="self_harm only: what declined the message: code (a rule on the words), model, guard "
+                    "or locked (a later message of a closed chat). For the minimal record of a flagged "
+                    "message; never the message itself.")
+    matched: list[str] = Field(
+        default_factory=list,
+        description="self_harm only: the trigger words (a crisis phrase, a place to fall from) that the "
+                    "message contains. Empty when the model alone judged it.")
+    language: str | None = Field(
+        default=None,
+        description="self_harm only: a rough language code of the message (en, de, ..., und when unsure).")
 
 
 class Limitation(BaseModel):
@@ -236,6 +254,7 @@ class EntityCandidates(BaseModel):
 
 class ChatResponse(BaseModel):
     reply: str
+    model: str = Field(description="The language model that answered, to show next to the chat.")
     query: dict
     query_yaml: str
     changed: bool
@@ -383,7 +402,9 @@ def read_query(query: dict | None, query_yaml: str | None) -> dict:
 @app.get("/health")
 def health() -> dict:
     if not DEBUG:
-        return {"status": "ok", "chat": "on" if CHAT_ENABLED else "off"}
+        # the model's name is shown next to every answer, so it is no secret (the note above the chat shows it
+        # before the first answer too)
+        return {"status": "ok", "chat": "on" if CHAT_ENABLED else "off", "model": settings.model}
     descriptors = get_descriptors()
     tag_search = get_tag_search()
     return {
@@ -398,6 +419,17 @@ def health() -> dict:
         "descriptors_loaded": len(descriptors.entities) if descriptors else 0,
         "tag_search_url": tag_search.url if tag_search else None,
     }
+
+
+def self_harm_record(refusal, request, conversation: list[dict], query: dict) -> dict:
+    """The minimal record fields of a self-harm refusal (never the text): the rule that declined it,
+    the trigger words in the message and a rough language. Other refusals carry none of it."""
+    if refusal.category != "self_harm":
+        return {}
+    earlier = [t["content"] for t in conversation if t.get("role") == "user"][-3:]
+    places = [e.get("name", "") for e in query.get("entities", [])]
+    return {"rule": refusal.rule or "model", "language": guess_language(request.message),
+            "matched": self_harm_words(request.message, earlier, places)}
 
 
 @app.post("/chat", response_model=ChatResponse)
@@ -486,9 +518,11 @@ def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(def
         changed=to_export(query) != before,
         history=history,
         tool_calls=tool_calls if DEBUG else [],
+        model=request.model or settings.model,
         refusal=Refusal(
             category=refusal.category, locked=refusal.locked, url=refusal.url,
             helplines=[Helpline(name=h.name, phone=h.phone, note=h.note) for h in refusal.helplines],
+            **self_harm_record(refusal, request, conversation, incoming),
         ) if refusal else None,
         limitations=limitations,
         tag_candidates=[] if refusal else tag_candidates(query),

@@ -636,7 +636,7 @@ def _not_a_limit(item: dict) -> bool:
         "items": {
             "type": "object",
             "properties": {
-                "category": {"type": "string", "enum": list(LIMITS)},
+                "category": {"type": "string", "enum": model_limits()},
                 "detail": {
                     "type": "string",
                     "description": "The user's words for that part, e.g. 'at least 500 m from', "
