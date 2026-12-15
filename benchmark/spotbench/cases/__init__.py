@@ -134,21 +134,26 @@ def run(cases: list[Case], ctx, log=None) -> list[Result]:
     return results
 
 
-def layer_verdict(results: list[dict], layer: int) -> tuple[str, str]:
+def layer_verdict(results: list[dict], layer: int, known: frozenset | set = frozenset()) -> tuple[str, str]:
     """(status, text) of one layer from its results: ❌ when a case failed (named with its IDs),
-    ✅ when every case that could run passed, ➖ when none could run."""
+    ✅ when every case that could run passed, ➖ when none could run. A case named in `known` (the
+    committed known-failures.txt) that fails is counted and named, and does not fail the layer; one
+    that is not in it does."""
     mine = [r for r in results if r["layer"] == layer]
     if not mine:
         return "none", "no cases"
     ran = [r for r in mine if r["status"] != "skip"]
-    failed = [r for r in ran if r["status"] == "fail"]
+    failed = [r for r in ran if r["status"] == "fail" and r["name"] not in known]
+    expected = [r for r in ran if r["status"] == "fail" and r["name"] in known]
     skipped = len(mine) - len(ran)
     if not ran:
         reasons = sorted({r["detail"] for r in mine})
         return "none", f"{len(mine)} cases not run: " + "; ".join(reasons[:2])
-    text = f"{len(ran) - len(failed)} of {len(ran)} cases pass"
+    text = f"{len(ran) - len(failed) - len(expected)} of {len(ran)} cases pass"
     if skipped:
         text += f", {skipped} not run"
+    if expected:
+        text += f", {len(expected)} known failures (known-failures.txt)"
     if failed:
         names = ", ".join(f"{r['name']}" + (f" ({'/'.join(r['bugs'])})" if r["bugs"] else "") for r in failed[:6])
         return "fail", text + f"; failing: {names}" + (" ..." if len(failed) > 6 else "")

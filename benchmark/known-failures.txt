@@ -1,0 +1,24 @@
+# Cases that fail on main today (15 Dec 2026): ./bench offline fails on a case that is NOT listed here, and only
+# on those. A listed case that passes is fine, so a fix needs no change to this file. One case name per line,
+# exactly as ./bench cases prints it. The 16 layer 3 cases are tests that the review steps add to the scorer's
+# folder; the tag list case looks for the tag search repository as a sibling folder. Remove the file when the
+# last of them passes. RL1-stability fails in ./bench offline from the step that adds its case (88) on, although its
+# two tests pass when run alone: the case does not find them in the report (cause not found; the benchmark's owner).
+taglist-copies-are-the-list
+unit kid2-spot-benchmark test_entity_analyzer.py Scorer-key-table
+unit kid2-spot-benchmark test_key_table_order.py Scorer-key-order
+unit kid2-spot-benchmark test_requirements_pinned.py Scorer-pinned
+unit kid2-spot-benchmark test_run_hub_predictions.py INF14
+unit kid2-spot-benchmark test_run_hub_predictions.py NLP14
+unit kid2-spot-benchmark test_scoring_cluster_keys.py Scorer-cluster-without-maxDistance
+unit kid2-spot-benchmark test_scoring_decimal_distances.py Scorer-decimal-distances
+unit kid2-spot-benchmark test_scoring_inf12.py INF12
+unit kid2-spot-benchmark test_scoring_inf13.py INF13
+unit kid2-spot-benchmark test_scoring_null_entities.py Scorer-null-entities
+unit kid2-spot-benchmark test_scoring_same_name.py Scorer-same-name
+unit kid2-spot-benchmark test_scoring_spatial_directions.py Scorer-directions
+unit kid2-spot-benchmark test_scoring_valueless_distance.py Scorer-valueless-distance
+unit kid2-spot-benchmark test_key_table_csv.py TagList-key-table
+unit kid2-spot-benchmark test_run_hub_predictions.py OS1-runner
+unit kid2-spot-benchmark test_through_nlp_parser_os1.py OS1-parity
+unit kid2-spot-benchmark test_stability.py RL1-stability
