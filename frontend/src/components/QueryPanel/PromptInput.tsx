@@ -1,9 +1,11 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { SearchIcon } from "lucide-react";
 import { KeyboardEvent, useEffect, useState } from "react";
 
 import ConsentGate, { useConsentAnswer } from "@/components/Consent";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { searchDisabled, transformQueryKey } from "@/lib/promptInput";
 import { cn, trackAction } from "@/lib/utils";
 import useGlobalStore from "@/stores/useGlobalStore";
 import useSpotQueryStore from "@/stores/useSpotQueryStore";
@@ -29,6 +31,8 @@ const PromptInput = () => {
   const resetSteps = useGlobalStore((state) => state.resetSteps);
   const nextStep = useGlobalStore((state) => state.nextStep);
   const setSearchActive = useGlobalStore((state) => state.setSearchActive);
+  const searchActive = useGlobalStore((state) => state.searchActive);
+  const queryClient = useQueryClient();
 
   const [inputValue, setInputValue] = useState(naturalLanguageSentence);
   // No message before the user has answered whether what they type is stored.
@@ -40,7 +44,9 @@ const PromptInput = () => {
   }, [naturalLanguageSentence]);
 
   const search = (sentence: string) => {
-    if (!sentence.trim()) return;
+    if (unanswered || searchDisabled(sentence, searchActive)) return;
+    // The same sentence again is a new search, not the cached answer.
+    queryClient.removeQueries({ queryKey: transformQueryKey(sentence) });
     resetSteps();
     nextStep();
     setSearchActive(true);
@@ -56,8 +62,7 @@ const PromptInput = () => {
     }
   };
 
-  const isDisabled =
-    inputValue === naturalLanguageSentence || inputValue.trim() === "";
+  const isDisabled = unanswered || searchDisabled(inputValue, searchActive);
 
   return (
     <div className="flex flex-col flex-1 min-h-0 gap-3">

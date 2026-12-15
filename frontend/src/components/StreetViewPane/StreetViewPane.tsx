@@ -98,10 +98,10 @@ const StreetViewPane = () => {
                 </span>
               </div>
               <div className="flex gap-2">
-                <button onClick={handleFullscreenClick}>
+                <button onClick={handleFullscreenClick} aria-label="Street View full screen" title="Full screen">
                   <SizeIcon scale={20} />
                 </button>
-                <button onClick={handleCloseClick}>
+                <button onClick={handleCloseClick} aria-label="Close Street View" title="Close">
                   <Cross1Icon scale={20} />
                 </button>
               </div>

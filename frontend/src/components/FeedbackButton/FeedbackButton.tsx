@@ -99,6 +99,8 @@ const FeedbackButton = () => {
                 className="text-green-500 hover:text-green-700 disabled:text-gray-500"
                 onClick={() => mutate({ thumbs: true })}
                 disabled={!!feedbackID}
+                aria-label="Yes, I enjoy using SPOT"
+                title="Yes"
               >
                 <ThumbIcon />
               </button>
@@ -106,6 +108,8 @@ const FeedbackButton = () => {
                 className="text-orange-500 hover:text-orange-700 rotate-180 disabled:text-gray-500"
                 onClick={() => mutate({ thumbs: false })}
                 disabled={!!feedbackID}
+                aria-label="No, I do not enjoy using SPOT"
+                title="No"
               >
                 <ThumbIcon />
               </button>

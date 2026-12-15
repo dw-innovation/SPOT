@@ -33,11 +33,11 @@ const useResultsStore = create<ResultsStoreInterface>((set) => ({
   setSearchArea: (searchArea) => set({ searchArea }),
   showSearchArea: true,
   toggleSearchArea: (show) =>
-    set((state) => ({ showSearchArea: show ? show : !state.showSearchArea })),
+    set((state) => ({ showSearchArea: show ?? !state.showSearchArea })),
   highlightSearchArea: false,
   toggleHighlightSearchArea: (highlight) =>
     set((state) => ({
-      highlightSearchArea: highlight ? highlight : !state.highlightSearchArea,
+      highlightSearchArea: highlight ?? !state.highlightSearchArea,
     })),
 }));
 

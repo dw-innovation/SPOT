@@ -78,6 +78,8 @@ const LogicGroup = ({ filterNode, path, nodeId, pathString }: Props) => {
             variant={"outline"}
             className="flex items-center self-start ml-4"
             size="fit"
+            aria-label="Remove this group"
+            title="Remove this group"
           >
             <TrashIcon />
           </Button>
