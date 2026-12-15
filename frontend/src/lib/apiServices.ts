@@ -1,6 +1,8 @@
 import { readApiError, UNKNOWN_ERROR } from "@/lib/apiErrors";
+import { ChatSearchResult } from "@/lib/chatResult";
 import { CONSENT_HEADER } from "@/lib/consent";
 import { areaCandidates } from "@/lib/geocoding";
+import { browserCountry } from "@/lib/helpCard";
 import { newRequestId, REQUEST_ID_HEADER } from "@/lib/requestContext";
 import useConsentStore from "@/stores/useConsentStore";
 import { ChatMessage, ChatQuery, ChatRefusal, ChatTurnResponse } from "@/types/chatQuery";
@@ -89,16 +91,29 @@ export const fetchChatTurn = async ({
   message,
   query,
   history,
+  searchResult,
+  signal,
 }: {
   message: string;
   query: ChatQuery | null;
   history: ChatMessage[];
+  /** What the last search found; the chat answers questions about it. */
+  searchResult?: ChatSearchResult;
+  /** Aborts the turn when the user stops it or starts a new chat. */
+  signal?: AbortSignal;
 }): Promise<ChatTurnResponse> => {
   const requestId = newRequestId();
   const response = await fetch("/api/transformSentence", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ sentence: message, query, history }),
+    headers: jsonHeaders(requestId),
+    body: JSON.stringify({
+      sentence: message,
+      query,
+      history,
+      country: browserCountry(),
+      ...(searchResult ? { searchResult } : {}),
+    }),
+    signal,
   });
 
   if (!response.ok) {

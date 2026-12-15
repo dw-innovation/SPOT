@@ -5,8 +5,9 @@ import useChatStore from "@/stores/useChatStore";
 import useGlobalStore from "@/stores/useGlobalStore";
 import useSpotQueryStore from "@/stores/useSpotQueryStore";
 
+import { errorReport } from "../apiErrors";
 import { fetchOSMData } from "../apiServices";
-import { searchResultOf } from "../chatResult";
+import { searchErrorOf, searchResultOf } from "../chatResult";
 import { setResults } from "../utils";
 
 type Props = {
@@ -91,7 +92,9 @@ const useQueryOSMData = ({
     if (!hasMounted.current) return;
     if (isError && error) {
       setNotice(null);
-      setError(error.message || "", { stack: error.stack });
+      setSearchResult(searchErrorOf(error), JSON.stringify(spotQuery));
+      const { type, details } = errorReport(error);
+      setError(type, details);
       toggleDialog("stepperError", true);
 
       if (onErrorCallbacks) {
