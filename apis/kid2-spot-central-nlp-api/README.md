@@ -79,6 +79,20 @@ Below are the most relevant environment variables used in this module. For full 
 
 > **🔒 Security Note:** Never commit real secrets. Always use `.env.example` and avoid pushing sensitive values to version control.
 
+The prompt is part of the image: deploy a prompt change by building a new image, not by
+editing a file on the server. Its examples are invented, never taken from a benchmark's gold
+sentences (they would flatter the score): `tests/test_prompt_examples.py` keeps the old ones out
+and, with `GOLD_FILE=<official gold .xlsx>` and `E2E_CASES=<kid2-spot-benchmark e2e/gold/cases.jsonl>`,
+fails on any four-word run the prompt shares with a gold sentence.
+
+Every request leaves one record, the refused ones too (an unknown model, an IMR that does not
+fit the schema, a failure after the retries), with `requestId` = the caller's `X-Request-ID`
+(the frontend's error and request records carry the same id). A day without records means the
+logging stopped (as from 1 June to 11 August 2026): `python scripts/log_check.py [--days 7] [--min
+1]` counts the records per UTC day of the last full days and exits with 1 when one has fewer
+than `--min`; it reads only, with the same `MONGO_*` settings (`--collection requests` checks
+the frontend's request log).
+
 ---
 
 ## 🔑 Features
