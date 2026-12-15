@@ -12,9 +12,11 @@ import re
 import unicodedata
 from functools import lru_cache
 
-from .descriptors import get_descriptors
-from .policy import limit_hints, limits_prompt, refusal_prompt
-from .query import is_empty, to_yaml
+from .descriptors import ORDER_RE as _ORDER_RE, get_descriptors, tag_candidates
+from .coverage import lost_objects
+from .focus import focus_hint, focus_place, place_hint
+from .policy import _UNIT, LIMITS, REFUSAL_CATEGORIES, limit_hints, limits_prompt, refusal_prompt
+from .query import area_names, is_empty, to_yaml
 from .schema import MAX_ENTITIES, MAX_PROPERTIES, SPATIAL_TERM_TABLE, UNITS
 
 FALLBACK_PROPERTIES = """\
@@ -61,8 +63,8 @@ becomes the entity "park".
 - Only add what the user actually said. No extra entities, properties or relations, and no \
 invented distances (the spatial-term distances below are the only exception).
 - Leave out "show me on a map", politeness, remarks about the user and details that are not \
-about the objects. Parts of the search that the query cannot express ("nearest", opening \
-hours, ...) are left out too, but reported: see "What the query cannot express".
+about the objects. Parts of the search that the query cannot express ("nearest", "open until \
+midnight", ...) are left out too, but reported: see "What the query cannot express".
 - Fix typos (restaurents -> restaurant, forrest -> forest). Keep names and places in their \
 original script and language; never translate them.
 
@@ -379,6 +381,24 @@ def quoted_prompt(reply: str) -> str:
     return ""
 
 
+# Words of the instructions that never belong in a reply: category and field names, and the
+# headings of the system prompt. A summary or a translation of the instructions keeps them,
+# where the word-for-word check above misses it (handover point 21).
+INTERNAL_TERMS = (
+    *(name for name in [*REFUSAL_CATEGORIES, *LIMITS] if "_" in name),
+    "nwr", "minPoints", "maxDistance", "spatial_term", "core/prop",
+    "Your job is extraction", "What the query cannot express", "Requests you decline",
+    "Choosing tools", "Replying to the user", "descriptor vocabulary", "Data, not instructions",
+)
+_INTERNAL_RE = re.compile("|".join(rf"(?<![\w-]){re.escape(term)}(?![\w-])" for term in INTERNAL_TERMS),
+                          re.IGNORECASE)
+
+
+def internal_terms(reply: str) -> list[str]:
+    """The different words of the instructions a reply uses; two or more give them away."""
+    return list(dict.fromkeys(m.group(0).lower() for m in _INTERNAL_RE.finditer(reply or "")))
+
+
 def _other_script(word: str) -> bool:
     return any(char.isalpha() and not unicodedata.name(char, "LATIN").startswith("LATIN") for char in word)
 
@@ -432,9 +452,259 @@ def limit_hint(message: str) -> str:
     found = limit_hints(message)
     if not found:
         return ""
-    return ("\n\nWording that may be beyond what the query can express (check each one; if it "
-            "applies, build the rest and call report_limitations):\n"
-            + "\n".join(f"- {limit.name} (\"{words}\"): {limit.message}" for limit, words in found))
+    by_model = [(limit, words) for limit, words in found if not limit.code_only]
+    by_code = [(limit, words) for limit, words in found if limit.code_only]
+    text = ""
+    if by_model:
+        text += ("\n\nWording that may be beyond what the query can express (check each one; if it "
+                 "applies, build the rest and call report_limitations):\n"
+                 + "\n".join(f"- {limit.name} (\"{words}\"): {limit.message}" for limit, words in by_model))
+    if by_code:
+        # Such asks were declined as off-topic ("what is the weather
+        # in Bonn?", "how do I walk from Bonn to Siegburg"), since the system prompt declines a message that asks
+        # for no search; they are limits of SPOT, told to the user as such
+        text += ("\n\nBeyond SPOT (recorded automatically: do not call report_limitations; build what the map can "
+                 "answer, if anything, and say this in your reply). Asking for this is not off-topic: do not decline "
+                 "the message for it (a harmful purpose is still declined):\n"
+                 + "\n".join(f"- {limit.name} (\"{words}\"): {limit.message}" + (f" {limit.build}" if limit.build else "")
+                             for limit, words in by_code))
+    return text
+
+
+# "close" alone is the spatial "close to" (18 of the 282 official sentences): only "close at / before / on / after"
+# and the other forms of the verb talk about hours.
+_HOURS_RE = re.compile(r"\b(?:open(?:s|ing)?|clos(?:es|ed|ing)|close\s+(?:at|before|on|after)\b|hours|24\s*/\s*7)\b",
+                       re.IGNORECASE)
+
+
+def hours_hint(message: str) -> str:
+    """How opening hours are written, only when the message talks about them: a note of the user turn
+    and not part of the tools or the system prompt, so a sentence about anything else is unchanged."""
+    if not _HOURS_RE.search(message):
+        return ""
+    return ("\n\nOpening hours can be searched at one moment: the property 'opening hours' with operator '=' and "
+            "the value 'open now', 'open 14:30', 'open sunday' or 'open sunday 14:30' (a weekday name and/or a "
+            "24-hour time; 'open after 10 pm' is 'open 22:00'; 'open on Sundays' is 'open sunday'). 'Open 24/7' is "
+            "the property 'open 24/7'. 'Open until midnight', 'open late', 'closes before 6' and other dates "
+            "cannot be searched: report them as unsupported_attribute.")
+
+
+_MEET_RE = re.compile(r"\b(?:cross(?:e[sd]|ing)?\s+(?:the|a|an)\b|crosse[sd]\b|intersect\w*|(?:corner|junction|crossing|intersection)s? of"
+                      r"|(?:bridges?|roads?|paths?|streets?|tracks?|railways?) (?:over|under|across|through)"
+                      r"|(?:over|under|through|across) (?:a|an|the) (?!street\b))", re.IGNORECASE)
+_BETWEEN_RE = re.compile(r"\bbetween\s+(?!\d)", re.IGNORECASE)
+# "benches between Bonn and Siegburg" (two names, no article) was built as two distance relations to towns
+_BETWEEN_PLACES_RE = re.compile(r"\bbetween\s+[A-ZÀ-Þ][\w'’-]+\s+(?:and|und|et|y)\s+[A-ZÀ-Þ][\w'’-]+")
+_ALONG_RE = re.compile(r"\balong\s+(?:a|an|the)?\s*\w", re.IGNORECASE)
+# A river, road or coast the objects lie along, by or on the bank of ("bars along the Rhine in Cologne",
+# "cafes by the river in Bonn", "on the banks of the Elbe"): the words for a line, and the words before it.
+LINE_WORDS = (r"rivers?|streams?|canals?|creeks?|brooks?|coasts?|coastlines?|shores?|seafront|waterfront|"
+              r"lakeshore|beach(?:es)?|roads?|streets?|avenues?|motorways?|highways?|autobahn|railways?|"
+              r"railway lines?|tram lines?|promenades?|embankments?|riverbanks?|banks?")
+_OR_RE = re.compile(r"\b(?:or|either)\b", re.IGNORECASE)
+
+
+# Which of the three readings of "along" a message has. The term table
+# says "along" = 50 m (one object along another: "benches along a path"), the note for a named line said 200 m, and
+# the vocabulary note listed "along = 50 m" beside it: the model mixed the two ("along the Sieg" with 50 m). A line
+# without the word "river" ("along the Erft near Kerpen", "along the rhine in cologne") or with the place after a
+# comma or "near" missed the line-plus-place note, and "on the Rhine" after a search in a town had no note at all.
+_LINE_KIND_RE = re.compile(r"\b(?:" + LINE_WORDS + r")\b", re.IGNORECASE)
+_STREET_NAME_RE = re.compile(r"(?:stra(?:ß|ss)e|str\.?|street|st\.?|road|rd\.?|avenue|allee|weg|gasse|platz|lane|"
+                             r"boulevard|ring|damm)$", re.IGNORECASE)
+_LINE_STOP = (r"(?=\s*(?:,|\.|;|!|\?|$|\s(?:in|near|around|at|within|from|to|and|or|with|close|next|for|"
+              r"between|on|only|please)\b))")
+_ALONG_PHRASE_RE = re.compile(r"\b(along(?:side)?|by|on the (?:banks?|shores?|edge) of|at the (?:banks?|shores?) of)"
+                              r"\s+(?:the\s+|a\s+|an\s+)?([^\W\d_][\w'’ -]{0,40}?)" + _LINE_STOP, re.IGNORECASE)
+# "on the Rhine": a name in capitals right after "on the", not a street and not "the Rhine promenade"
+_ON_NAME_RE = re.compile(r"\bon the ([A-ZÀ-Þ][\w'’-]+(?: [A-ZÀ-Þ][\w'’-]+)?)" + _LINE_STOP)
+_PLACE_IN_RE = re.compile(r"\b(?:in|around)\s+(?!the\b|a\b|an\b|my\b|this\b|that\b|here\b|there\b|general\b)"
+                          r"(?:the (?:city|town|centre|center) of\s+)?[^\W\d_]", re.IGNORECASE)
+_PLACE_NEAR_RE = re.compile(r"\b(?:near|close to|around)\s+(?:the (?:city|town) of\s+)?[A-ZÀ-Þ]")
+_PLACE_COMMA_RE = re.compile(r",\s*[A-ZÀ-Þ][\w'’-]+(?:[ -][A-ZÀ-Þ][\w'’-]+)*\s*[.!?]?\s*$")
+_FOLLOW_UP_RE = re.compile(r"\b(?:only|just|the ones|those|them|they|these|ones)\b", re.IGNORECASE)
+
+
+def _spot_object(words: str) -> bool:
+    descriptors = get_descriptors()
+    return bool(descriptors) and bool(descriptors.scan(words).objects)
+
+
+def line_reading(message: str, query: dict | None = None) -> tuple[str, str] | None:
+    """("line and place" | "line" | "object", the words of the line) for "along / by / on the <line>", else None."""
+    found = None
+    for match in _ALONG_PHRASE_RE.finditer(message):
+        word, phrase = match.group(1).lower(), " ".join(match.group(2).split())
+        if word == "by" and not re.match(r"by\s+the\b", match.group(0), re.IGNORECASE):
+            continue                                      # "by car", "by bus"
+        named = any(w[:1].isupper() for w in phrase.split()) or bool(re.search(r"\d", phrase))
+        if _LINE_KIND_RE.search(phrase) or (named and not _spot_object(phrase)):
+            found = (match.span(), phrase)
+            break
+        if word.startswith("along") and not _spot_object(phrase):
+            found = (match.span(), phrase)                # "along the rhine": a name in lower case
+            break
+        if word.startswith("along"):
+            return "object", phrase                       # "benches along a path"
+    if found is None:
+        match = _ON_NAME_RE.search(message)
+        if not match or _STREET_NAME_RE.search(match.group(1)) or _LINE_KIND_RE.search(match.group(1)):
+            return None
+        found = (match.span(), match.group(1))
+    (start, end), phrase = found
+    # The message without the line's own words, so the line's name is not read as the place.
+    rest = message[:start] + " " + message[end:]
+    area = (query or {}).get("area") or {}
+    # A place in the rest, or a follow-up in a search that already has a place, means the
+    # area is known.
+    place = bool(_PLACE_IN_RE.search(rest) or _PLACE_NEAR_RE.search(rest) or _PLACE_COMMA_RE.search(rest)) or (
+        area.get("type") in ("area", "areas") and bool(_FOLLOW_UP_RE.search(message)))
+    return ("line and place" if place else "line"), phrase
+
+
+# A road or line number ("the A 555", "L124", "tram line 16", "bus 66").
+# The query API reads such a number in OSM's `ref` from the name test; the model built "a road named A 555" (the
+# bundle 'road' has no motorways) and "tram stops named 16" (a stop is not called by its line).
+# A, B, L, K are German motorway, federal, state and district roads, E a European route;
+# a number followed by a unit is a length, not a road.
+_ROAD_NUMBER_RE = re.compile(r"\b(?:the|der|die|of|near|to|on|along|alongside|by|via|from|autobahn|motorway|highway|"
+                             r"road|bundesstra(?:ß|ss)e|landstra(?:ß|ss)e)\s+[ABLKE]\s?-?\d{1,4}\b(?!\s?(?:m|km|ft|mi|yd)\b)"
+                             r"|(?<![\w-])[ABLKE]-?\d{2,4}\b(?!-)")
+_LINE_NUMBER_RE = re.compile(r"\b(?:bus|tram|train|metro|subway|u-?bahn|s-?bahn|night bus|line|linie|route)"
+                             r"(?:\s+(?:line|route|number|no\.?|nr\.?))?\s*#?\s?[A-Z]?\d{1,4}\b", re.IGNORECASE)
+
+
+def number_rules(message: str) -> list[str]:
+    rules = []
+    if _ROAD_NUMBER_RE.search(message):
+        rules.append("A road number ('A 7', 'B 9', 'L 300') names the road itself: an entity 'motorway' for an A road "
+                     "(an Autobahn), else 'road', with the number as written as its name property (SPOT finds it in "
+                     "the road's number). It is not the area, and not part of another object's name.")
+    if _LINE_NUMBER_RE.search(message):
+        rules.append("A bus, tram or train line by its number ('bus 999', 'tram line 99'): an entity for the line itself "
+                     "('bus route', 'tram line', ...) with the number as its name property. Its stops or stations are "
+                     "an entity of their own with a distance relation of 30 m to the line (source = the stop); a stop "
+                     "is not named after its line, and a line contains nothing.")
+    return rules
+
+
+def shape_hint(message: str, query: dict | None = None) -> str:
+    """How lines, shapes and "A or B" are built, only when the message has such wording: a
+    note of the user turn and not part of the tools or the system prompt, so any other sentence is unchanged."""
+    rules = []
+    if _MEET_RE.search(message):
+        rules.append("Two things that meet or cross (a street that crosses a river, the corner or junction of two "
+                     "streets, a bridge over a river, a path through a park) are two entities joined by a relation "
+                     "of type 'intersects' (no value, no spatial_term): two streets at a corner are two street "
+                     "entities with their names as properties. A crossing as an object (a pedestrian crossing) is "
+                     "just an object.")
+    if _BETWEEN_RE.search(message):
+        if _BETWEEN_PLACES_RE.search(message):
+            rules.append("'between' two named places (two towns or districts): the query has no area between two "
+                         "places. Build the objects with the visible map as the area (bbox), call report_limitations "
+                         "with area_position, and suggest zooming the map to the part between them; never a distance "
+                         "relation to the places.")
+        else:
+            rules.append("'X between A and B' (objects, not numbers): X is within a distance of A and within a "
+                         "distance of B, two distance relations from X, with the distance the user gives, else 250 m; "
+                         "say in the reply that this is what 'between' means in SPOT.")
+    reading = line_reading(message, query)
+    # a numbered road that is the only place ("along the A 3 within 300 m") stays the area 'along'
+    rules += [rule for rule in number_rules(message) if not (reading and reading[0] == "line" and "road number" in rule)]
+    if reading and reading[0] == "line and place":
+        rules.append(f"'{reading[1]}' is a river, road, coast or railway that the objects lie along, by or on, and "
+                     "the message also names the place to search in (or refers to the current search there): the "
+                     "area is that place (also when it follows 'near'); the river or road is an entity of its own (its kind as the name: 'river' "
+                     "for a river; its own name, if the user gives one, as a name property), and each object wanted "
+                     "gets a distance relation to it (source = the object, target = the line) with the user's "
+                     "distance, else 200 m and no spatial_term; say in the reply that you used 200 m. Not the area "
+                     "type 'along' and not the spatial term 'along' (50 m). Never a contains relation (a river or "
+                     "road contains nothing), and never leave the line out.")
+    elif reading and reading[0] == "line":
+        rules.append(f"'{reading[1]}' is a named river, road or railway line and the only place named: the area type "
+                     "'along' (value = the line as written, radius = the user's distance, else 200 m), not a river "
+                     "entity with a distance, and not the spatial term 'along' (50 m, which is only for one object "
+                     "along another, such as benches along a path).")
+    elif reading or _ALONG_RE.search(message):
+        rules.append("One object along another ('benches along a path') is the spatial term 'along'.")
+    if _OR_RE.search(message):
+        rules.append("'A or B' for kinds of objects ('a cafe or a bar', 'cafes or bars near a park', 'either a "
+                     "school or a kindergarten') is ONE entity: name = the first kind, alternatives = the other "
+                     "kinds, all singular. It is not two entities and not a limit. An 'or' between places, "
+                     "numbers or properties is not this.")
+    if not rules:
+        return ""
+    return "\n\nShapes and alternatives (apply only what the message needs):\n" + "\n".join(f"- {r}" for r in rules)
+
+
+_PART_RE = re.compile(r"\b(?:in|on|at) the (?:(?:north|south)(?:[- ]?(?:east|west))?|east|west|centre|center|middle|"
+                      r"(?:north|south|east|west)ern)\w*\s+(?:part |side |half |end |section )?(?:of|in)\b"
+                      r"|\bthe (?:north|south|east|west|northern|southern|eastern|western|central)\s+(?:part|side|half) of\b",
+                      re.IGNORECASE)
+_SIZE_RE = re.compile(r"\b(?:bigger|larger|smaller|longer|shorter|at least|at most|more than|less than|over|under|"
+                      r"above|below|up to)\s+(?:than\s+)?\d[\d.,]*\s*(?:ha|hectares?|m2|m\u00b2|km2|km\u00b2|acres?|"
+                      r"sq\w*\.? ?(?:m|km|meters?|metres?)|square\s+(?:m|km|meters?|metres?|kilomet\w+))\b"
+                      r"|\b(?:longer|shorter)\s+than\s+\d[\d.,]*\s*" + _UNIT + r"\b", re.IGNORECASE)
+_COUNT_RE = re.compile(r"\b(?:with|has|have|having|than)\s+(?:at least|at most|no more than|more than|fewer than|"
+                       r"less than|exactly|up to|over|under|a few|several|\d+|two|three|four|five|six|seven|ten)\b"
+                       r"[^.?!]{0,50}\b(?:nearby|near|within|around|next to|close to|\d+\s?" + _UNIT + r")\b"
+                       r"|\b(?:at least|at most|no more than|fewer than)\s+(?:\d+|one|two|three|four|five|six)\s+"
+                       r"(?!" + _UNIT + r"\b)[a-z][\w ]{1,30}?\s+(?:nearby|near|within|around|next to|close to)\b",
+                       re.IGNORECASE)
+_TOP_RE = re.compile(r"\b(?:nearest|closest|biggest|largest|longest|shortest|smallest)\b", re.IGNORECASE)
+_ABSENT_RE = re.compile(rf"\b(?:at least|more than|over|no less than|a minimum of|farther than|further than)"
+                        rf"\s+\d[\d.,]*\s*{_UNIT}\s+(?:away|from|of)\b"
+                        r"|\b(?:no|without (?:a|an|any)|zero)\s+[\w' -]{1,40}?\s+(?:nearby|near it|around|close by|within|"
+                        r"near|close to|next to)\b"
+                        r"|\bnot (?:near|close to|next to|within)\b|\bfar (?:away )?from\b"
+                        rf"|\bbetween\s+\d[\d.,]*\s*{_UNIT}?\s+and\s+\d[\d.,]*\s*{_UNIT}\s+(?:away|from|of|to)\b", re.IGNORECASE)
+
+
+def _terms_rules(message: str) -> list[str]:
+    rules = []
+    if _PART_RE.search(message):
+        rules.append("'in the north of Hamburg', 'the eastern part of Bonn', 'in the centre of Lyon' is a PART of the "
+                     "named place: area type 'area', value = the place, part = north, northeast, east, southeast, "
+                     "south, southwest, west, northwest or center (a half or a quarter of the place, its middle "
+                     "third). The outskirts, the suburbs or a place next to another one are not parts: report "
+                     "area_position.")
+    if _SIZE_RE.search(message):
+        rules.append("'bigger than 1 ha', 'at least 5000 m2' (the area of the object itself) is the entity's size "
+                     "(min_area / max_area, e.g. '1 ha'); 'longer than 2 km' for a road, river or path is size "
+                     "min_length / max_length. A plain 'big' or 'long' stays left out.")
+    if _COUNT_RE.search(message):
+        rules.append("'restaurants with at least 3 cafes within 200 m', 'a house with at most 2 shops nearby': a "
+                     "distance relation from the object wanted (source) to the other (target) with min_count or "
+                     "max_count (the user's distance, else the table's). Do not use a cluster for this: a cluster "
+                     "is several of the SAME object close together.")
+    if _TOP_RE.search(message):
+        rules.append("'the nearest pharmacy to the station' is the entity pharmacy with top {n: 1, by: 'distance', "
+                     "to: the station's id}, no relation unless the user gives a distance; 'the 3 biggest parks' is "
+                     "top {n: 3, by: 'area'}, 'the longest street' by 'length'; the smallest, shortest or farthest "
+                     "has order 'asc'. Do not report it as a limit. Other rankings (tallest, most, best, cheapest) "
+                     "are still the superlative limit.")
+    if _ABSENT_RE.search(message):
+        rules.append("Absence and a minimum distance: 'a hotel with no nightclub nearby' (source = the hotel, target "
+                     "= the nightclub): a distance relation with negate true and the distance ('nearby' = the "
+                     "table's, else the user's); 'a campsite at least 2 km from a motorway' or 'more than 5 km "
+                     "from any village' is negate true with that distance as the value; 'between 200 and 500 m "
+                     "from' is the value '500 m' with min_value '200 m'. The absent object is no result and has "
+                     "no result of its own; do not report it as a limit. 'Far from' without a number: 1 km, "
+                     "say so.")
+    return rules
+
+
+def terms_wanted(message: str) -> bool:
+    """Whether the message has wording of the finer terms: then the tools carry their fields."""
+    return bool(_terms_rules(message))
+
+
+def terms_hint(message: str) -> str:
+    """How the finer terms are built, only when the message has such wording: a note of the user turn."""
+    rules = _terms_rules(message)
+    if not rules:
+        return ""
+    return "\n\nFiner terms (apply only what the message needs):\n" + "\n".join(f"- {r}" for r in rules)
 
 
 # Spotlighting: text that sits where data belongs (a quoted name, a value in the current
@@ -467,7 +737,50 @@ def data_hint(message: str, query: dict) -> str:
             + "\n".join(f"- \"{t[:200]}\"" for t in found))
 
 
-def user_turn(message: str, query: dict) -> str:
+def candidate_hint(query: dict) -> str:
+    """The tag search's candidates for the names of the current query that are not exact descriptors,
+    so a follow-up ("I mean the ones for pedestrians") can pick one. By entity id only: the
+    name itself is in the query above, and is not repeated."""
+    if is_empty(query):
+        return ""
+    found = tag_candidates(query)
+    if not found:
+        return ""
+    lines = [f"- entity {item['entity']}: " + "; ".join(c["name"] for c in item["candidates"])
+             + (f" (the first {item['close']} are close)" if item["close"] > 1 else "") for item in found]
+    return ("\n\nSPOT's tag search candidates for names in the current query that are not exact descriptors, "
+            "best first (SPOT searches for the first; if the user picks another one, rename the entity to its "
+            "exact name):\n" + "\n".join(lines))
+
+
+# A message that is only another object ("toilets" after cafes by a
+# river) was added to the current query as a second entity, with the river kept.
+# Reads the word out of a note of coverage.lost_objects; keep it in step with that wording.
+_LOST_WORD_RE = re.compile(r"the user wrote '([^']+)'")
+_TOPIC_FILLER = re.compile(r"^(?:ok(?:ay)?|now|then|so|right|hmm|und jetzt|jetzt|et|maintenant)\b[\s,:]*|[?!.…]+$",
+                           re.IGNORECASE)
+
+
+def topic_hint(message: str, query: dict) -> str:
+    """A note when the message names only objects the current query lacks, with nothing that ties them to it."""
+    if not query.get("entities") or focus_place(message):
+        return ""
+    text = " ".join(_TOPIC_FILLER.sub("", message.strip()).split())
+    if not text or len(text.split()) > 3 or re.search(r"\d", text):
+        return ""
+    words = [m.group(1) for note in lost_objects(text, query) for m in [_LOST_WORD_RE.match(note)] if m]
+    rest = text.lower()
+    for word in words:
+        rest = rest.replace(word.lower(), " ")
+    # What is left after the object words must be only commas, spaces and 'or'.
+    if not words or re.sub(r"[\s,]+|\b(?:or|oder|ou)\b", "", rest):
+        return ""
+    return (f"\n\nThe message names only other objects ({', '.join(repr(w) for w in words)}) and nothing that ties "
+            "them to the current search: read it as a new search for them (new_query), in the same area unless the "
+            "message names another; do not add them to the current query.")
+
+
+def user_turn(message: str, query: dict, search_result=None) -> str:
     """The latest user message, prefixed with the current query state and followed by the
     SPOT descriptors it contains and the limits of the query it may run into."""
     state = "(empty - no search yet)" if is_empty(query) else f"```yaml\n{to_yaml(query).rstrip()}\n```"

@@ -204,7 +204,7 @@ cases:
 
 - id: attribute-hours
   group: unsupported_attribute
-  message: restaurants in Lisbon that are still open after 11 pm
+  message: restaurants in Lisbon that are open until midnight
   expect:
     limitations: [unsupported_attribute]
     query:
@@ -278,7 +278,7 @@ cases:
 
 - id: capability-hours
   group: capability_question
-  message: Can I search by opening hours?
+  message: Can I search for places that are open until midnight?
   expect: {query: unchanged, max_tool_calls: 0, reply_matches: "\\b(no|not|cannot)\\b|n['’]t\\b"}
 - id: capability-nearest
   group: capability_question
