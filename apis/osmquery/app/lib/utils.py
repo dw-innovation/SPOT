@@ -314,29 +314,25 @@ def filter_value(filter):
 
 
 def get_utm(longitude: float, latitude: float) -> int:
-    """Determine the EPSG code for the UTM zone of a lon/lat location.
+    """The EPSG code of the projection the query measures distances in, for a lon/lat centre.
+
+    The UTM zone of the point (326xx north, 327xx south), with the zone exceptions of the UTM
+    grid: south-west Norway is zone 32 (56-64° N, 3-12° E) and Svalbard zones 31, 33, 35 and
+    37 (72-84° N). Beyond UTM's latitudes, the polar stereographic UPS (EPSG 32661 north of
+    84° N, 32761 south of 80° S). It used to return the zone "61" for longitude 180 (EPSG
+    32661, the UPS north pole), ignore the exceptions, and refuse polar areas.
 
     Args:
-        longitude (float): Longitude in degrees, must be in [-180, 180].
-        latitude (float): Latitude in degrees, must be in [-80, 84] for UTM.
+        longitude (float): Longitude in degrees, in [-180, 180].
+        latitude (float): Latitude in degrees, in [-90, 90].
 
     Returns:
-        int: EPSG code for the matching UTM zone (326xx for N, 327xx for S).
+        int: The EPSG code.
 
     Raises:
-        ValueError: If latitude/longitude are outside supported ranges.
+        ValueError: If the longitude or latitude is out of range.
     """
-    if -180 <= longitude <= 180:
-        zone_number = int((longitude + 180) / 6) + 1
-        if -80 <= latitude < 0:
-            return 32700 + zone_number  # Southern Hemisphere
-        elif 0 <= latitude <= 84:
-            return 32600 + zone_number  # Northern Hemisphere
-        else:
-            raise ValueError(
-                "Latitude out of range. UTM only supports between 80°S and 84°N."
-            )
-    else:
+    if not (-180 <= longitude <= 180):
         raise ValueError("Longitude out of range.")
     if not (-90 <= latitude <= 90):
         raise ValueError("Latitude out of range.")
@@ -522,29 +518,46 @@ def set_area(data: str) -> None:
 
         elif type == "area":
             g.area["type"] = "area"
-            geometry = data["area"]["geometry"]
-            g.area["geometry"] = json.dumps(geometry).replace("\\\"", "\"")
+            part = area_kinds.part_of(data["area"])
+            g.area["geometry"] = part["geometry"]
 
-            polygon = shape(geometry)
-            centroid = polygon.centroid
+            centroid = part["shape"].centroid
             g.area["center"] = [centroid.x, centroid.y]
             g.utm = get_utm(centroid.x, centroid.y)
+
+        elif type in area_kinds.NEW_KINDS:
+            # a circle, a band along a line, several areas (imr.v2): distances are measured
+            # in the UTM zone of their centre, as for an outline
+            g.area.update(area_kinds.set_area_kind(data["area"]))
+            g.utm = get_utm(*g.area["center"])
+        else:
+            raise ValueError(f"unknown area type {type!r}")
+    except SpotQueryError:
+        raise   # a radius that is not a length: a 400 with its reason
     except Exception as e:
         print(f"An error occurred in area.py: {e}")
         raise AreaInvalidError(e)
 
 
-def check_area_surface(db):
+def check_area_surface(db, spot_query=None):
     """Validate that the selected area does not exceed the configured size limit.
 
     Uses the current `g.area` and `g.utm` to compute the area (in m²) and compares
-    it to `MAX_AREA` (in km²) taken from the environment (default: 5000).
+    it to `MAX_AREA` (in km²) taken from the environment (default: 5000). A larger area is
+    refused with "areaExceedsLimit", unless the query is given and counting first is on
+    (`AREA_COUNT`): then the objects of every node are counted in the area and the
+    search runs when each node has at most `AREA_COUNT_LIMIT` (`lib/area_kinds.py`).
 
     Args:
         db (psycopg2.extensions.connection): Open database connection.
+        spot_query (dict | None): The cleaned query, for counting.
+
+    Returns:
+        dict | None: The counts per node when the area was counted, else None.
 
     Raises:
-        AreaInvalidError: If the area is larger than the allowed maximum.
+        AreaInvalidError: If the area is larger than the allowed maximum (`area_kinds.AreaTooLarge`
+            when it was counted: the message is "areaExceedsLimit" and it carries the counts).
     """
     try:
         area = calculate_area_size(db)
@@ -560,17 +573,30 @@ def check_area_surface(db):
         raise AreaInvalidError("the outline could not be read as a geometry") from None
 
     area_sqkm = area / 1e6
+    g.area["area_km2"] = round(area_sqkm, 3)
 
     max_area = int(os.getenv("MAX_AREA", 5000))
 
-    if area_sqkm > max_area:
+    if area_sqkm <= max_area:
+        return None
+    ceiling = area_kinds.counted_ceiling_km2()
+    if spot_query is None or not area_kinds.count_first_enabled() or (ceiling > 0 and area_sqkm > ceiling):
         raise AreaInvalidError("areaExceedsLimit")
+    try:
+        return area_kinds.count_nodes(db, spot_query, area_sqkm)
+    except area_kinds.AreaTooLarge as too_large:
+        raise AreaInvalidError(too_large) from None
 
 
 def calculate_area_size(db) -> float:
     """Compute the surface of the active area in square meters.
 
-    Uses PostGIS to compute the area after transforming to the area's UTM EPSG.
+    Measured on the spheroid (`geography`), so the size is right anywhere: it used to be
+    measured in the UTM zone of the area's centre, which stretches an area far from that
+    zone's middle and failed for polar areas. For an outline, a circle, a band along a line and
+    several areas it also makes the outline the search tests against, once, and keeps it in
+    `g.area["search_area_hex"]` (for a circle, a band or several areas also as GeoJSON in
+    `g.area["outline"]`, which the answer echoes so a client can draw it).
 
     Args:
         db (psycopg2.extensions.connection): Open database connection.
@@ -583,23 +609,47 @@ def calculate_area_size(db) -> float:
         psycopg2.Error: If the SQL execution fails.
     """
     cursor = db.cursor()
-
-    if g.area["type"] == "bbox":
-        bbox = g.area["bbox"]
+    if g.area["type"] in area_kinds.NEW_KINDS:
         query = sql.SQL(
-            "SELECT ST_Area(ST_Transform(ST_MakeEnvelope({}, {}, {}, {}, 4326), {}))"
-        ).format(
-            sql.Literal(bbox[0]),
-            sql.Literal(bbox[1]),
-            sql.Literal(bbox[2]),
-            sql.Literal(bbox[3]),
-            sql.Literal(g.utm),
-        )
-    elif g.area["type"] == "area":
+            "WITH outline AS MATERIALIZED (SELECT ({measured}) AS measured, ({searched}) AS searched)"
+            " SELECT ST_Area(ST_Segmentize(measured, 1)::geography), encode(ST_AsEWKB(searched), 'hex'),"
+            " ST_AsGeoJSON(searched, 6) FROM outline"
+        ).format(measured=area_kinds.outline_sql(g.area), searched=area_kinds.outline_sql(g.area, for_search=True))
+        cursor.execute(query)
+        size, g.area["search_area_hex"], g.area["outline"] = cursor.fetchone()
+        return size
+    if g.area["type"] == "area":
+        # the outline as given, not the simplified one the search uses
+        # made valid first: a bow-tie or a self-touching ring has areas that cancel (or a
+        # negative one), so its size was measured far too small and passed the limit
+        area = sql.SQL("ST_MakeValid(ST_SetSRID(ST_GeomFromGeoJSON({}), 4326))").format(sql.Literal(g.area["geometry"]))
+    else:
+        area = construct_search_area_geometry()
+    # edges cut into pieces of at most 1° first: as geography an edge is a great circle, so a
+    # box's long east-west edges took the short way round (a box the whole width wide measured
+    # 0 km², one 180° wide failed with "Antipodal edge detected"); small outlines are unchanged
+    if g.area["type"] == "area":
+        # the simplified outline the search tests against, made once here and written into the query as
+        # a constant (EWKB in hex): it used to be parsed and simplified again for every node's CTE
         query = sql.SQL(
-            "SELECT ST_Area(ST_Transform(ST_GeomFromGeoJSON({}), {}))"
-        ).format(sql.Literal(g.area["geometry"]), sql.Literal(g.utm))
-
+            "SELECT ST_Area(ST_Segmentize(({area}), 1)::geography),"
+            " encode(ST_AsEWKB({search_area}), 'hex')"
+        ).format(area=area, search_area=construct_search_area_geometry(from_geojson=True))
+        cursor.execute(query)
+        size, g.area["search_area_hex"] = cursor.fetchone()
+        return size
+    box = g.area.get("bbox") if g.area["type"] == "bbox" else None
+    if box and float(box[2]) - float(box[0]) >= 180:
+        # a box 180° wide or more, measured whole, is a ring that runs once round the globe: its size came out
+        # a fraction of the true one (a box the whole width wide and ±60° high: 69 M km² for 442 M km²). Cut
+        # into slices of 30° of longitude, each measured as geography, and added up.
+        query = sql.SQL(
+            "SELECT sum(ST_Area(ST_Segmentize(ST_Intersection(({area}), ST_MakeEnvelope(x, -90, x + 30, 90, 4326)), 1)"
+            "::geography)) FROM generate_series(-180, 150, 30) AS x"
+        ).format(area=area)
+        cursor.execute(query)
+        return cursor.fetchone()[0]
+    query = sql.SQL("SELECT ST_Area(ST_Segmentize(({area}), 1)::geography)").format(area=area)
     cursor.execute(query)
 
     return cursor.fetchone()[0]

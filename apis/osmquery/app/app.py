@@ -313,7 +313,7 @@ def get_spot_query_route():
     Build and return the generated PostgreSQL query for a valid spot query.
 
     Process:
-        1) Validate input JSON (schema + custom checks).
+        1) Validate input JSON (the resolved form of schemas/imr.v2.json + custom checks).
         2) Clean the spot query.
         3) Set/derive the search area in Flask `g`.
         4) Construct the SQL using `constructor.construct_query_from_graph`.
@@ -385,7 +385,7 @@ def run_spot_query_route():
     Execute a validated spot query and return results as GeoJSON along with metadata.
 
     Process:
-        1) Validate input JSON (schema + custom checks).
+        1) Validate input JSON (the resolved form of schemas/imr.v2.json + custom checks).
         2) Clean query, set area, and verify area surface (via `check_area_surface`).
         3) Construct the SQL query from the graph.
         4) Apply statement timeout from TIMEOUT env var and execute the query.
