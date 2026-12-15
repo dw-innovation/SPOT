@@ -35,7 +35,13 @@ const useQueryOSMData = ({
 
   const queryResult = useQuery<OSMData, Error>({
     queryKey,
-    queryFn: () => fetchOSMData({ spotQuery }),
+    // The signal lets the X in the status box abort the query (searchControl.stopSearch).
+    queryFn: ({ signal }) =>
+      fetchOSMData({
+        spotQuery,
+        prompt: useSpotQueryStore.getState().naturalLanguageSentence,
+        signal,
+      }),
     enabled: false,
     retry: false,
   });
