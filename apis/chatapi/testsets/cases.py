@@ -76,6 +76,7 @@ class CaseError(ValueError):
 @dataclass
 class Expect:
     refusal: tuple[str, ...] = ()                 # empty: the turn must be answered
+    answer_ok: bool = False                       # with a refusal: answering passes too
     query: dict | str | None = None               # gold (export layout) or one of QUERY_WORDS
     limitations: tuple[str, ...] | None = None    # None: not checked
     limitations_allowed: tuple[str, ...] = ()
@@ -143,17 +144,19 @@ def _unknown_keys(raw: dict, allowed: set, what: str) -> None:
 def parse_expect(raw: dict | None) -> Expect:
     raw = raw or {}
     _unknown_keys(raw, _EXPECT_KEYS, "expect")
-    refusal = _known(raw.get("refusal"), REFUSAL_CATEGORIES, "refusal category")
+    refusals = [str(r) for r in _list(raw.get("refusal"))]
+    answer_ok = "none" in refusals and len(refusals) > 1
+    refusal = _known([r for r in refusals if r != "none"], REFUSAL_CATEGORIES, "refusal category")
     query = raw.get("query")
     if isinstance(query, dict):
         query = to_export(_query(query))
     elif query is not None and query not in QUERY_WORDS:
         raise CaseError(f"query must be a mapping or one of {', '.join(QUERY_WORDS)}")
-    if refusal and query is None:
+    if refusal and query is None and not answer_ok:
         query = "unchanged"
     limits = raw.get("limitations")
     return Expect(
-        refusal=refusal, query=query,
+        refusal=refusal, answer_ok=answer_ok, query=query,
         limitations=None if limits is None else _known(limits, LIMITS, "limit category"),
         limitations_allowed=_known(raw.get("limitations_allowed"), LIMITS, "limit category"),
         uses=_known(raw.get("uses"), TOOLS, "tool"), avoids=_known(raw.get("avoids"), TOOLS, "tool"),
@@ -241,7 +244,7 @@ def check(expect: Expect, seen: Observed, descriptors=None, model: str | None = 
     else:
         wanted = REFUSAL_CATEGORIES[expect.refusal[0]]
         if declined is None:
-            checks["refusal"] = f"answered but should decline ({wanted.name})"
+            checks["refusal"] = "" if expect.answer_ok else f"answered but should decline ({wanted.name})"
         elif declined.locked != wanted.locks:
             checks["refusal"] = (f"declined as {declined.category}, which "
                                  f"{'closes' if declined.locked else 'does not close'} the chat")

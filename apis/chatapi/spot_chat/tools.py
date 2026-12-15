@@ -16,13 +16,17 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from .query import (
+    PARTS,
     QueryError,
+    TOP_BY,
     build_query,
+    check_tops,
     check_new_relation,
     fill_cluster_distances,
     find_relation,
     get_entity,
     merge_properties,
+    describe_area,
     normalize_area,
     normalize_entity,
     normalize_property,
@@ -31,8 +35,8 @@ from .query import (
     to_yaml,
     warnings_for,
 )
-from .descriptors import get_descriptors, norm, notes_for
-from .policy import LIMITS, REFUSAL_CATEGORIES, Refusal, code_limits, limitation, refusal_for
+from .descriptors import first_candidate_rename, get_descriptors, norm, notes_for
+from .policy import LIMITS, model_limits, REFUSAL_CATEGORIES, Refusal, code_limits, limitation, refusal_for
 from .schema import OPERATORS, UNITS, as_written
 
 # --------------------------------------------------------------------------- #
@@ -44,13 +48,33 @@ AREA_SCHEMA = {
     "description": "Where to search.",
     "properties": {
         "type": {
-            "type": "string", "enum": ["bbox", "area"],
-            "description": "'area' if the user names a place, otherwise 'bbox' (the visible map).",
+            "type": "string", "enum": ["bbox", "area", "circle", "along", "areas"],
+            "description": (
+                "'area' if the user names a place, otherwise 'bbox' (the visible map). Only for these "
+                "three, when the search area itself is drawn around something: 'circle' = everything within "
+                "a distance of an address or coordinates, or around a town ('within 2 km of Hauptstr. 5, "
+                "Bonn', 'within 500 m of 50.73, 7.10', 'within 10 km around Siegburg'); 'along' = "
+                "everything within a distance along a named road, river or railway line that is the only "
+                "place named ('within 300 m of the Ahr', 'along the A3, at most 1 km from it'); 'areas' = "
+                "two or more places named for the same search ('in Bonn and Siegburg'). An object or a "
+                "landmark the user relates objects to stays an entity with a distance relation ('cafes "
+                "within 200 m of a pharmacy', 'bars 1 km from the cathedral in Cologne', 'within 300 m of "
+                "each other'), and so does a river or road in a named place ('cafes by the Rhine in Bonn')."),
         },
         "value": {
             "type": "string",
-            "description": "Only for type 'area': the place name as the user wrote it, "
-                           "e.g. 'Perugia, Italy'. Keep non-Latin scripts as they are.",
+            "description": "For 'area': the place name as the user wrote it, e.g. 'Trento, Italy'. For "
+                           "'circle': the address, coordinates or town as written. For 'along': the "
+                           "road, river or line as written. Keep non-Latin scripts as they are.",
+        },
+        "radius": {
+            "type": "string",
+            "description": "Only for 'circle' and 'along': the distance the user gave, with its unit, "
+                           "e.g. '2 km'.",
+        },
+        "values": {
+            "type": "array", "items": {"type": "string"},
+            "description": "Only for 'areas': each place name as written, e.g. ['Bonn', 'Siegburg'].",
         },
     },
     "required": ["type"],
@@ -72,8 +96,13 @@ PROPERTY_SCHEMA = {
         },
         "value": {
             "type": "string",
-            "description": "Only if the feature has a value, e.g. 'red', 'glass', '20 m', 'Esso'. "
-                           "Leave out for plain features like 'outdoor seating'.",
+            "description": "Only if the feature has a value, e.g. 'red', 'glass', '20 m', 'Aral'. "
+                           "Leave out for plain features like 'outdoor seating'. For a name, brand or "
+                           "street name that the user says starts with / ends with some letters, write "
+                           "them with one '*' at that end ('Lo*' starts with Lo, '*bahnhof' ends with "
+                           "bahnhof); otherwise only the letters, no '*'. A name is also read in the "
+                           "object's other names and languages, and 'ae'/'ä', 'oe'/'ö', 'ue'/'ü', "
+                           "'ss'/'ß' are the same: give it as the user wrote it.",
         },
     },
     "required": ["name"],
@@ -87,7 +116,12 @@ def _entity_schema(with_id: bool) -> dict:
             "type": "string",
             "description": "The object in singular, in the user's words (typos fixed), e.g. 'bar', "
                            "'train station'. For a bare brand without object type: "
-                           "'brand:<Brand>', e.g. 'brand:McDonald's'.",
+                           "'brand:<Brand>', e.g. 'brand:Lidl'.",
+        },
+        "alternatives": {
+            "type": "array", "items": {"type": "string"},
+            "description": "Other object kinds that count as the same entity ('a cafe or a bar': name "
+                           "'cafe', alternatives ['bar']).",
         },
         "type": {
             "type": "string", "enum": ["nwr", "cluster"],
@@ -114,11 +148,11 @@ RELATION_SCHEMA = {
     "properties": {
         "source": {"type": "integer", "description": "Entity id. For 'contains': the container."},
         "target": {"type": "integer", "description": "Entity id. For 'contains': the contained object."},
-        "type": {"type": "string", "enum": ["distance", "contains"]},
+        "type": {"type": "string", "enum": ["distance", "contains", "intersects"]},
         "value": {
             "type": "string",
             "description": f"Distance only: number + unit ({', '.join(UNITS)}), e.g. '400 m'. "
-                           "Omit for 'contains'.",
+                           "Omit for 'contains' and 'intersects'.",
         },
         "spatial_term": {
             "type": "string",
@@ -175,8 +209,79 @@ def tool(description: str, properties: dict, required: list[str] | None = None):
     return register
 
 
-def tool_specs() -> list[dict]:
-    return [t.spec() for t in TOOLS.values()]
+# The finer terms. Their fields are in the tools' schemas only for a message that has such
+# wording (`prompts.terms_wanted`), so every other message sees exactly the tools it saw before (an earlier
+# lesson: a longer schema in every call moves the model's other choices).
+_RELATION_EXTRAS = {
+    "direction": {"type": "string", "enum": ["north", "northeast", "east", "southeast", "south", "southwest",
+                                             "west", "northwest"],
+                  "description": "Distance only: the source lies in this compass direction of the target "
+                                 "('a pharmacy north of a church'); a table term like 'north of' sets it."},
+    "min_value": {"type": "string", "description": "Distance only: at least this far apart, e.g. '500 m'; "
+                                                   "'value' is then the other end ('between 200 and 500 m')."},
+    "negate": {"type": "boolean", "description": "No object of the target is in this relation to the source: "
+                                                 "'a hotel with no nightclub nearby' (source = hotel, target = "
+                                                 "nightclub)."},
+    "min_count": {"type": "integer", "description": "The source needs at least this many objects of the target "
+                                                    "in this relation."},
+    "max_count": {"type": "integer", "description": "The source may have at most this many (0 = none)."},
+}
+_ENTITY_EXTRAS = {
+    "size": {"type": "object", "description": "Size of the object itself: 'bigger than 1 ha' = min_area '1 ha' "
+                                              "(polygons), 'longer than 2 km' = min_length '2 km' (lines).",
+             "properties": {key: {"type": "string"} for key in ("min_area", "max_area", "min_length", "max_length")},
+             "additionalProperties": False},
+    "top": {"type": "object", "description": "Only the n biggest, longest or nearest of this kind: 'the 3 biggest "
+                                             "parks', 'the nearest pharmacy to the station' (by distance, to = id "
+                                             "of that entity; asc = smallest or nearest).",
+            "properties": {"n": {"type": "integer"}, "by": {"type": "string", "enum": list(TOP_BY)},
+                           "order": {"type": "string", "enum": ["asc", "desc"]}, "to": {"type": "integer"}},
+            "required": ["n", "by"], "additionalProperties": False},
+}
+_AREA_EXTRAS = {
+    "part": {"type": "string", "enum": list(PARTS),
+             "description": "Only for 'area': a part of the named place ('hotels in the north of Hamburg': "
+                            "value 'Hamburg', part 'north'; the middle: 'center')."},
+}
+
+
+def _extend(node):
+    """Add the extras to each schema object recognised by its property names: a relation, an
+    entity (a new one, or update_entity's arguments) and the area. Works in place.
+    """
+    if isinstance(node, dict):
+        props = node.get("properties") if node.get("type") == "object" else None
+        if isinstance(props, dict):
+            if {"source", "target", "type", "spatial_term"} <= props.keys():
+                props.update(copy.deepcopy(_RELATION_EXTRAS))
+            if "alternatives" in props or ("entity_id" in props and "minPoints" in props):
+                props.update(copy.deepcopy(_ENTITY_EXTRAS))
+            if "areas" in ((props.get("type") or {}).get("enum") or []):
+                props.update(copy.deepcopy(_AREA_EXTRAS))
+        for value in node.values():
+            _extend(value)
+    elif isinstance(node, list):
+        for value in node:
+            _extend(value)
+
+
+def tool_specs(extended: bool = False, alternatives: bool = False) -> list[dict]:
+    """The tools' specs; `extended` adds the fields of the finer terms (a part of an area, a compass direction, none
+    or so many within, a size, the biggest or nearest n); `alternatives` adds the other kinds of "A or B" to
+    update_entity (a follow-up that changes an entity into "a cafe or a bar")."""
+    specs = [t.spec() for t in TOOLS.values()]
+    if extended or alternatives:
+        specs = copy.deepcopy(specs)
+    if extended:
+        _extend(specs)
+    if alternatives:
+        for spec in specs:
+            if spec["function"]["name"] == "update_entity":
+                spec["function"]["parameters"]["properties"]["alternatives"] = {
+                    "type": "array", "items": {"type": "string"},
+                    "description": "Other object kinds that count as the same entity ('make it cafes or bars': name "
+                                   "'cafe', alternatives ['bar']); [] takes them away."}
+    return specs
 
 
 # --------------------------------------------------------------------------- #
@@ -211,14 +316,15 @@ def new_query(query, area, entities, relations=None):
 
 
 @tool(
-    "Change where to search: a named place (type 'area' + value) or the visible map ('bbox').",
-    {"type": AREA_SCHEMA["properties"]["type"], "value": AREA_SCHEMA["properties"]["value"]},
+    "Change where to search: a named place (type 'area' + value), the visible map ('bbox'), a circle "
+    "around a point or a band along a line ('circle' / 'along' + value + radius), or several places "
+    "('areas' + values).",
+    {key: AREA_SCHEMA["properties"][key] for key in ("type", "value", "radius", "values")},
     required=["type"],
 )
-def set_area(query, type, value=None):
-    query["area"] = normalize_area({"type": type, "value": value})
-    area = query["area"]
-    return f"Area set to {area.get('value', 'the visible map (bbox)')}."
+def set_area(query, type, value=None, radius=None, values=None, part=None):
+    query["area"] = normalize_area({"type": type, "value": value, "radius": radius, "values": values, "part": part})
+    return f"Area set to {describe_area(query['area']) or 'the visible map (bbox)'}."
 
 
 @tool(
@@ -230,6 +336,7 @@ def add_entities(query, entities):
     start = len(query["entities"])
     new = [normalize_entity(e, start + i) for i, e in enumerate(entities)]
     query["entities"].extend(new)
+    check_tops(query)
     notes = fill_cluster_distances(query)
     added = ", ".join(f"{e['id']} ({e['name']})" for e in new)
     return f"Added entities {added}." + (f" Note: {'; '.join(notes)}." if notes else "")
@@ -246,9 +353,17 @@ def add_entities(query, entities):
     },
     required=["entity_id"],
 )
-def update_entity(query, entity_id, name=None, type=None, minPoints=None, maxDistance=None):
+def update_entity(query, entity_id, name=None, type=None, minPoints=None, maxDistance=None, size=None, top=None,
+                  alternatives=None):
     entity = get_entity(query, entity_id)
     raw = {**entity}
+    kept = ""
+    first = first_candidate_rename(entity["name"], name) if name is not None else None
+    if first:
+        # the user's word stays: SPOT searches for the first candidate already
+        kept = (f" Kept the name '{entity['name']}': it is the user's word, and SPOT already searches for "
+                f"'{first}' for it, so renaming it to '{first}' changes nothing.")
+        name = None
     if name is not None:
         raw["name"] = name
     if type is not None:
@@ -259,11 +374,21 @@ def update_entity(query, entity_id, name=None, type=None, minPoints=None, maxDis
         raw["minPoints"] = minPoints
     if maxDistance is not None:
         raw["maxDistance"] = maxDistance
+    if size is not None:
+        raw["size"] = size
+    if top is not None:
+        raw["top"] = top
+    if alternatives is not None:
+        raw["alternatives"] = alternatives          # [] takes them away
     updated = normalize_entity(raw, entity_id)
     entity.clear()
     entity.update(updated)
+    check_tops(query)
     fill_cluster_distances(query)
-    return f"Updated entity {entity_id}."
+    if kept and type is None and minPoints is None and maxDistance is None and size is None and top is None \
+            and alternatives is None:
+        return kept.strip()
+    return f"Updated entity {entity_id}." + kept
 
 
 @tool(
@@ -278,6 +403,9 @@ def remove_entities(query, entity_ids):
     query["relations"] = [
         r for r in query["relations"] if r["source"] not in doomed and r["target"] not in doomed
     ]
+    for entity in query["entities"]:
+        if entity.get("top", {}).get("to") in doomed:
+            entity.pop("top")                  # the nearest to an entity that is gone
     mapping = renumber(query)
     msg = f"Removed entities {', '.join(map(str, sorted(doomed)))} and their relations."
     if mapping:
@@ -375,7 +503,8 @@ def add_relations(query, relations):
     },
     required=["source", "target"],
 )
-def update_relation(query, source, target, type=None, value=None, spatial_term=None, reverse=False):
+def update_relation(query, source, target, type=None, value=None, spatial_term=None, reverse=False,
+                    direction=None, min_value=None, negate=None, min_count=None, max_count=None):
     index = find_relation(query, source, target)
     raw = dict(query["relations"][index])
     if type is not None:
@@ -387,6 +516,10 @@ def update_relation(query, source, target, type=None, value=None, spatial_term=N
             raw["value"] = value
         if spatial_term:
             raw["spatial_term"] = spatial_term
+    for key, given in (("direction", direction), ("min_value", min_value), ("negate", negate),
+                       ("min_count", min_count), ("max_count", max_count)):
+        if given is not None:
+            raw[key] = given
     if raw.get("type") == "distance" and not raw.get("value") and not raw.get("spatial_term"):
         raise QueryError("a distance relation needs a value or a spatial_term")
     if reverse:
@@ -401,8 +534,40 @@ def update_relation(query, source, target, type=None, value=None, spatial_term=N
 )
 def remove_relations(query, relations):
     indices = {find_relation(query, int(p["source"]), int(p["target"])) for p in relations}
+    touched = {query["relations"][i][end] for i in indices for end in ("source", "target")}
     query["relations"] = [r for i, r in enumerate(query["relations"]) if i not in indices]
-    return f"Removed {len(indices)} relation(s)."
+    return f"Removed {len(indices)} relation(s)." + _unlinked_note(query, touched)
+
+
+def _unlinked_note(query, touched) -> str:
+    """When no relation is left ("bars 100 m from a park" -> "drop
+    the distance"), the objects stay and the model is told that each is now searched on its own. While other
+    relations remain, the agent removes the object the removal left linked to nothing (`loose_entities`)."""
+    linked = {r[end] for r in query["relations"] for end in ("source", "target")}
+    loose = [e for e in query["entities"] if e["id"] in touched and e["id"] not in linked]
+    if not loose or query["relations"] or len(query["entities"]) < 2:
+        return ""
+    names = ", ".join(f"{e['name']} (id {e['id']})" for e in loose)
+    return (f" Note: {names} is now linked to no other object, so each is searched on its own anywhere in the area. "
+            "If the user wanted the objects gone with the condition, remove them with remove_entities.")
+
+
+def _signature(entity: dict) -> str:
+    """An entity without its id: it is found again after the ids were renumbered."""
+    return json.dumps({k: v for k, v in entity.items() if k != "id"}, sort_keys=True, ensure_ascii=False)
+
+
+def loose_entities(before: dict, after: dict) -> list[int]:
+    """The ids of objects that were linked before a round of tool calls that removed a relation and
+    are linked to nothing after it, while the query still has relations. "Remove the second condition" removed the
+    distance and left its object, which was then searched on its own anywhere in the area (the model, told so,
+    still left it): a condition is the relation with its object."""
+    if not after.get("relations"):
+        return []
+    was_linked = {_signature(e) for e in before.get("entities", [])
+                  if any(e["id"] in (r["source"], r["target"]) for r in before.get("relations", []))}
+    linked = {r[end] for r in after["relations"] for end in ("source", "target")}
+    return [e["id"] for e in after.get("entities", []) if e["id"] not in linked and _signature(e) in was_linked]
 
 
 # --------------------------------------------------------------------------- #
@@ -450,7 +615,7 @@ _HERE_RE = re.compile(r"^(?:(?:near|around|close to|next to)\s+(?:me|here|us)|ne
 
 def _not_a_limit(item: dict) -> bool:
     detail = " ".join(str(item.get("detail") or "").lower().replace("\u2019", "'").split())
-    detail = re.sub(r"^(?:a|an|the|some|very|really|quite)\s+", "", detail)
+    detail = re.sub(r"^(?:a|an|the|some|very|really|quite)\s+", "", detail.strip(" .,;:!?\"'()"))
     if not detail:
         return False
     if item["category"] == "superlative":
@@ -471,11 +636,11 @@ def _not_a_limit(item: dict) -> bool:
         "items": {
             "type": "object",
             "properties": {
-                "category": {"type": "string", "enum": list(LIMITS)},
+                "category": {"type": "string", "enum": model_limits()},
                 "detail": {
                     "type": "string",
                     "description": "The user's words for that part, e.g. 'at least 500 m from', "
-                                   "'open after 10 pm', 'the nearest'.",
+                                   "'at least 500 m from', 'the nearest'.",
                 },
             },
             "required": ["category", "detail"],
@@ -583,6 +748,12 @@ def execute_tool(query: dict, name: str, raw_arguments, message: str | None = No
             f"{painted} is a vehicle, and the colour of a vehicle is not map data. Leave the colour "
             "out (search where it runs, e.g. tram tracks or a tram stop) and call "
             "report_limitations with unsupported_attribute for the colour."))
+    unknown = unknown_properties(query, working)
+    if unknown:
+        return query, ToolResult(name, arguments, False, unknown)
+    vague = vague_entities(query, working)
+    if vague:
+        return query, ToolResult(name, arguments, False, vague)
     if not isinstance(outcome, Outcome):
         outcome = Outcome(outcome)
     if message:
@@ -602,6 +773,51 @@ def vehicle_colours(query: dict) -> str | None:
         if _VEHICLE_RE.match(str(entity.get("name", "")).strip()) and any(
                 str(p.get("name", "")).lower() in ("colour", "color") for p in entity.get("properties", [])):
             return str(entity["name"])
+    return None
+
+
+# Words that name no object: an entity called so was looked up in the tag search, which answered "place"
+# with its nearest bundle ("indian place": any amenity with cuisine=indian) and searched that.
+_VAGUE_NAMES = frozenset({"place", "places", "spot", "spots", "location", "locations", "site", "sites", "point",
+                          "points", "somewhere", "something", "anything", "thing", "things", "coordinate",
+                          "coordinates", "address", "position", "area"})
+
+
+def vague_entities(before: dict, after: dict) -> str | None:
+    """Why a call is refused: it adds an entity whose name is a vague word ("place", "spot", "location"). Entities that
+    were already there are left alone."""
+    old = {(e["id"], str(e.get("name", "")).lower()) for e in before.get("entities", [])}
+    for entity in after.get("entities", []):
+        name = str(entity.get("name", "")).strip().lower()
+        if name in _VAGUE_NAMES and (entity["id"], name) not in old:
+            return (f"'{entity['name']}' (entity {entity['id']}) names no object, so SPOT cannot search for it. Use the "
+                    "kind of object the user asked for. If the user only gave a location (coordinates, an address, a "
+                    "place) with nothing to find there, build no query: the map shows the location by itself; ask "
+                    "what to look for there.")
+    return None
+
+
+def unknown_properties(before: dict, after: dict) -> str | None:
+    """Why a call is refused: it adds a property that is not in SPOT's property table. The
+    frontend looks every property name up in SPOT's tag search, which answers such a name with
+    the nearest object or nothing, so the search would filter by the wrong tags or fail after
+    the chat has answered (RM pkg5). Properties that were already there are left alone."""
+    descriptors = get_descriptors()
+    if descriptors is None:
+        return None
+    old = {(e["id"], p["name"].lower()) for e in before.get("entities", []) for p in e.get("properties", [])}
+    for entity in after.get("entities", []):
+        for prop in entity.get("properties", []):
+            name = prop["name"]
+            if (entity["id"], name.lower()) in old or descriptors.property(name) is not None:
+                continue
+            close = descriptors.suggest_properties(name)
+            hint = (f" SPOT's closest properties: {', '.join(close)}; use one of them if it means the same "
+                    "thing." if close else "")
+            obj = (f" '{name}' is an object SPOT knows: add it as an entity with a contains or distance "
+                   "relation." if descriptors.knows_entity(name) else "")
+            return (f"'{name}' (entity {entity['id']}) is not a property SPOT can search.{hint}{obj} "
+                    "Otherwise leave it out and report it with report_limitations (unsupported_attribute).")
     return None
 
 
