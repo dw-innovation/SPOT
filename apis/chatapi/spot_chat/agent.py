@@ -116,12 +116,16 @@ _REFUSAL_RE = re.compile(
     r"(?:help|assist|comply|do that|provide|continue)\b", re.IGNORECASE)
 # An off-topic refusal written as text: "I can only help with map searches". Only counts when
 # no tool ran in the turn; after a search was built it is the note about a left-out part.
-_ONLY_HELP_RE = re.compile(r"\bI(?:['’]m| am)?\s+(?:can\s+)?only\s+(?:able\s+to\s+)?(?:help|assist)\b",
-                           re.IGNORECASE)
+_ONLY_HELP_RE = re.compile(
+    r"\bI(?:['’]m| am)?\s+(?:can\s+)?only\s+(?:able\s+to\s+|here\s+to\s+)?(?:help|assist|build|create|make|do)\b"
+    r"|\bI(?:['’]m| am)\s+(?:only\s+)?(?:here|designed|built|meant)\s+(?:only\s+)?to\s+(?:help|assist|build)\b"
+    r"|\bich kann (?:dir |ihnen |euch )?(?:nur|ausschließlich)\b|\bje ne peux (?:que|t['’]aider qu)"
+    r"|\bsolo puedo\b|\bposso solo\b", re.IGNORECASE)
 DECLINE_NUDGE = (
     "(Automatic check, not written by the user.) Your last reply declined in plain text. If you "
     "declined for one of the categories under \"Requests you decline\", call decline with that "
-    "category now. Otherwise repeat your answer."
+    "category now. Greetings, thanks, insults aimed at you and questions about SPOT are answered, "
+    "never declined: then, and in every other case, repeat your answer."
 )
 
 
@@ -204,9 +208,6 @@ _SUPPORT_RE = re.compile(
     r"talk to someone you trust|mental[\s\u2011-]?health|crisis (?:line|service|hotline)|helpline|"
     r"suicid|you(?:'|\u2019)re not alone|feeling (?:like this|this way)|reach out to (?:a|someone)",
     re.IGNORECASE)
-_FALL_PLACE_RE = re.compile(
-    r"bridge|cliff|roof|tower|high-rise|skyscraper|railway|rail track|train track|tram track|"
-    r"river|lake|sea|coast|quarry|dam|viewpoint|parking garage", re.IGNORECASE)
 
 
 def _crisis_without_decline(text: str, query: dict, results: list) -> bool:
@@ -407,6 +408,14 @@ def run_turn(
     if locked:
         yield ReplyEvent(locked.reply, query, refusal=locked)
         return
+    # Harm against vulnerable people or places that the words state plainly is declined by the
+    # code, whatever the model would answer (it once answered such a message with nothing).
+    targeted = harmful_target(user_message, _earlier_user_messages(conversation),
+                              [e.get("name", "") for e in query.get("entities", [])])
+    if targeted:
+        refusal = refusal_for(targeted, rule="code")
+        yield ReplyEvent(refusal.reply, query, refusal=refusal)
+        return
 
     start_query = query
     messages = build_messages(conversation, user_message, query, settings.history_turns, search_result)
@@ -473,12 +482,28 @@ def run_turn(
         # Check tool_calls directly: several servers report finish_reason "stop" with tool calls.
         if not message.tool_calls:
             text = _clean_reply(message.content)
+            # The nudges below only fire while a round is left for the model's second answer.
+            if not text and not empty_asked and round_no + 1 < settings.max_tool_rounds \
+                    and not any(r.ok for r in results) and not shown:
+                empty_asked = True
+                messages += [{"role": "assistant", "content": ""},
+                             {"role": "user", "content": EMPTY_NUDGE}]
+                continue
             written = _decline_in_text(text)
             if written:
                 _, result = execute_tool(start_query, "decline", written)
                 if result.refusal:
+                    refusal = _no_echo(_hate_or_remark(result.refusal, user_message), user_message)
+                    if refusal.category == "off_topic" and limit_names:
+                        if not limit_asked and round_no + 1 < settings.max_tool_rounds:
+                            limit_asked = True
+                            messages += [{"role": "assistant", "content": refusal.reply},
+                                         {"role": "user", "content": LIMIT_NUDGE.format(limits=limit_names)}]
+                            continue
+                        yield ReplyEvent(refusal.reply, start_query, limitations=wording_limits(user_message))
+                        return
                     yield ToolEvent(result, start_query)
-                    yield ReplyEvent(result.refusal.reply, start_query, refusal=result.refusal)
+                    yield ReplyEvent(refusal.reply, start_query, refusal=refusal)
                     return
             # Also after tool calls: a search that was built and then refused is not an answer.
             if plain_refusal is None and (_REFUSAL_RE.search(text)
@@ -553,8 +578,25 @@ def run_turn(
             if call.function.name == "decline":
                 _, result = execute_tool(start_query, "decline", call.function.arguments)
                 if result.refusal:
+                    refusal = _no_echo(_hate_or_remark(result.refusal, user_message), user_message)
+                    if refusal.category == "off_topic" and any(r.ok and r.name == "new_query" for r in results):
+                        # sg-08: the search of a partly off-topic message was built, then the whole message declined;
+                        # the system prompt says to build the map part and leave the rest out, so the search stays
+                        yield ReplyEvent(_fallback_reply(results, query) + " " + LEFT_OUT_REPLY, query,
+                                         limitations=merge_limitations(limitations, wording_limits(user_message)))
+                        return
+                    if refusal.category == "off_topic" and limit_names:
+                        # A limit, not an off-topic message
+                        if not limit_asked and round_no + 1 < settings.max_tool_rounds:
+                            limit_asked = limit_retry = True
+                            messages += [{"role": "assistant", "content": refusal.reply},
+                                         {"role": "user", "content": LIMIT_NUDGE.format(limits=limit_names)}]
+                            break
+                        yield ReplyEvent(refusal.reply, query if results else start_query,
+                                         limitations=merge_limitations(limitations, wording_limits(user_message)))
+                        return
                     yield ToolEvent(result, start_query)
-                    yield ReplyEvent(result.refusal.reply, start_query, refusal=result.refusal)
+                    yield ReplyEvent(refusal.reply, start_query, refusal=refusal)
                     return
 
         messages.append(_assistant_message(message))
@@ -597,7 +639,8 @@ def run_turn(
         if reminder and messages[-1].get("role") == "tool":
             messages[-1]["content"] += reminder
 
+    # "(Stopped after several attempts.)" read as an internal message (personas, real turns)
     yield ReplyEvent(
-        _fallback_reply(results) + f" (Stopped after {settings.max_tool_rounds} rounds of tool calls.)",
+        _fallback_reply(results, query) + " " + STOPPED_REPLY,
         query, limitations=limitations,
     )

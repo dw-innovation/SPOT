@@ -615,7 +615,7 @@ _HERE_RE = re.compile(r"^(?:(?:near|around|close to|next to)\s+(?:me|here|us)|ne
 
 def _not_a_limit(item: dict) -> bool:
     detail = " ".join(str(item.get("detail") or "").lower().replace("\u2019", "'").split())
-    detail = re.sub(r"^(?:a|an|the|some|very|really|quite)\s+", "", detail)
+    detail = re.sub(r"^(?:a|an|the|some|very|really|quite)\s+", "", detail.strip(" .,;:!?\"'()"))
     if not detail:
         return False
     if item["category"] == "superlative":

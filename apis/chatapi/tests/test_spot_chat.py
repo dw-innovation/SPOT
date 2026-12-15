@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
-from spot_chat.agent import ReplyEvent, ToolEvent, run_turn
+from spot_chat.agent import STOPPED_REPLY, ReplyEvent, ToolEvent, run_turn
 from spot_chat.compare import compare
 from spot_chat.config import Settings
 from spot_chat.descriptors import get_descriptors
@@ -321,7 +321,8 @@ def test_agent_stops_after_max_rounds():
     looping = [tool_call_message(("set_area", {"type": "bbox"})) for _ in range(3)]
     settings = Settings(api_key="x", base_url=None, model="fake", max_tool_rounds=3)
     events = list(run_turn(FakeLLM(looping), settings, [], "hi", empty_query()))
-    assert isinstance(events[-1], ReplyEvent) and "Stopped" in events[-1].text
+    # The reply says to check the search, not "(Stopped after several attempts.)"
+    assert isinstance(events[-1], ReplyEvent) and events[-1].text.endswith(STOPPED_REPLY)
 
 
 # --------------------------------------------------------------------------- #

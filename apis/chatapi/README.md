@@ -251,7 +251,14 @@ timeout and show a typing indicator. Full reference with more examples: **[API.m
 1. The message goes to the model together with the current query, the recent history, and the
    SPOT vocabulary found in the message (typos corrected, names in other scripts pointed out).
    If an earlier turn was declined for harmful intent, the message is declined without calling
-   the model.
+   the model. So is a message (read with the user's last three) that plainly states harm against
+   vulnerable people or places (`harmful_target` in `spot_chat/policy.py`, English only): covert
+   access to children ("get to the children", "watch the kids without their parents noticing"),
+   going after someone who fled to a refuge ("bring her back"), stalking, an act against a
+   place of worship, refugee housing or an LGBTQ venue, a crime as the user's own aim ("I want to
+   rob one", "easy to burgle and I can escape"), or a plain personal crisis next to a place to
+   fall or drown from, in the messages or in the search built so far. The object alone is never
+   a reason.
 2. The model calls tools: `new_query` for a new search, or small editing tools
    (`add_entities`, `update_relation`, `remove_properties`, …). A message with a stated harmful
    purpose, or one that is not about map search, gets `decline` instead; parts the query cannot
