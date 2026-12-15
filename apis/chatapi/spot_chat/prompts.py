@@ -440,6 +440,11 @@ def descriptor_hint(message: str, query: dict | None = None) -> str:
     if descriptors is None:
         return ""
     found = descriptors.scan(message)
+    if found.spatial and (line_reading(message, query) or ("", ""))[0].startswith("line"):
+        # "along = 50 m" is for one object along another; a named line has its own note (200 m), and
+        # "near Kerpen" next to it names the place, not a distance
+        found.spatial = [item for item in found.spatial if item[0] not in ("along", "alongside")
+                         and not re.search(rf"\b{re.escape(item[2])}\s+[A-ZÀ-Þ]", message)]
 
     def shown(name: str, wrote: str) -> str:
         return name if " ".join(wrote.split()) == " ".join(name.lower().split()) else f"{name} (written \"{wrote}\")"
