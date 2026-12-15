@@ -88,7 +88,65 @@ the frontend's request log).
 - Enriches YAML with semantic OSM tag bundles via Elasticsearch
 - Stores and retrieves sessions from MongoDB
 - Validates, filters, and forwards queries to downstream APIs
-- Reports dependency health at `/health` for uptime monitoring
+- Reports dependency health at `/health` for uptime monitoring: 200 while the LLM hub and the tag search answer (MongoDB only warns), else 503, plus the record store's disk use; `/live` answers 200 while the process runs and asks nothing (for a restart check; a hub that is down is no reason to restart)
+
+---
+
+## 📏 Distances
+
+Every relation's distance and every cluster's `maxDistance` leave the NLP as `<number> <unit>`
+(`app/distances.py`): "1,100 m" → `1100 m`, "1,5 km" → `1.5 km`, "50 feet" → `50 ft`,
+"2 kilometres" → `2 km`, a bare number → metres. The rules are those of the query API's
+distance parser (`parse_length` in its `lib/utils.py`); the user's unit is kept. What is no
+distance ("5 minutes", "about 200 m") is left as written, and the query API refuses it with
+the reason. The number keeps as many decimals as its length needs to the micrometre
+("1,2345678 km" → `1.2345678 km`).
+
+The rules are checked against the query API's test vectors: `tests/data/length_vectors.v1.json`
+is a byte-identical copy of the query API's `app/tests/data/length_vectors.v1.json`, and
+`tests/test_length_vectors.py` compares the two (with the query API checked out next to this
+repository, or `LENGTH_VECTORS_SOURCE` set) and runs every vector against `app/distances.py`.
+A change to the rules: copy the query API's file here and make the tests pass.
+
+## ✅ The IMR check
+
+Before an IMR is sent on, `app/imr_check.py` checks it against the IMR schema
+`app/schemas/imr.v2.json`, in the draft form (`definitions.Draft`) that the query API's
+`/validate-spot-query` accepts: the area may still be a name, and an answer with no nodes
+(nothing to search) passes. An IMR that does not fit is answered at once with **422**
+(`errorType: imrInvalid`, the place and reason, the IMR and the model output) and logged to
+MongoDB with `status: error`; it is not retried.
+
+The schema belongs to the query API (`kid2-spot-osm-query-api/app/schemas/imr.v2.json`); this
+repository keeps a byte-identical copy. `tests/test_imr_check.py` fails when the copy drifts
+from a checkout of the query API next to this one (or from the file `IMR_SCHEMA_SOURCE` names),
+and skips when neither is there.
+
+## ❗ Errors and warnings
+
+Every error answer is `{"status": "error", "errorType": ..., "message": ...}` with a status that
+says whose fault it is (all of them used to be a 400):
+
+| Status | `errorType` | When |
+|--------|-------------|------|
+| 400 | `unknownModel` | `model` is not one this service has (`llmhub`); not retried |
+| 422 | `imrInvalid` | the final IMR does not fit the IMR schema; not retried |
+| 502 | `modelOutputInvalid` | after the retries: the model's answer could not be read or describes no search |
+| 503 | `modelUnavailable` | after the retries: the LLM hub did not answer |
+| 503 | `tagSearchUnavailable` | after the retries: the tag search did not answer |
+| 500 | `conversionFailed` | after the retries: anything else (a bug of this service) |
+
+The message starts with the `errorType`. Every failure except `unknownModel` (answered before any
+model call) is logged to MongoDB with `status: error`.
+
+An object the tag search finds no OSM tags for is left out of the search together with its
+relations, so the rest still runs. The answer then has `warnings`, one per object left out:
+`{"type": "objectDropped", "name": ..., "relationsDropped": ..., "message": ...}`; the frontend
+shows each `message` to the user. A property the tag search finds no tags for is left out
+the same way, with `{"type": "propertyDropped", "object": ..., "name": ..., "message": ...}`.
+An answer with nothing to search (the prompt's rule for requests map data cannot answer, such
+as travel times or opening hours) has no nodes and one `{"type": "nothingToSearch", "message":
+...}`. `warnings` is empty when nothing was left out.
 
 ---
 
