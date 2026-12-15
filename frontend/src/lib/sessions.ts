@@ -3,6 +3,7 @@ import useMapStore from "@/stores/useMapStore";
 import useSpotQueryStore from "@/stores/useSpotQueryStore";
 import useStreetViewStore from "@/stores/useStreetViewStore";
 
+import { ApiError, readApiError } from "./apiErrors";
 import { fetchOSMData } from "./apiServices";
 import { setResults } from "./utils";
 
@@ -49,7 +50,14 @@ export const saveSession = async (
     body: JSON.stringify({ data: combinedStoreData }),
   });
 
-  const result = await response.json();
+  // A failed save must not hand out a ".../undefined" link as if it worked.
+  if (!response.ok) {
+    throw await readApiError(response, "sessionNotSaved");
+  }
+  const result = await response.json().catch(() => undefined);
+  if (typeof result?.id !== "string" || !result.id) {
+    throw new ApiError({ errorType: "sessionNotSaved", status: response.status });
+  }
   return `${window.location.origin}/${result.id}`;
 };
 

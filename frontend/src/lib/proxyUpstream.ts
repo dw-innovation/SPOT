@@ -5,6 +5,7 @@ import { anonymizeUser } from "@/lib/anonymizeUser";
 import { persistErrorReport } from "@/lib/errorReporting.server";
 import { REQUEST_ID_HEADER } from "@/lib/requestContext";
 import { serviceAuthHeaders } from "@/lib/serviceToken.server";
+import { isTimeoutError, upstreamSignal } from "@/lib/upstreamTimeout";
 
 type ProxyArgs = {
   route: string;
@@ -74,6 +75,8 @@ export const proxyUpstream = async ({
         ...headers,
       },
       body: JSON.stringify(body),
+      // a service that does not answer ends the call at 50 s, before the platform's 60 s
+      signal: upstreamSignal(),
     });
 
     if (!response.ok) {
@@ -99,6 +102,13 @@ export const proxyUpstream = async ({
     const results = await response.json();
     return NextResponse.json(results, { status: 200 });
   } catch (error: unknown) {
+    if (isTimeoutError(error)) {
+      await report("upstreamTimeout", "the service did not answer in time", 504);
+      return NextResponse.json(
+        { status: "error", errorType: "timeout", message: "timeout", requestId },
+        { status: 504 }
+      );
+    }
     const message =
       error instanceof Error ? error.message : "An unexpected error occurred";
     await report(

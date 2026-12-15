@@ -12,13 +12,16 @@ import { consentHeaders } from "@/lib/consent";
 import { readConsent, requestConsent } from "@/lib/consent.server";
 import { createUpstreamRoute } from "@/lib/createUpstreamRoute";
 import { persistErrorReport } from "@/lib/errorReporting.server";
+import { nlpModel } from "@/lib/nlpModel";
 import { readJsonObject } from "@/lib/requestBody";
 import { REQUEST_ID_HEADER, requestIdFrom } from "@/lib/requestContext";
 import { logRequest, readAnswer, storesText } from "@/lib/requestLog.server";
 import { serviceAuthHeaders } from "@/lib/serviceToken.server";
 import {
+  isTimeoutError,
   msLeft,
   ROUTE_BUDGET_MS,
+  TagSearchUnavailableError,
   upstreamTimeoutMs,
 } from "@/lib/upstreamTimeout";
 import { ChatQuery } from "@/types/chatQuery";
@@ -47,7 +50,7 @@ const transformWithNlpApi = createUpstreamRoute({
     ...data,
     environment: process.env.ENVIRONMENT || "production",
     username: anonymizeUser(session),
-    model: process.env.NLP_MODEL || "t5",
+    model: nlpModel(),
   }),
   errorContext: (data) => ({
     prompt: typeof data.sentence === "string" ? data.sentence : undefined,
@@ -212,7 +215,21 @@ const transformWithChatApi = async (req: NextRequest) => {
     const message =
       error instanceof Error ? error.message : "An unexpected error occurred";
     if (error instanceof ChatQueryConversionError) {
-      return errorResponse(message, 400);
+      return done(errorResponse(message, 400, requestId), "chatQueryConversion");
+    }
+    if (isTimeoutError(error)) {
+      await report("upstreamTimeout", "the chat API did not answer in time", 504);
+      return done(errorResponse("timeout", 504, requestId), "upstreamTimeout");
+    }
+    if (error instanceof TagSearchUnavailableError) {
+      await report("tagSearchUnavailable", message, 503);
+      return done(
+        NextResponse.json(
+          { status: "error", errorType: "tagSearchUnavailable", message: "tagSearchUnavailable", requestId },
+          { status: 503 }
+        ),
+        "tagSearchUnavailable"
+      );
     }
     await report("upstreamUnreachable", message, 500);
     return done(errorResponse(message, 500, requestId), "upstreamUnreachable");
