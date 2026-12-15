@@ -18,7 +18,7 @@ We strongly support the right to privacy. The Privacy Policy below explains all 
 
 Deutsche Welle | DW  
 
-represented by the Director General Peter Limbourg  
+represented by the Director General Barbara Massing  
 
 Kurt-Schumacher-Str. 3 53113 Bonn  
 

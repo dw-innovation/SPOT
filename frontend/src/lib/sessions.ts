@@ -70,9 +70,9 @@ export const loadSession = async (sessionData: Record<string, any>) => {
   toggleDialog("queryOSM");
   toggleDialog("loadSession", false);
 
-  const spotQuery = useSpotQueryStore.getState().spotQuery;
+  const { spotQuery, naturalLanguageSentence } = useSpotQueryStore.getState();
 
-  await fetchOSMData({ spotQuery }).then((data) => {
+  await fetchOSMData({ spotQuery, prompt: naturalLanguageSentence }).then((data) => {
     if (data) {
       setResults(data);
       toggleDialog("queryOSM", false);

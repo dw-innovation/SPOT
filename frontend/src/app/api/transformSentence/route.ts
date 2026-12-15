@@ -9,6 +9,7 @@ import {
 } from "@/lib/chatQuery.server";
 import { createUpstreamRoute } from "@/lib/createUpstreamRoute";
 import { persistErrorReport } from "@/lib/errorReporting.server";
+import { requestIdFrom } from "@/lib/requestContext";
 import { ChatQuery } from "@/types/chatQuery";
 
 export const maxDuration = 60;
@@ -31,8 +32,8 @@ const transformWithNlpApi = createUpstreamRoute({
   logRequestBody: true,
 });
 
-const errorResponse = (message: string, status: number) =>
-  NextResponse.json({ status: "error", message }, { status });
+const errorResponse = (message: string, status: number, requestId?: string) =>
+  NextResponse.json({ status: "error", message, requestId }, { status });
 
 // Sends the sentence to the SPOT Chat API and converts its query into a
 // SpotQuery, returned as `imr` like the NLP API does. Follow-up messages send
@@ -40,10 +41,11 @@ const errorResponse = (message: string, status: number) =>
 const transformWithChatApi = async (req: NextRequest) => {
   const session = await getServerSession(authOptions);
   if (!session?.user?.name) return errorResponse("unauthenticated", 401);
+  const requestId = requestIdFrom(req.headers);
 
   const { sentence, query = null, history = [] } = await req.json();
   if (typeof sentence !== "string" || !sentence.trim()) {
-    return errorResponse("emptySentence", 400);
+    return errorResponse("emptySentence", 400, requestId);
   }
   console.log({ sentence, username: anonymizeUser(session) });
 
