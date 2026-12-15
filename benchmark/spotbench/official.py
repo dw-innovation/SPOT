@@ -56,7 +56,9 @@ def predict_chat(settings: BenchSettings, folder: Path, index: int) -> Path:
            "--sheet", settings.gold_sheet, "--no-cache", "--workers", str(settings.workers),
            "--jsonl", str(tmp), "--out", str(folder / f"chat{index}_chat.xlsx")]
     log = folder / f"chat{index}.log"
-    code = _run(cmd, settings.chatbot, chat_env(), log)
+    # `bundle_lab.hub_usage` is this repository's (the chat's own copy moved out in the review split)
+    env = {**chat_env(), "PYTHONPATH": os.pathsep.join(filter(None, [str(REPO), os.environ.get("PYTHONPATH")]))}
+    code = _run(cmd, settings.chatbot, env, log)
     if code != 0 or not tmp.exists():
         raise RuntimeError(f"the chat's evaluate.py failed (exit {code}), see {log}")
     if TAG_SEARCH_DOWN in log.read_text(encoding="utf-8", errors="replace"):
