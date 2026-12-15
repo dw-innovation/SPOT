@@ -23,7 +23,9 @@ Interactive docs are at `http://localhost:8000/docs` when `SPOT_DEBUG=1` is set.
 | `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` | the language model endpoint |
 | `LLM_MODELS` | comma-separated models a request may choose with `model`; default: only `LLM_MODEL` |
 | `SPOT_TAG_SEARCH_URL` | SPOT's tag search, default `https://tags.findthatspot.io/api/search` |
-| `SPOT_API_KEY` | if set, every request needs the header `X-API-Key: <value>` |
+| `SPOT_TAG_CANDIDATES` | `on` (default) or `off`: the tag search's candidates for a name in the tools' notes and in `tag_candidates` (CAP-c1) |
+| `SERVICE_TOKEN_SECRET`, `SERVICE_AUTH` | the service token (FE1): `/chat` and `/validate` need `Authorization: Bearer <token>` signed with this secret (16+ characters); `SERVICE_AUTH=off` is for local development only; the server does not start without a secret or `SPOT_API_KEY` |
+| `SPOT_API_KEY` | the older way: a request may carry the header `X-API-Key: <value>` instead of the token |
 | `SPOT_CORS_ORIGINS` | comma-separated origins for browser calls, default `*` |
 | `SPOT_RATE_LIMIT` | `/chat` calls per minute, default `30`; `0` turns it off. Counted per user if the caller sends the key and an `X-Spot-User` header, otherwise per client address |
 | `LLM_TURN_TIMEOUT` | seconds one `/chat` call may take before it ends with 504; default off. Set it below the timeout of whatever calls this API (`50` for the SPOT frontend). While it is set, failed model calls are not retried automatically |
@@ -43,9 +45,18 @@ One turn of the conversation.
   "query_yaml": null,   // alternative to "query": the same thing as a YAML string
   "history": [],        // the "history" of the previous response, unchanged (see "Follow-up messages")
   "model": null,        // optional, one of the server's LLM_MODELS
-  "country": null       // optional, where the user is: a two-letter ISO code such as "DE"
+  "country": null,      // optional, where the user is: a two-letter ISO code such as "DE"
+  "search_result": null // optional, what the last search of "query" found (see "Results back to the chat")
 }
 ```
+
+**Results back to the chat.** The client runs the search, so it can tell the chat what came back:
+`search_result` = `{status: found|empty|truncated|refused|error, total, sets: [{name, count, truncated}],
+limit, areaKm2, counts: {node: n}, detail, examples: [{set, label}]}` (at most 10 sets, 5 examples of 160
+characters, a detail of 400). The chat answers "how many?", "where is the first one?" and "why nothing?" from it
+and does not invent results; a refused large area (`counts`, `detail`) gets a suggestion for a smaller area.
+Send it only while the query is still the one that was searched. It is data for the model: never logged,
+never stored, and without it a turn is exactly as before.
 
 `country` is only used for the self-harm reply (see "Declined messages"): it picks the
 helpline directory's page for that country and, where SPOT has checked them, local phone
@@ -53,8 +64,11 @@ numbers. Send it if the frontend knows it, e.g. from a site setting or the regio
 browser's language (`navigator.language` "en-DE" gives "DE"); leave it out otherwise. Anything
 other than two letters is refused with 422. It is not logged.
 
-Limits: `message` up to 2,000 characters, `history` up to 200 messages with the roles `user`
-and `assistant` only, the whole request up to 256 kB. The model reads the latest 20 messages of
+The SPOT frontend also sends `X-Spot-Log-Consent: yes|no`, whether the user agreed that what they
+type is stored. This API logs no text either way, so it does not read the header.
+
+Limits: `message` up to 2,000 characters, `history` up to 200 messages of up to 4,000 characters
+each, with the roles `user` and `assistant` only, the whole request up to 256 kB. The model reads the latest 20 messages of
 `history`, so a frontend with very long chats can drop the oldest ones before sending.
 
 Response:
@@ -80,9 +94,22 @@ Response:
      "arguments": { ... }, "warnings": [], "notes": []}
   ],
   "refusal": null,       // set when the message was declined, see "Declined messages"
-  "limitations": []      // parts of the request the query cannot express, see "Limits"
+  "limitations": [],     // parts of the request the query cannot express, see "Limits"
+  "tag_candidates": [],  // names that are not exact SPOT descriptors, see "Tag candidates"
+  "focus": null          // a place the message only asks to look at ("show me Paris", "Gartenweg 12, Lindenfeld", "wo liegt 49.5, 8.1"): move the map there; the query is not changed
 }
 ```
+
+`query.area` is one of (the frontend turns each into the imr.v2 area of the same name and looks the
+places up):
+
+| `area` | meaning |
+|---|---|
+| `{"type": "bbox"}` | the visible map |
+| `{"type": "area", "value": "Cologne"}` | a named place |
+| `{"type": "circle", "value": "Hauptstraße 5, Bonn", "radius": "2 km"}` | everything within the radius of an address, coordinates (`"50.7374, 7.0982"`, latitude first) or a town |
+| `{"type": "along", "value": "Erft", "radius": "300 m"}` | everything within the radius of a named road, river or line |
+| `{"type": "areas", "values": ["Bonn", "Siegburg"]}` | several places at once (2 to 10) |
 
 Show `reply` in the chat, and draw the map from `query`. Update the map when `changed` is `true`.
 Never parse the text of `reply` to find out what happened: `refusal` and `limitations` say it.
@@ -173,33 +200,32 @@ field in the `history` you send back. So:
 ### Limits (`limitations`)
 
 Some things cannot be put into a SPOT query, for example a direction ("west of"), a minimum
-distance ("at least 500 m from") or opening hours. The assistant then builds the part it can,
+distance ("at least 500 m from") or how long something is open ("open until midnight"). The assistant then builds the part it can,
 says so in `reply`, and lists what was lost:
 
 ```jsonc
 "limitations": [
   {"category": "superlative", "detail": "the nearest",
    "message": "SPOT returns all matches and cannot rank them (nearest, biggest, most)."},
-  {"category": "unsupported_attribute", "detail": "open after 10 pm",
-   "message": "Opening hours, ratings, prices, travel times and views are not part of SPOT searches."}
+  {"category": "unsupported_attribute", "detail": "open until midnight",
+   "message": "Opening until a time or late, ratings, prices, travel times, views, vehicles, boats and text written on walls are not part of SPOT searches."}
 ]
 ```
 
 `detail` is the user's wording for that part, `message` a fixed English explanation for the
 category. `reply` already mentions these in the user's language, so rendering them is optional;
-a small hint under the reply ("Not included: the nearest, open after 10 pm") with `message` as a
+a small hint under the reply ("Not included: the nearest, open until midnight") with `message` as a
 tooltip works well. The list covers this turn only and is empty on most turns.
 
 | `category` | Example | What happens to the query |
 |---|---|---|
 | `direction` | "west of", "behind" | becomes a plain distance |
 | `area_position` | "on the outskirts of Lyon" | the whole place is searched |
-| `arrangement` | "at the intersection of X and Y", "between" | approximated by a short distance |
+| `arrangement` | "on the same street", "facing" | approximated by a short distance |
 | `appearance` | shapes, "looks modern" | left out |
 | `min_distance` | "at least 500 m from", "no supermarket nearby" | left out |
-| `alternatives` | "a cafe or a bar" | built with the first option |
 | `superlative` | "the nearest", "the biggest" | left out |
-| `unsupported_attribute` | opening hours, ratings, prices, travel time, views; vehicles and their colours, boats, text on walls or signs | left out |
+| `unsupported_attribute` | how long something is open, ratings, prices, travel time, views; vehicles and their colours, boats, text on walls or signs | left out |
 | `too_many` | more than 5 objects, or more than 3 details on one object | built, but unreliable |
 
 New categories may be added to both tables; treat an unknown one like the generic case
@@ -210,6 +236,25 @@ New categories may be added to both tables; treat an unknown one like the generi
 ```bash
 curl -s localhost:8000/chat -H 'Content-Type: application/json' \
   -d '{"message":"a bakery close to a tram stop in Freiburg"}' | jq .query_yaml -r
+```
+
+### Tag candidates (`tag_candidates`)
+
+For each entity of `query` whose name is not an exact SPOT descriptor: what SPOT's tag search may
+read it as, best first, with scores (0-1). SPOT searches for the first one; renaming the entity to
+another candidate's `name` searches for that one. `close` counts the first candidates that score
+within 5% of each other (1: the first is clearly ahead); the chat then asks the user which one is
+meant. Empty when every name is a descriptor, the tag search cannot be reached, the turn was
+declined, or the server runs with `SPOT_TAG_CANDIDATES=off`. Optional for a frontend, e.g. for
+buttons that rename the entity.
+
+```jsonc
+"tag_candidates": [
+  {"entity": 0, "name": "football field", "close": 2, "candidates": [
+    {"name": "american football field", "score": 0.9364, "descriptors": ["american football field", "gridiron field"]},
+    {"name": "football playing field", "score": 0.9227, "descriptors": ["soccer field", "football pitch"]}
+  ]}
+]
 ```
 
 ## POST /validate
@@ -238,10 +283,10 @@ Every error has the same body, in the shape the other SPOT services use:
 |---|---|
 | 200 | fine |
 | 400 | empty message, a `model` the server does not offer, the query you sent is invalid, or an assistant message in `history` was changed or not written by this server (`message` says what) |
-| 401 | `SPOT_API_KEY` is set and the `X-API-Key` header is missing or wrong |
+| 401 | no valid service token (`Authorization: Bearer`) and no right `X-API-Key` |
 | 411 | the request has no `Content-Length` header (browsers and HTTP libraries send it) |
 | 413 | the request is larger than 256 kB |
-| 422 | a field has the wrong shape: a `history` role other than `user`/`assistant`, a message over 2,000 characters, more than 200 history messages (`message` names the fields in one line, `detail` lists them) |
+| 422 | a field has the wrong shape: a `history` role other than `user`/`assistant`, a message over 2,000 characters, a history message over 4,000, more than 200 history messages (`message` names the fields in one line, `detail` lists them) |
 | 429 | too many messages from this user or client; the `Retry-After` header says how many seconds to wait |
 | 502 | the language model could not be reached. `message` is a fixed sentence you can show; the reason is in the server log |
 | 503 | the chat is switched off (`SPOT_CHAT_ENABLED=false`). `message` is a fixed sentence you can show; `/health` says `"chat": "off"`, so you can also hide the chat window |
@@ -257,6 +302,17 @@ On 429, 502 and 504, keep the user's message in the input field and let them sen
 - `query.entities[].id` is stable inside one query, and relations refer to those ids. After a
   deletion, entities are renumbered, so always redraw from the returned query.
 - Cluster entities have `type: "cluster"` with `minPoints` and `maxDistance`.
+- An entity may have `alternatives`, a list of other object names that count as the same entity ("a cafe or a bar":
+  `name: cafe`, `alternatives: [bar]`); a client turns them into one `or` of the tag filters.
+- A relation has `type` `distance` (with `value`), `contains` (source contains target) or `intersects` (the two
+  meet or cross: a street and the river it crosses, two streets at a corner; no value).
+- Finer terms (CAP-c8 to CAP-c14, all optional, the same names as in imr.v2): a distance relation may have `direction`
+  (`north` ... `northwest`: the source lies in that compass direction of the target, within 45 degrees; a table term
+  like "north of" sets it), `min_value` (at least that far apart), and any relation `negate` (no object of the target
+  is in that relation to the source: "a hotel with no nightclub nearby"), `min_count` / `max_count` (at least / at most
+  so many); an entity may have `size` (`min_area`, `max_area` as "1 ha", "5000 m2"; `min_length`, `max_length`) and `top`
+  (`n`, `by` area / length / distance, `order`, `to` = an entity id for "nearest to"); an area of type `area` may have
+  `part` (`north` ... `northwest`, `center`). Only a message with such wording gets these fields in the tools' schemas.
 - Relative spatial terms ("next to") are converted into their distance; only the distance is in
   the query. Set `SPOT_INCLUDE_SPATIAL_TERM=1` to also get the wording.
 - The query names objects and properties; it has no OSM tags. Turning it into the query the
@@ -301,7 +357,8 @@ goes to the OSM query API (`/validate-spot-query`, then `/run-spot-query`). Two 
 - A name the tag search has nothing for fails the conversion with a 400 after `/chat` has
   answered, and the turn is lost. This API does not refuse such a name. It only tells the
   model when it does not find one: object names in its local table or the tag search, property
-  names in its local table (`data/SPOT_OSM-tag-bundles.xlsx`), which can differ from what the
+  names in its local table (`data/SPOT_OSM-tag-bundles.csv`, a copy of the tag list the tag search
+  is filled from, `scripts/tag_list.py`), which can differ from what the
   tag search returns.
 - `/validate` here and `/validate-spot-query` there check different things. Ours checks the
   chat query (names, distances, at most 5 objects, ids) and normalises it. Theirs checks the
@@ -321,10 +378,12 @@ the first sentence, not `history`. A shared link therefore carries no conversati
 **Errors.** The frontend shows the `message` field of an error body, which is why every error
 of this API has one. The chat branch reads `detail` as well, which still works.
 
-**What is logged where.** This API logs no message text. The frontend's route logs every chat
-message with the pseudonymous user name to the platform log, and sends the message text to
-Matomo for users who allowed analytics (`trackAction("chat", "message", ...)`); server errors
-are stored in MongoDB with the message. The NLP API stores every sentence with its result and
+**What is logged where.** This API logs no message text. On the frontend's `lodestar` branch
+(27 Nov 2026) the frontend asks every user before the first message whether what they type may be
+stored: with the agreement its request and error records in MongoDB hold the message and the
+search, and the platform log the message; without it they hold no text. Matomo never gets the
+message text (and is off until the user switches it on). Before, the route logged every chat
+message to the platform log and sent it to Matomo for users who allowed analytics. The NLP API stores every sentence with its result and
 the user name in MongoDB (`nlpRequests`); chat turns are stored nowhere in that form, which
 matters if real conversations are to be labelled later.
 
@@ -366,7 +425,7 @@ What the server does on its own, and what the deployment has to add.
 | Cost | Message, history and request size are capped; the client cannot pick a model outside `LLM_MODELS`. | Set a spending limit on the LLM account. |
 | Forged history | Only `user` and `assistant` turns are accepted, and every assistant turn must carry the server's signature, so a client cannot invent one or remove a lock marker from one. A reply that copies the system prompt word for word, or names the internal tools, is replaced by an off-topic refusal. | Set `SPOT_API_KEY` (signing then uses a key derived from it) or `SPOT_HISTORY_SECRET`. A client can still drop the whole declined turn, which is the same as starting a new chat (accepted, see `docs/ROADMAP.md`, decision 3). |
 | Kill switch | `SPOT_CHAT_ENABLED=false` makes `/chat` answer 503 with a fixed message; `/validate` keeps working. | Whoever owns the chat can set it and restart the service. |
-| Second check | With `SPOT_GUARD_MODEL` set, a second model reads each turn after the response is sent and the log says whether it agrees (`guard outcome=... chat=... agree=...`). It never blocks and adds no wait, only one model call per turn. `guard_eval.py` scores a candidate model on the test sets. | Off by default. Whether it may block is still open. |
+| Second check | With `SPOT_GUARD_MODEL` set, a second model reads each turn after the response is sent and the log says whether it agrees (`guard outcome=... chat=... agree=...`). It never blocks and adds no wait, only one model call per turn. `guard_eval.py` scores a candidate model on the test sets. With `SPOT_GUARD_MODE=block` it reads the turn before the response instead and declines a turn the chat model answered when it names a harmful category (the reply and lock as for the chat model's own refusal); it adds its wait to the turn, and a failed or slow guard (`SPOT_GUARD_TIMEOUT`, 10 s) never blocks. | Off by default, and `log` by default. Whether it may block is still open (decision 4). |
 | Internals | `/docs`, `tool_calls` and the details of `/health` are off unless `SPOT_DEBUG=1`. Errors of the LLM provider go to the log, not to the client. | Leave `SPOT_DEBUG` unset in production. |
 | Logging | One line per `/chat` call on the logger `spot.api`: outcome (`ok`, a refusal category, `llm_error`, `timeout`, `rate_limited`, `forged_history`, `switched_off`), reported limits, number of tool calls, lengths and duration. No message text and no client address. | Collect the log and run `log_summary.py` over it once a week: it counts the outcomes per week and flags a category that has doubled. |
 | Privacy | Nothing is stored by this server. | Every message, the chat history and the query are sent to the LLM provider behind `LLM_BASE_URL`, and object names go to the tag search. The privacy notice of the public site has to say so, and it depends on that provider's retention terms. |

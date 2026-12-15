@@ -2,11 +2,10 @@
 
 import { FeatureCollection } from "geojson";
 import * as L from "leaflet";
-import { pipe } from "lodash/fp";
-import React, { FC, useEffect, useMemo, useRef, useState } from "react";
+import React, { FC, useEffect, useMemo, useRef } from "react";
 import { GeoJSON, GeoJSONProps, Pane } from "react-leaflet";
 
-import { deflateGeoJSON } from "@/lib/geoSpatialHelpers";
+import { minAreaForZoom, visibleResults } from "@/lib/geoSpatialHelpers";
 import useMapZoom from "@/lib/hooks/useMapZoom";
 import {
   onEachFeature,
@@ -23,8 +22,6 @@ const GeoJSONResults: FC<GeoJSONResultsProps> = (props) => {
   const spots = useResultsStore((state) => state.spots);
   const activeSpot = useMapStore((state) => state.activeSpot);
   const geoJSON = useResultsStore((state) => state.geoJSON);
-  const [deflatedFeatures, setDeflatedFeatures] =
-    useState<FeatureCollection | null>(null);
   const sets = useResultsStore((state) => state.sets);
   const previousClickedLayer = useRef<L.CircleMarker | null>(null);
   const setStreetViewCoordinates = useStreetViewStore(
@@ -32,38 +29,24 @@ const GeoJSONResults: FC<GeoJSONResultsProps> = (props) => {
   );
   const [spotNodes, setSpotNodes] = React.useState<string[]>([]);
 
+  const mapZoom = useMapZoom();
+  const minArea = minAreaForZoom(mapZoom);
+  const visibleKey = JSON.stringify(
+    sets.filter((set) => set.visible).map((set) => set.name)
+  );
+
+  // Rebuilt only when the results, the zoom's step or the visible sets
+  // change; a highlight or a zoom within a step restyles the layer in place
+  // (the style prop below), instead of rebuilding every feature.
+  const deflatedFeatures = useMemo<FeatureCollection | null>(
+    () =>
+      geoJSON ? visibleResults(geoJSON, minArea, JSON.parse(visibleKey)) : null,
+    [geoJSON, minArea, visibleKey]
+  );
+
+  // A new layer for new data: react-leaflet's GeoJSON does not take new data.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const stableKey = useMemo(() => Date.now().toString(), [deflatedFeatures]);
-
-  const mapZoom = useMapZoom();
-
-  useEffect(() => {
-    if (geoJSON) {
-      setDeflatedFeatures(
-        pipe(
-          () => deflateGeoJSON(geoJSON, mapZoom),
-          (data) => {
-            // Get an array of all visible set names
-            const visibleSetNames = sets
-              .filter((set) => set.visible)
-              .map((set) => set.name);
-
-            // Filter the features based on whether their set name is in the visibleSetNames array
-            const filteredFeatures = data.features.filter((feature) => {
-              const setName = feature.properties && feature.properties.set_name;
-              return visibleSetNames.includes(setName);
-            });
-
-            // Return the modified data with filtered features
-            return { ...data, features: filteredFeatures };
-          }
-        )
-      );
-    } else {
-      // in case we clear the results
-      setDeflatedFeatures(null);
-    }
-  }, [geoJSON, mapZoom, sets]);
 
   useEffect(() => {
     if (spots && activeSpot) {
