@@ -1,8 +1,9 @@
 import { SymbolIcon } from "@radix-ui/react-icons";
 import React from "react";
+import ReactMarkdown from "react-markdown";
 
 import { Button } from "@/components/ui/button";
-import { STRINGS } from "@/lib/const/strings/errors";
+import { describeError } from "@/lib/apiErrors";
 import useStrings from "@/lib/contexts/useStrings";
 import useGlobalStore from "@/stores/useGlobalStore";
 
@@ -14,6 +15,7 @@ const StepperErrorDialog = () => {
   const { errorDialogTitle, errorDialogStartOverButton } = useStrings();
   const toggleDialog = useGlobalStore((state) => state.toggleDialog);
   const errorType = useGlobalStore((state) => state.errorType);
+  const errorDetail = useGlobalStore((state) => state.errorDetail);
   const clearError = useGlobalStore((state) => state.clearError);
   const resetSteps = useGlobalStore((state) => state.resetSteps);
   const setSearchActive = useGlobalStore((state) => state.setSearchActive);
@@ -30,7 +32,7 @@ const StepperErrorDialog = () => {
 
   return (
     <Dialog dialogName={DIALOG_NAME} dialogTitle={errorDialogTitle()}>
-      {STRINGS[errorType as keyof typeof STRINGS] || errorType}
+      <ReactMarkdown>{describeError(errorType, errorDetail).description}</ReactMarkdown>
       <Button onClick={handleStartOverClick}>
         <SymbolIcon />
         {errorDialogStartOverButton()}
