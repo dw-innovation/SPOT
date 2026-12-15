@@ -30,6 +30,7 @@ const useQueryOSMData = ({
   const setError = useGlobalStore((state) => state.setError);
   const toggleDialog = useGlobalStore((state) => state.toggleDialog);
   const setNotice = useChatStore((state) => state.setNotice);
+  const setSearchResult = useChatStore((state) => state.setSearchResult);
 
   const queryKey: QueryKey = ["osmData", JSON.stringify(spotQuery)];
 

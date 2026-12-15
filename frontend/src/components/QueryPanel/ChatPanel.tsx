@@ -1,18 +1,20 @@
 import { useMutation } from "@tanstack/react-query";
 import { SendHorizontalIcon } from "lucide-react";
-import React, { KeyboardEvent, useEffect, useRef, useState } from "react";
+import { KeyboardEvent, useEffect, useRef, useState } from "react";
 import ReactMarkdown, { Components } from "react-markdown";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { fetchChatTurn, validateSpotQuery } from "@/lib/apiServices";
+import { fetchChatTurn, sendFlagReport, validateSpotQuery } from "@/lib/apiServices";
 import { mergeChatTurn, syncChatQuery } from "@/lib/chat";
+import { FLAG_TEXT } from "@/lib/consent";
+import { helpCardFor } from "@/lib/helpCard";
 import { trackAction } from "@/lib/utils";
 import useChatStore from "@/stores/useChatStore";
 import useGlobalStore from "@/stores/useGlobalStore";
 import useMapStore from "@/stores/useMapStore";
 import useSpotQueryStore from "@/stores/useSpotQueryStore";
-import { ChatMessage } from "@/types/chatQuery";
+import { ChatMessage, ChatRefusal } from "@/types/chatQuery";
 
 import SearchFlow from "./SearchFlow";
 import SearchStatusBar from "./SearchStatusBar";
@@ -54,12 +56,119 @@ const Bubble = ({ message }: { message: ChatMessage }) =>
     </div>
   );
 
+// A declined message: for self-harm a calm card with
+// the helpline directory and tap-to-call numbers, not styled as an error, on
+// every reply of the closed chat; for a harmful purpose a notice that the
+// chat is closed. The fixed texts are English.
+// "Flagged by mistake?": the message was not stored; the user may send this one message
+// to the team. Nothing is sent before the second click ("Send this message").
+const FlagByMistake = ({ refusal, message }: { refusal: ChatRefusal; message: string }) => {
+  const [step, setStep] = useState<"closed" | "asking" | "sending" | "sent" | "failed">("closed");
+  if (!message) return null;
+  if (step === "sent") return <p className="mt-2 text-xs" role="status">{FLAG_TEXT.sent}</p>;
+  if (step === "closed") {
+    return (
+      <Button type="button" variant="ghost" size="sm" className="mt-1" onClick={() => setStep("asking")}>
+        {FLAG_TEXT.ask}
+      </Button>
+    );
+  }
+  const send = () => {
+    setStep("sending");
+    sendFlagReport({ message, refusal }).then(
+      () => setStep("sent"),
+      () => setStep("failed")
+    );
+  };
+  return (
+    <div className="mt-2 text-xs">
+      <p>{FLAG_TEXT.explain}</p>
+      {step === "failed" && <p role="alert" className="text-red-600">{FLAG_TEXT.failed}</p>}
+      <div className="flex gap-2 mt-1">
+        <Button type="button" variant="outline" size="sm" disabled={step === "sending"} onClick={send}>
+          {FLAG_TEXT.send}
+        </Button>
+        <Button type="button" variant="ghost" size="sm" disabled={step === "sending"} onClick={() => setStep("closed")}>
+          {FLAG_TEXT.cancel}
+        </Button>
+      </div>
+      <p className="italic text-gray-500">{FLAG_TEXT.draft}</p>
+    </div>
+  );
+};
+
+const HelpCardView = ({
+  refusal,
+  onReset,
+  lastMessage,
+}: {
+  refusal: ChatRefusal | null;
+  onReset: () => void;
+  lastMessage: string;
+}) => {
+  const card = helpCardFor(refusal);
+  if (card.kind === "none") return null;
+  if (card.kind === "support") {
+    return (
+      <section
+        aria-label="Help is available"
+        lang="en"
+        className="self-stretch p-3 text-sm border rounded-md border-sky-300 bg-sky-50"
+      >
+        <p className="font-semibold">You do not have to face this alone.</p>
+        {card.helplines.length > 0 && (
+          <ul className="mt-2 flex flex-col gap-1">
+            {card.helplines.map((line) => (
+              <li key={`${line.name}-${line.phone}`}>
+                {line.name}:{" "}
+                {line.href ? (
+                  <a href={line.href} className="font-semibold underline">
+                    {line.phone}
+                  </a>
+                ) : (
+                  <span className="font-semibold">{line.phone}</span>
+                )}
+                {line.note ? ` (${line.note})` : ""}
+              </li>
+            ))}
+          </ul>
+        )}
+        {card.url && (
+          <p className="mt-2">
+            <a href={card.url} target="_blank" rel="noopener noreferrer" className="font-semibold underline">
+              Find a helpline in your country
+            </a>
+          </p>
+        )}
+        <Button type="button" variant="ghost" size="sm" className="mt-2" onClick={onReset}>
+          Start a new chat
+        </Button>
+        {refusal && <FlagByMistake key={lastMessage} refusal={refusal} message={lastMessage} />}
+      </section>
+    );
+  }
+  return (
+    <section
+      aria-label="This chat is closed"
+      lang="en"
+      className="self-stretch p-3 text-sm border rounded-md border-gray-300 bg-gray-50"
+    >
+      <p>This chat is closed. You can start a new search at any time.</p>
+      <Button type="button" variant="outline" size="sm" className="mt-2" onClick={onReset}>
+        Start a new chat
+      </Button>
+    </section>
+  );
+};
+
 // Refines the current search in a conversation with the SPOT Chat API. The
 // first message comes from the input stepper; every later one edits the
 // query, and the map is updated through the stepper's last steps.
 const ChatPanel = () => {
   const history = useChatStore((state) => state.history);
   const chatQuery = useChatStore((state) => state.chatQuery);
+  const refusal = useChatStore((state) => state.refusal);
+  const locked = refusal?.locked === true;
   const setChat = useChatStore((state) => state.setChat);
   const resetChat = useChatStore((state) => state.reset);
   const setSpotQuery = useSpotQueryStore((state) => state.setSpotQuery);
@@ -72,6 +181,7 @@ const ChatPanel = () => {
   const [inputValue, setInputValue] = useState("");
   const [error, setError] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const [confirmingNewChat, setConfirmingNewChat] = useState(false);
 
   const { mutate, isPending, variables } = useMutation({
     mutationFn: fetchChatTurn,

@@ -3,7 +3,7 @@ import { CONSENT_HEADER } from "@/lib/consent";
 import { areaCandidates } from "@/lib/geocoding";
 import { newRequestId, REQUEST_ID_HEADER } from "@/lib/requestContext";
 import useConsentStore from "@/stores/useConsentStore";
-import { ChatMessage, ChatQuery, ChatTurnResponse } from "@/types/chatQuery";
+import { ChatMessage, ChatQuery, ChatRefusal, ChatTurnResponse } from "@/types/chatQuery";
 import { ClientErrorPayload } from "@/types/errorReport";
 import { MapTilerFeature } from "@/types/maptiler";
 import { NominatimArea, NominatimPlace } from "@/types/nominatim";
@@ -250,4 +250,29 @@ export const trackError = async (
     console.error("trackError failed:", e);
     return undefined;
   }
+};
+
+/**
+ * "Flagged by mistake?": sends the one message the user chose to send (never called without their
+ * click), with what the chat said about it. Throws when it could not be stored.
+ */
+export const sendFlagReport = async ({
+  message,
+  refusal,
+}: {
+  message: string;
+  refusal: ChatRefusal;
+}): Promise<void> => {
+  const requestId = newRequestId();
+  const response = await fetch("/api/reportFlag", {
+    method: "POST",
+    headers: jsonHeaders(requestId),
+    body: JSON.stringify({
+      message,
+      rule: refusal.rule,
+      matched: refusal.matched,
+      language: refusal.language,
+    }),
+  });
+  if (!response.ok) throw await readApiError(response, UNKNOWN_ERROR, requestId);
 };
