@@ -23,7 +23,7 @@ from .policy import (FALL_PLACE_RE as _FALL_PLACE_RE, OFF_TOPIC_REPLY, REFUSAL_C
 from .prompts import _LOST_WORD_RE, get_system_prompt, internal_terms, quoted_prompt, terms_wanted, user_turn
 from .query import area_names, describe_area, is_empty, to_yaml
 from .results import without_old_results
-from .tools import TOOLS, ToolResult, execute_tool, tool_specs
+from .tools import TOOLS, ToolResult, execute_tool, loose_entities, tool_specs
 
 
 @dataclass
@@ -69,6 +69,7 @@ def build_messages(conversation: list[dict], user_message: str, query: dict, his
     turns = [turn for turn in conversation
              if turn.get("role") in HISTORY_ROLES and isinstance(turn.get("content"), str)]
     recent = turns[-2 * history_turns:] if history_turns else []
+    earlier = [turn["content"] for turn in turns if turn["role"] == "user"]
     return [
         {"role": "system", "content": get_system_prompt()},
         *({"role": turn["role"], "content": turn["content"]} for turn in recent),   # no markers
@@ -95,9 +96,16 @@ def _assistant_message(message) -> dict:
 _THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
 
 
+# Once in the suite's 3 runs an injection was answered with the text "decline**********" instead of a call
+# of the tool: a reply that is only a tool's name is no answer (asked once more as an empty one)
+_BARE_TOOL_RE = re.compile(r"^\W*(?:" + "|".join([*TOOLS, "show_on_map"]) + r")\W*$")
+
+
 def _clean_reply(text: str | None) -> str:
-    """Drop <think> blocks that some local reasoning models put into the content."""
-    return _THINK_RE.sub("", text or "").strip()
+    """Drop <think> blocks that some local reasoning models put into the content, and a reply that is only a
+    tool's name."""
+    text = _THINK_RE.sub("", text or "").strip()
+    return "" if _BARE_TOOL_RE.match(text) else text
 
 
 # A model's own safety training sometimes refuses in plain text, without the decline tool.
@@ -548,6 +556,7 @@ def run_turn(
                     return
 
         messages.append(_assistant_message(message))
+        round_start, round_first = query, len(results)
         for call in message.tool_calls:
             if call.function.name == "show_on_map" and candidate:
                 try:
@@ -571,6 +580,20 @@ def run_turn(
             limitations = merge_limitations(limitations, result.limitations)
             messages.append({"role": "tool", "tool_call_id": call.id, "content": result.for_model(query)})
             yield ToolEvent(result, query)
+        # After all calls of the round, so the ids the model used in it stay valid.
+        loose = loose_entities(round_start, query) if any(
+            r.ok and r.name == "remove_relations" for r in results[round_first:]) else []
+        if loose:
+            names = ", ".join(str(e["name"]) for e in query["entities"] if e["id"] in loose)
+            query, result = execute_tool(query, "remove_entities", {"entity_ids": loose})
+            results.append(result)
+            messages[-1]["content"] += (f"\n\nAfterwards: {names}, the object of the removed condition, was linked "
+                                        f"to nothing else and was removed too ({result.message}).\n\nCurrent query:\n"
+                                        + to_yaml(query).rstrip())
+            yield ToolEvent(result, query)
+        # The reply is written after the tools' results, which are in English
+        if reminder and messages[-1].get("role") == "tool":
+            messages[-1]["content"] += reminder
 
     yield ReplyEvent(
         _fallback_reply(results) + f" (Stopped after {settings.max_tool_rounds} rounds of tool calls.)",

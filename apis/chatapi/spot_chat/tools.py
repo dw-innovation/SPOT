@@ -517,8 +517,40 @@ def update_relation(query, source, target, type=None, value=None, spatial_term=N
 )
 def remove_relations(query, relations):
     indices = {find_relation(query, int(p["source"]), int(p["target"])) for p in relations}
+    touched = {query["relations"][i][end] for i in indices for end in ("source", "target")}
     query["relations"] = [r for i, r in enumerate(query["relations"]) if i not in indices]
-    return f"Removed {len(indices)} relation(s)."
+    return f"Removed {len(indices)} relation(s)." + _unlinked_note(query, touched)
+
+
+def _unlinked_note(query, touched) -> str:
+    """When no relation is left ("bars 100 m from a park" -> "drop
+    the distance"), the objects stay and the model is told that each is now searched on its own. While other
+    relations remain, the agent removes the object the removal left linked to nothing (`loose_entities`)."""
+    linked = {r[end] for r in query["relations"] for end in ("source", "target")}
+    loose = [e for e in query["entities"] if e["id"] in touched and e["id"] not in linked]
+    if not loose or query["relations"] or len(query["entities"]) < 2:
+        return ""
+    names = ", ".join(f"{e['name']} (id {e['id']})" for e in loose)
+    return (f" Note: {names} is now linked to no other object, so each is searched on its own anywhere in the area. "
+            "If the user wanted the objects gone with the condition, remove them with remove_entities.")
+
+
+def _signature(entity: dict) -> str:
+    """An entity without its id: it is found again after the ids were renumbered."""
+    return json.dumps({k: v for k, v in entity.items() if k != "id"}, sort_keys=True, ensure_ascii=False)
+
+
+def loose_entities(before: dict, after: dict) -> list[int]:
+    """The ids of objects that were linked before a round of tool calls that removed a relation and
+    are linked to nothing after it, while the query still has relations. "Remove the second condition" removed the
+    distance and left its object, which was then searched on its own anywhere in the area (the model, told so,
+    still left it): a condition is the relation with its object."""
+    if not after.get("relations"):
+        return []
+    was_linked = {_signature(e) for e in before.get("entities", [])
+                  if any(e["id"] in (r["source"], r["target"]) for r in before.get("relations", []))}
+    linked = {r[end] for r in after["relations"] for end in ("source", "target")}
+    return [e["id"] for e in after.get("entities", []) if e["id"] not in linked and _signature(e) in was_linked]
 
 
 # --------------------------------------------------------------------------- #
