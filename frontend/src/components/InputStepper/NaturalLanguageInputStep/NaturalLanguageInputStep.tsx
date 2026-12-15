@@ -5,6 +5,7 @@ import { useSession } from "next-auth/react";
 import React, { useEffect, useState } from "react";
 
 import SpotLogo from "@/assets/icons/SpotLogo";
+import AiNote from "@/components/AiNote";
 import ConsentGate, { useConsentAnswer } from "@/components/Consent";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -191,6 +192,7 @@ const NaturalLanguageInputStep = ({ minimal }: Props) => {
             ) : (
               <Button onClick={handleLogin}>Sign In</Button>
             )}
+            <AiNote />
           </form>
         </div>
       </div>

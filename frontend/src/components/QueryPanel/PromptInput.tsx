@@ -1,7 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { SearchIcon } from "lucide-react";
-import { KeyboardEvent, useEffect, useState } from "react";
+import React, { KeyboardEvent, useEffect, useState } from "react";
 
+import AiNote from "@/components/AiNote";
 import ConsentGate, { useConsentAnswer } from "@/components/Consent";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -116,6 +117,7 @@ const PromptInput = () => {
           <SearchIcon className="w-4 h-4" />
           Search
         </Button>
+        <AiNote />
       </form>
     </div>
   );

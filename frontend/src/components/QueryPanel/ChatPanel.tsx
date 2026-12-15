@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { SendHorizontalIcon } from "lucide-react";
-import { KeyboardEvent, useEffect, useRef, useState } from "react";
-import ReactMarkdown, { Components } from "react-markdown";
+import React, { KeyboardEvent, useEffect, useRef, useState } from "react";
 
+import AiNote from "@/components/AiNote";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,8 +17,9 @@ import { errorLine } from "@/lib/apiErrors";
 import { fetchChatTurn, sendFlagReport, validateSpotQuery } from "@/lib/apiServices";
 import { clearLastSearch, mergeChatTurn, needsAreaLookup, syncChatQuery } from "@/lib/chat";
 import { FLAG_TEXT } from "@/lib/consent";
+import { panToPlace } from "@/lib/focus";
 import { helpCardFor } from "@/lib/helpCard";
-import { pickMessage } from "@/lib/interface36";
+import { candidateOptions, pickMessage } from "@/lib/interface36";
 import { searchBox } from "@/lib/mapBounds";
 import { chatTurnSignal, currentRun, isCurrentRun, isStopped, startNewChat } from "@/lib/searchControl";
 import { sendSignal } from "@/lib/signals";
@@ -33,39 +34,20 @@ import SearchFlow from "./SearchFlow";
 import SearchStatusBar from "./SearchStatusBar";
 import SearchSummary from "./SearchSummary";
 
-// Compact styles for the Markdown in assistant replies; the panel is narrow.
-const markdownComponents: Components = {
-  p: ({ children }) => <p className="mb-1 last:mb-0">{children}</p>,
-  ul: ({ children }) => <ul className="pl-4 mb-1 list-disc">{children}</ul>,
-  ol: ({ children }) => (
-    <ol className="pl-4 mb-1 list-decimal">{children}</ol>
-  ),
-  li: ({ children }) => <li className="mb-0.5">{children}</li>,
-  strong: ({ children }) => (
-    <strong className="font-semibold">{children}</strong>
-  ),
-  code: ({ children }) => (
-    <code className="px-1 font-mono text-xs bg-gray-200 rounded">
-      {children}
-    </code>
-  ),
-  a: ({ children, href }) => (
-    <a href={href} target="_blank" rel="noreferrer" className="underline">
-      {children}
-    </a>
-  ),
-};
-
+// Replies are plain text: a reply is written by a language model a
+// user can talk into writing links, images or HTML, so it is never rendered
+// as Markdown or HTML and a URL in it is not made clickable. The only links
+// shown are the refusal's help link and phone numbers (HelpCard).
 const Bubble = ({ message }: { message: ChatMessage }) =>
   message.role === "user" ? (
     <div className="self-end max-w-[85%] rounded-md px-2 py-1 text-sm whitespace-pre-wrap bg-primary text-primary-foreground">
+      <span className="sr-only">You: </span>
       {message.content}
     </div>
   ) : (
-    <div className="self-start max-w-[85%] rounded-md px-2 py-1 text-sm bg-gray-100">
-      <ReactMarkdown components={markdownComponents}>
-        {message.content}
-      </ReactMarkdown>
+    <div className="self-start max-w-[85%] rounded-md px-2 py-1 text-sm whitespace-pre-wrap bg-gray-100">
+      <span className="sr-only">Assistant: </span>
+      {message.content}
     </div>
   );
 
@@ -203,8 +185,13 @@ const ChatPanel = () => {
     onSuccess: async (data, sent, started) => {
       if (!isCurrentRun(started)) return;
       setError(null);
-      if (!data.changed || !sent.query) {
-        setChat(data.history, data.query);
+      // "show me Paris" only moves the map.
+      if (data.focus && !data.refusal) void panToPlace(data.focus);
+      // Close tag candidates become buttons under the reply.
+      useChatStore.getState().setCandidates(data.refusal ? [] : candidateOptions(data.tag_candidates));
+      // Nothing to run: only the reply and chat state are kept; the map search stays.
+      if (data.refusal || !data.changed || !sent.query) {
+        setChat(data.history, data.query, data.refusal, data.model);
         return;
       }
 
@@ -351,7 +338,16 @@ const ChatPanel = () => {
       {/* min-h-full with justify-end keeps a short conversation sitting just
           above the composer, the way a chat reads, while a long one still
           scrolls from the top instead of being clipped. */}
-      <div ref={listRef} className="flex-1 min-h-0 -mx-1 overflow-y-auto px-1">
+      {/* A log region: a screen reader reads each new reply out. */}
+      <div
+        ref={listRef}
+        className="flex-1 min-h-0 -mx-1 overflow-y-auto px-1"
+        role="log"
+        aria-live="polite"
+        aria-relevant="additions"
+        aria-label="Conversation"
+        tabIndex={0}
+      >
         <div className="flex flex-col justify-end gap-2 min-h-full">
         {history.map((message, i) => (
           <Bubble key={i} message={message} />
@@ -382,18 +378,25 @@ const ChatPanel = () => {
         {!isPending && <HelpCardView refusal={refusal} onReset={startOver} lastMessage={lastUserMessage} />}
         </div>
       </div>
-      {error && <p className="text-sm text-red-600 shrink-0">{error}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-red-600 shrink-0">
+          {error}
+        </p>
+      )}
       <div className="flex flex-col gap-2 shrink-0 empty:hidden">
         <SearchFlow />
         <SearchStatusBar />
       </div>
-      <form className="flex items-end gap-2 pt-3 border-t shrink-0">
+      <div className="flex flex-col gap-1 pt-3 border-t shrink-0">
+      <form className="flex items-end gap-2">
         <Textarea
-          placeholder="Refine your search, e.g. “make it 200 m”"
+          placeholder={locked ? "This chat is closed" : "Refine your search, e.g. “make it 200 m”"}
           onChange={({ target: { value } }) => setInputValue(value)}
           value={inputValue}
           onKeyDown={handleKeyDown}
-          disabled={isPending}
+          disabled={isPending || locked}
+          maxLength={2000}
+          aria-label="Refine your search"
         />
         <Button
           type="button"
@@ -406,6 +409,8 @@ const ChatPanel = () => {
           <SendHorizontalIcon className="w-5 h-5" />
         </Button>
       </form>
+      <AiNote />
+      </div>
     </div>
   );
 };

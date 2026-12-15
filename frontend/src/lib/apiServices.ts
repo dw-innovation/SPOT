@@ -77,8 +77,10 @@ export const fetchNLToSpotQueryTransformation = async (
   const requestId = newRequestId();
   const response = await fetch("/api/transformSentence", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ sentence: naturalLanguagePrompt }),
+    headers: jsonHeaders(requestId),
+    // The country only reaches the chat API, for the self-harm reply's helplines.
+    body: JSON.stringify({ sentence: naturalLanguagePrompt, country: browserCountry() }),
+    signal,
   });
 
   if (!response.ok) {
