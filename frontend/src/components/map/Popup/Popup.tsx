@@ -1,6 +1,5 @@
 import { EyeOpenIcon } from "@radix-ui/react-icons";
 import { Feature } from "geojson";
-import React from "react";
 
 import { Button } from "@/components/ui/button";
 import { trackAction } from "@/lib/utils";
@@ -25,7 +24,7 @@ const Popup = ({ feature }: Props) => {
     if (!feature.properties || !feature.properties.center) return;
 
     feature.properties.tags.name &&
-      trackAction("click", "openStreetView", feature.properties.tags.name);
+      trackAction("click", "openStreetView");
 
     setStreetViewCoordinates({
       lat: feature.properties.center.coordinates[1],

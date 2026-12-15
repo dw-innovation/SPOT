@@ -14,7 +14,7 @@ class AreaInvalidError(Exception):
     pass
 
 
-def construct_search_area_geometry():
+def construct_search_area_geometry(from_geojson=False):
     """
     Builds the SQL expression for the search area of the current request,
     either a bounding box or a GeoJSON geometry, in WGS84 (SRID 4326) like the
@@ -26,6 +26,11 @@ def construct_search_area_geometry():
     Returns:
         psycopg2.sql.Composed: A SQL expression evaluating to the area geometry.
 
+    Args:
+        from_geojson (bool): Build the outline from its GeoJSON even when `check_area_surface` has
+            already made the simplified outline once (`g.area["search_area_hex"]`, which is used
+            otherwise: one parse and one simplification per request instead of one per node).
+
     Raises:
         AreaInvalidError: If the area type is unknown or the area is malformed.
 
@@ -33,6 +38,8 @@ def construct_search_area_geometry():
         - Reads the area from `flask.g.area`:
             - "bbox": coordinates from `g.area["bbox"]`.
             - "area": a GeoJSON geometry from `g.area["geometry"]`.
+            - "circle", "along", "areas" (imr.v2): the outline `calculate_area_size` made
+              (`lib/area_kinds.py`).
     """
     try:
         area_type = g.area["type"]
@@ -55,11 +62,19 @@ def construct_search_area_geometry():
         # a self-intersecting outline, and NULL for an area smaller than the
         # tolerance, which made such a search silently return nothing.
         if area_type == "area":
+            if g.area.get("search_area_hex") and not from_geojson:
+                return sql.SQL("{}::geometry").format(sql.Literal(g.area["search_area_hex"]))
             return sql.SQL(
                 "ST_SetSRID(ST_SimplifyPreserveTopology(ST_GeomFromGeoJSON({searchAreaGeometry}), 0.001), 4326)"
             ).format(
                 searchAreaGeometry=sql.Literal(g.area["geometry"]),
             )
+        # a circle, a band along a line, several areas (imr.v2): the outline the size check made
+        if area_type in ("circle", "along", "areas"):
+            if g.area.get("search_area_hex"):
+                return sql.SQL("{}::geometry").format(sql.Literal(g.area["search_area_hex"]))
+            from ..area_kinds import outline_sql
+            return outline_sql(g.area, for_search=True)
     except Exception as e:
         raise AreaInvalidError(e)
 
