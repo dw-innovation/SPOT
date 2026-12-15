@@ -1,8 +1,11 @@
+import asyncio
 import os
 import sys
+import weakref
 from collections.abc import Iterable
 
 import httpx
+import service_auth
 import inflect
 from dotenv import load_dotenv
 
@@ -13,7 +16,9 @@ sys.path.append(PROJECT_PATH)
 SEARCH_ENDPOINT = os.getenv("SEARCH_ENDPOINT")
 COLOR_BUNDLE_SEARCH = os.getenv("COLOR_BUNDLE_SEARCH")
 PLURAL_ENGINE = inflect.engine()
-DEFAULT_DISTANCE = os.getenv("DEFAULT_DISTANCE")
+# TLS certificates of the tag search are checked (they were not); "false" turns the check
+# off for a tag search with a certificate of its own making.
+TAG_SEARCH_VERIFY_TLS = os.getenv("TAG_SEARCH_VERIFY_TLS", "true").strip().lower() not in ("0", "false", "no", "off")
 
 load_dotenv()
 
@@ -71,6 +76,46 @@ class AdoptFuncError(Exception):
     def __init__(self, message):
         self.message = message
         super().__init__(self.message)
+
+
+class TagSearchError(Exception):
+    """The tag search could not answer: an unset SEARCH_ENDPOINT, or an answer that is not JSON.
+    A fault of the tag search (a 503 tagSearchUnavailable), not of the model's output."""
+
+
+# The tag search answers in well under a second; a lookup that takes longer is a fault.
+TAG_SEARCH_TIMEOUT_SECONDS = float(os.getenv("TAG_SEARCH_TIMEOUT_SECONDS", "10"))
+
+_CLIENTS = weakref.WeakKeyDictionary()  # event loop -> its HTTP client for the tag search
+
+
+def new_client() -> httpx.AsyncClient:
+    return httpx.AsyncClient(verify=TAG_SEARCH_VERIFY_TLS, timeout=TAG_SEARCH_TIMEOUT_SECONDS)
+
+
+def tag_search_client() -> httpx.AsyncClient:
+    """One HTTP client per event loop for every tag search call, so its connections are reused
+    (a new client per lookup opened a new connection, and TLS handshake, each time)."""
+    loop = asyncio.get_running_loop()
+    client = _CLIENTS.get(loop)
+    if client is None or client.is_closed:
+        client = _CLIENTS[loop] = new_client()
+    return client
+
+
+async def close_tag_search_client() -> None:
+    """Close this event loop's client (at shutdown)."""
+    client = _CLIENTS.pop(asyncio.get_running_loop(), None)
+    if client is not None:
+        await client.aclose()
+
+
+def tag_search_json(response):
+    """The tag search's answer as JSON; one that is not JSON is the tag search's fault."""
+    try:
+        return response.json()
+    except ValueError:
+        raise TagSearchError("the tag search's answer is not JSON") from None
 
 
 async def search_osm_tag(entity):
