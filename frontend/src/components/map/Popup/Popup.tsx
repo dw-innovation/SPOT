@@ -25,7 +25,7 @@ const Popup = ({ feature }: Props) => {
     if (!feature.properties || !feature.properties.center) return;
 
     feature.properties.tags.name &&
-      trackAction("click", "openStreetView", feature.properties.tags.name);
+      trackAction("click", "openStreetView");
 
     setStreetViewCoordinates({
       lat: feature.properties.center.coordinates[1],
@@ -46,6 +46,7 @@ const Popup = ({ feature }: Props) => {
               feature.properties.center.coordinates[1],
               feature.properties.center.coordinates[0],
             ]}
+            tags={feature.properties.tags}
           />
         )}
       </div>

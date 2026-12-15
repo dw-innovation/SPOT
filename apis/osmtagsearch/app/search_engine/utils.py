@@ -8,11 +8,16 @@ from pydantic import Field
 from dotenv import load_dotenv
 from elasticsearch import Elasticsearch
 
+try:
+    from search_engine.settings import load_settings
+except ImportError:  # imported as app.search_engine.utils (the index scripts, the tests)
+    from app.search_engine.settings import load_settings
+
 load_dotenv()
 
-MANUAL_MAPPING = os.getenv('MANUAL_MAPPING')
-SEARCH_CONFIDENCE = float(os.getenv('SEARCH_CONFIDENCE'))
-COLOR_MAPPING = os.getenv('COLOR_MAPPING')
+SETTINGS = load_settings()
+MANUAL_MAPPING = SETTINGS.manual_mapping
+COLOR_MAPPING = SETTINGS.color_mapping
 
 class OSMTag(BaseDoc):
     text: str
@@ -24,9 +29,7 @@ class OSMTag(BaseDoc):
 
 
 def load_model():
-    return SentenceTransformer(
-        os.getenv('SENT_TRANSFORMER')
-    )
+    return SentenceTransformer(SETTINGS.sent_transformer)
 
 
 def connect_search_engine():
@@ -34,11 +37,11 @@ def connect_search_engine():
                                    index_name=os.getenv("SEARCH_ENGINE_INDEX"))
 
 
-def search_engine_client():
-    return Elasticsearch(
-        os.getenv("SEARCH_ENGINE_HOST"),  # Elasticsearch endpoint
-
-    )
+def search_engine_client(**options):
+    """The Elasticsearch client; signs in with SEARCH_ENGINE_PASSWORD when it is set."""
+    if SETTINGS.basic_auth:
+        options["basic_auth"] = SETTINGS.basic_auth
+    return Elasticsearch(SETTINGS.search_engine_host, **options)
 
 
 def encode(text: str, model):
