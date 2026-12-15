@@ -1,0 +1,7 @@
+.git
+.gitignore
+tests
+**/__pycache__
+*.pbf
+*.md
+Readme.md
