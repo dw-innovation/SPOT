@@ -1,6 +1,7 @@
 """SPOT's descriptor tables: object names, property names and colours.
 
-Loaded from data/SPOT_OSM-tag-bundles.xlsx (or SPOT_BUNDLES_PATH) and
+Loaded from data/SPOT_OSM-tag-bundles.csv (or SPOT_BUNDLES_PATH, a .csv or .xlsx), a copy of the
+one tag list (the tag search repository's datasets/SPOT_OSM-tag-bundles.csv, scripts/tag_list.py), and
 data/spot_colours.csv (or SPOT_COLOURS_PATH). They are used to
 - list the known properties and their value types in the prompt,
 - enforce property value types in the tools,
@@ -172,6 +173,12 @@ KEEP_HINT = ("If '{name}' is the user's own word for the object (typos fixed, si
              "as it is. Change it only to fix a typo, or if the user did not write it; a cuisine, "
              "religion, material or colour in front of the object becomes a property.")
 
+# The tag search answers "no match" for a word it cannot place, also for an
+# everyday word in another language, which the English descriptors miss: the model then writes SPOT's
+# English word for the object instead of keeping a word SPOT cannot search for.
+OTHER_LANGUAGE_HINT = ("If it is an everyday word in another language (not a name), write SPOT's English "
+                       "word for that object instead (for example 'Bäckerei' -> 'bakery').")
+
 BRAND_HINT = ("If these words are a brand, a chain or the name of one particular place, use "
               "'brand:<name>' as the entity name instead, in the user's spelling and script "
               "(never translate it).")
@@ -220,10 +227,15 @@ class Descriptors:
 
     @classmethod
     def load(cls, bundles_path: Path, colours_path: Path | None = None) -> "Descriptors":
-        from openpyxl import load_workbook
+        if Path(bundles_path).suffix.lower() == ".csv":     # the tag list's own form, UTF-8
+            with open(bundles_path, newline="", encoding="utf-8-sig") as handle:
+                rows = iter(list(csv.reader(handle)))
+        else:
+            from openpyxl import load_workbook
 
-        workbook = load_workbook(bundles_path, read_only=True, data_only=True)
-        rows = workbook.worksheets[0].iter_rows(values_only=True)
+            workbook = load_workbook(bundles_path, read_only=True, data_only=True)
+            rows = iter(list(workbook.worksheets[0].iter_rows(values_only=True)))
+            workbook.close()
         column = {str(h).strip(): i for i, h in enumerate(next(rows)) if h}
         entities, entity_display, properties = {}, {}, {}
         for bundle, row in enumerate(rows):
@@ -239,7 +251,9 @@ class Descriptors:
                 spec = _property_spec(bundle, names, row[column["tags"]])
                 for name in names:
                     properties.setdefault(norm(name), spec)
-        workbook.close()
+                for name in names:            # "(building) colour" is also "building colour"
+                    if "(" in name:
+                        properties.setdefault(norm(re.sub(r"[()]", "", name)), spec)
 
         colours, colour_display = {}, {}
         if colours_path and Path(colours_path).exists():
@@ -603,11 +617,13 @@ def remote_entity_note(name: str, label: str, matches) -> str | None:
         return None                                   # exact descriptor (maybe newer than our table)
     if not matches:
         return (f"{label} name '{name}' is not a SPOT descriptor and SPOT's tag search finds "
-                "nothing for it. " + BRAND_HINT + " Otherwise keep it, but tell the user that "
-                "SPOT may not know this object.")
+                "nothing for it. " + OTHER_LANGUAGE_HINT + " " + BRAND_HINT + " Otherwise keep it, "
+                "but tell the user that SPOT may not know this object.")
+    if tag_candidates_on():
+        return candidates_note(name, label, matches)
     readings = "; ".join(
-        f"'{m.name}' (same as: {', '.join(d for d in m.descriptors[:4] if norm(d) != norm(m.name))})"
-        for m in matches[:3]
+        f"'{m.name}' (same as: {', '.join(d for d in m.descriptors[:4] if norm(d) != norm(m.name) and not reads_like_order(d))})"
+        for m in shown_matches(matches)[:3]
     )
     return (f"{label} name '{name}' is not an exact SPOT descriptor. SPOT's tag search reads it as: "
             f"{readings}. SPOT will search for the first one. " + KEEP_HINT.format(name=name)
@@ -728,6 +744,8 @@ def notes_for(query: dict, message: str | None = None) -> list[str]:
                 note = remote_entity_note(name, label, matches)
             else:
                 note = local.entity_note(name, label) if local else None
+        if note is None and local and message and remote:
+            note = material_note(entity, label, message, local, remote)
         if note:
             notes.append(note)
         if local:
@@ -737,7 +755,7 @@ def notes_for(query: dict, message: str | None = None) -> list[str]:
 
 @lru_cache(maxsize=1)
 def get_descriptors() -> Descriptors | None:
-    bundles = Path(os.getenv("SPOT_BUNDLES_PATH", DATA_DIR / "SPOT_OSM-tag-bundles.xlsx"))
+    bundles = Path(os.getenv("SPOT_BUNDLES_PATH", DATA_DIR / "SPOT_OSM-tag-bundles.csv"))
     colours = Path(os.getenv("SPOT_COLOURS_PATH", DATA_DIR / "spot_colours.csv"))
     if not bundles.exists():
         print(f"Descriptor table not found at {bundles}; name checks are disabled.")

@@ -85,7 +85,9 @@ Response:
      "arguments": { ... }, "warnings": [], "notes": []}
   ],
   "refusal": null,       // set when the message was declined, see "Declined messages"
-  "limitations": []      // parts of the request the query cannot express, see "Limits"
+  "limitations": [],     // parts of the request the query cannot express, see "Limits"
+  "tag_candidates": [],  // names that are not exact SPOT descriptors, see "Tag candidates"
+  "focus": null          // a place the message only asks to look at ("show me Paris", "Gartenweg 12, Lindenfeld", "wo liegt 49.5, 8.1"): move the map there; the query is not changed
 }
 ```
 
@@ -217,6 +219,25 @@ curl -s localhost:8000/chat -H 'Content-Type: application/json' \
   -d '{"message":"a bakery close to a tram stop in Freiburg"}' | jq .query_yaml -r
 ```
 
+### Tag candidates (`tag_candidates`)
+
+For each entity of `query` whose name is not an exact SPOT descriptor: what SPOT's tag search may
+read it as, best first, with scores (0-1). SPOT searches for the first one; renaming the entity to
+another candidate's `name` searches for that one. `close` counts the first candidates that score
+within 5% of each other (1: the first is clearly ahead); the chat then asks the user which one is
+meant. Empty when every name is a descriptor, the tag search cannot be reached, the turn was
+declined, or the server runs with `SPOT_TAG_CANDIDATES=off`. Optional for a frontend, e.g. for
+buttons that rename the entity.
+
+```jsonc
+"tag_candidates": [
+  {"entity": 0, "name": "football field", "close": 2, "candidates": [
+    {"name": "american football field", "score": 0.9364, "descriptors": ["american football field", "gridiron field"]},
+    {"name": "football playing field", "score": 0.9227, "descriptors": ["soccer field", "football pitch"]}
+  ]}
+]
+```
+
 ## POST /validate
 
 Checks and normalises a query the user edited by hand (or in a graph editor), without calling the
@@ -306,7 +327,8 @@ goes to the OSM query API (`/validate-spot-query`, then `/run-spot-query`). Two 
 - A name the tag search has nothing for fails the conversion with a 400 after `/chat` has
   answered, and the turn is lost. This API does not refuse such a name. It only tells the
   model when it does not find one: object names in its local table or the tag search, property
-  names in its local table (`data/SPOT_OSM-tag-bundles.xlsx`), which can differ from what the
+  names in its local table (`data/SPOT_OSM-tag-bundles.csv`, a copy of the tag list the tag search
+  is filled from, `scripts/tag_list.py`), which can differ from what the
   tag search returns.
 - `/validate` here and `/validate-spot-query` there check different things. Ours checks the
   chat query (names, distances, at most 5 objects, ids) and normalises it. Theirs checks the

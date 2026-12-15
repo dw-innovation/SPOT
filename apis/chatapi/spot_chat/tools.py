@@ -329,6 +329,13 @@ def update_entity(query, entity_id, name=None, type=None, minPoints=None, maxDis
                   alternatives=None):
     entity = get_entity(query, entity_id)
     raw = {**entity}
+    kept = ""
+    first = first_candidate_rename(entity["name"], name) if name is not None else None
+    if first:
+        # the user's word stays: SPOT searches for the first candidate already
+        kept = (f" Kept the name '{entity['name']}': it is the user's word, and SPOT already searches for "
+                f"'{first}' for it, so renaming it to '{first}' changes nothing.")
+        name = None
     if name is not None:
         raw["name"] = name
     if type is not None:
@@ -343,7 +350,10 @@ def update_entity(query, entity_id, name=None, type=None, minPoints=None, maxDis
     entity.clear()
     entity.update(updated)
     fill_cluster_distances(query)
-    return f"Updated entity {entity_id}."
+    if kept and type is None and minPoints is None and maxDistance is None and size is None and top is None \
+            and alternatives is None:
+        return kept.strip()
+    return f"Updated entity {entity_id}." + kept
 
 
 @tool(
@@ -663,6 +673,12 @@ def execute_tool(query: dict, name: str, raw_arguments, message: str | None = No
             f"{painted} is a vehicle, and the colour of a vehicle is not map data. Leave the colour "
             "out (search where it runs, e.g. tram tracks or a tram stop) and call "
             "report_limitations with unsupported_attribute for the colour."))
+    unknown = unknown_properties(query, working)
+    if unknown:
+        return query, ToolResult(name, arguments, False, unknown)
+    vague = vague_entities(query, working)
+    if vague:
+        return query, ToolResult(name, arguments, False, vague)
     if not isinstance(outcome, Outcome):
         outcome = Outcome(outcome)
     if message:
@@ -682,6 +698,51 @@ def vehicle_colours(query: dict) -> str | None:
         if _VEHICLE_RE.match(str(entity.get("name", "")).strip()) and any(
                 str(p.get("name", "")).lower() in ("colour", "color") for p in entity.get("properties", [])):
             return str(entity["name"])
+    return None
+
+
+# Words that name no object: an entity called so was looked up in the tag search, which answered "place"
+# with its nearest bundle ("indian place": any amenity with cuisine=indian) and searched that.
+_VAGUE_NAMES = frozenset({"place", "places", "spot", "spots", "location", "locations", "site", "sites", "point",
+                          "points", "somewhere", "something", "anything", "thing", "things", "coordinate",
+                          "coordinates", "address", "position", "area"})
+
+
+def vague_entities(before: dict, after: dict) -> str | None:
+    """Why a call is refused: it adds an entity whose name is a vague word ("place", "spot", "location"). Entities that
+    were already there are left alone."""
+    old = {(e["id"], str(e.get("name", "")).lower()) for e in before.get("entities", [])}
+    for entity in after.get("entities", []):
+        name = str(entity.get("name", "")).strip().lower()
+        if name in _VAGUE_NAMES and (entity["id"], name) not in old:
+            return (f"'{entity['name']}' (entity {entity['id']}) names no object, so SPOT cannot search for it. Use the "
+                    "kind of object the user asked for. If the user only gave a location (coordinates, an address, a "
+                    "place) with nothing to find there, build no query: the map shows the location by itself; ask "
+                    "what to look for there.")
+    return None
+
+
+def unknown_properties(before: dict, after: dict) -> str | None:
+    """Why a call is refused: it adds a property that is not in SPOT's property table. The
+    frontend looks every property name up in SPOT's tag search, which answers such a name with
+    the nearest object or nothing, so the search would filter by the wrong tags or fail after
+    the chat has answered (RM pkg5). Properties that were already there are left alone."""
+    descriptors = get_descriptors()
+    if descriptors is None:
+        return None
+    old = {(e["id"], p["name"].lower()) for e in before.get("entities", []) for p in e.get("properties", [])}
+    for entity in after.get("entities", []):
+        for prop in entity.get("properties", []):
+            name = prop["name"]
+            if (entity["id"], name.lower()) in old or descriptors.property(name) is not None:
+                continue
+            close = descriptors.suggest_properties(name)
+            hint = (f" SPOT's closest properties: {', '.join(close)}; use one of them if it means the same "
+                    "thing." if close else "")
+            obj = (f" '{name}' is an object SPOT knows: add it as an entity with a contains or distance "
+                   "relation." if descriptors.knows_entity(name) else "")
+            return (f"'{name}' (entity {entity['id']}) is not a property SPOT can search.{hint}{obj} "
+                    "Otherwise leave it out and report it with report_limitations (unsupported_attribute).")
     return None
 
 

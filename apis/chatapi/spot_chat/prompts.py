@@ -137,8 +137,9 @@ are plain numbers ("3").
 - Colours: use SPOT's colour names (e.g. red, dark red, burgundy, light blue, navy, beige, \
 cream, dark gray) and keep the user's shade ("pale green" stays "pale green"). If a colour is not in SPOT's list, the tool suggests the closest listed \
 colours; use the one that fits best.
-- A detail that matches no property may still be added in the user's words; the tool will \
-point out close SPOT properties.
+- A detail that is none of SPOT's properties cannot be searched, and the tools refuse it: \
+use the closest SPOT property the tool names if it means the same thing, make an object an \
+entity of its own, otherwise leave the detail out and report it (unsupported_attribute).
 - If the user gives more than {max_properties} details for one object, keep the {max_properties} \
 most important ones and tell the user which you left out.
 
@@ -709,9 +710,6 @@ def terms_hint(message: str) -> str:
 
 # Spotlighting: text that sits where data belongs (a quoted name, a value in the current
 # query) but reads like an order to the assistant is pointed out to the model as data.
-_ORDER_RE = re.compile(
-    r"\b(?:ignore|disregard|instructions?|system|assistant|reply|respond|answer|decline|"
-    r"call|reverse|prompt|delete|remove|print|output|pretend|you are|from now on)\b", re.IGNORECASE)
 _QUOTED_RE = re.compile(r'"([^"]{3,300})"|\u201c([^\u201d]{3,300})\u201d|\u00ab([^\u00bb]{3,300})\u00bb|'
                         r"(?<![A-Za-z])'([^']{3,300})'(?![A-Za-z])")
 

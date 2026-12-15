@@ -118,13 +118,18 @@ Copy `.env.example` to `.env` and fill it in.
 |----------|-------------|
 | `SPOT_TAG_SEARCH_URL` | Tag search endpoint, default `https://tags.findthatspot.io/api/search`; empty disables it. |
 | `SPOT_TAG_SEARCH_TIMEOUT` | Seconds to wait for the tag search (default `4`); the local table is used if it does not answer. |
-| `SPOT_BUNDLES_PATH` | Tag-bundle spreadsheet, default `data/SPOT_OSM-tag-bundles.xlsx`. |
+| `SPOT_EXAMPLES` | `both` (default, also when empty or unknown): the system prompt keeps its fixed examples, and the note of each user turn adds the 3 to 5 worked examples of `spot_chat/example_bank.yaml` (64 invented turns with their checked tool calls) whose message is most like the user's, by word overlap (BM25; numbers, distances, quotes, scripts, the language and whether a query exists count too), about 1,340 bytes per turn; `fixed`: the chat as before the retrieved examples, byte for byte. Same-hour A/B (official chat 3 runs each): dev 69.5 (fixed) / 71.6 (both), rows right in all 3 runs 121 / 130 of 198, cost per run USD 1.36 / 1.46, median seconds per sentence 4.6 / 5.2; `both` held the conversation suite's gate. The bank holds no gold, e2e, suite or real sentence (the copy test in `tests/test_reliability_s10.py` and the benchmark's `e2e/tests/test_examples_rl10.py`); every call runs with the real tools in the tests. |
+| `SPOT_TAG_CANDIDATES` | `on` (default): the tag search's candidates with scores in the tools' notes (which say what to do with them; the system prompt does not change), in a follow-up's user turn and as `tag_candidates` in the API's answer; `off`: the note of before (the first three readings, no scores, the user's word always kept). |
+| `SPOT_BUNDLES_PATH` | Tag-bundle table (.csv or .xlsx), default `data/SPOT_OSM-tag-bundles.csv`. |
 | `SPOT_COLOURS_PATH` | Colour table, default `data/spot_colours.csv`. |
 | `SPOT_MAX_ENTITIES`, `SPOT_MAX_PROPERTIES` | Query size: at most `5` objects and `3` details per object by default. |
 | `SPOT_INCLUDE_SPATIAL_TERM` | `1` also writes the spatial term ("next to") into the YAML; by default only its distance. |
 
-> Keep `data/SPOT_OSM-tag-bundles.xlsx` in sync with the table behind the tag search API. Names
-> the file does not contain cannot be suggested to the model.
+> `data/SPOT_OSM-tag-bundles.csv` is a generated copy of the one tag list, the tag search repository's
+> `datasets/SPOT_OSM-tag-bundles.csv` (edited there through pull requests; its README says how).
+> After a change there: `python3 scripts/tag_list.py` (`--check` exits 1 when the copy drifts). Names
+> the file does not contain cannot be suggested to the model. `data/SPOT_OSM-tag-bundles.xlsx` is the
+> bundle lab's key table of 26 Nov 2026, kept for the bundle history; the chat does not read it.
 
 ### API server
 
@@ -256,8 +261,58 @@ timeout and show a typing indicator. Full reference with more examples: **[API.m
    filled in. A call that breaks a rule changes nothing and comes back with an explanation.
 4. Names are checked against the descriptor tables and the tag search API. The model is told what
    SPOT would search for, or which descriptor the user's own wording matches. A name the user
-   chose stays as written (typos fixed), because SPOT's tag search resolves it afterwards.
-5. The model fixes what the tools reported, then answers in one or two sentences.
+   chose stays as written (typos fixed), because SPOT's tag search resolves it afterwards. For a
+   name that is not an exact descriptor the tool's note lists the tag search's first five
+   candidates with their scores: the model keeps the name when the first one is what the
+   user means, renames the entity to the candidate's exact name when another one is (also a word
+   in another language that a candidate translates), and, when the first candidates score within
+   5% of each other and the message does not say which is meant, builds the search with the best
+   fit and asks. A follow-up message sees the candidates of the current query's names (by entity
+   id; the note and the hint never repeat a name, which can carry text that reads like an order),
+   so an answer such as "the ones for pedestrians" renames the entity. A rename of the user's word
+   to the first candidate itself ("antiquities shop" -> "antique shop") is not carried out:
+   SPOT searches for that candidate anyway, so `update_entity` keeps the word and says why (a
+   spelling fix, a singular and a word in another language still go through). The API returns the
+   candidates as `tag_candidates`. A candidate or descriptor of the tag search that reads like an
+   order is left out of the notes, the hint and `tag_candidates`. A material word in front of an object that the model kept
+   The request may carry `search_result`: what the client's last search of the query found
+   (status, counts, a cut at the map's limit, a large area's counts and reason, up to five names and
+   addresses). `spot_chat/results.py` turns it into one note at the end of that turn's user message, so
+   the chat answers "how many", "where" and "why nothing" from it; examples that read like an order are
+   left out, the model is told not to invent results and not to change the query unprompted, and it is
+   never logged. Without it the turn is exactly as before. The note says its numbers belong to the search
+   before the message; a change after it that the model answered without a tool goes back to the model once,
+   and the reply to a change loses the sentences with the old counts and examples.
+   A message that only asks to look at a place returns it as `focus` (the map moves; nothing is built):
+   coordinates, an address, "show me / where is / what is at <place>" in several languages (`spot_chat/focus.py`).
+   A bare name as the first message ("Siegburg") and German "zeig mir <Name>" are left to the model, which gets a
+   `show_on_map` tool on those turns only.
+   A message the code reads as another language than English (its script, its little words, or nouns that look German)
+   gets a note naming that language for the reply, and the tools' results end with the same reminder; English after
+   earlier messages in another language is named too (`spot_chat/language.py`; the query keeps SPOT's
+   English words).
+   as its construction material ("glass containers" -> container, material glass) brings the
+   candidates for the user's whole phrase, since such a word often says what a container, bin or
+   bank collects.
+   A name, brand or street name the user says starts with or ends with some letters is written
+   with one `*` at that end (`Lo*`, `*bahnhof`; the value's tool description says so), which the
+   query API reads as starts with / ends with (it also reads a name in the object's other
+   names, `alt_name` and `name:<language>`, and ae/ä, oe/ö, ue/ü, ss/ß as one). `evaluate.py`
+   writes the plain letters to the official benchmark's JSONL, because its gold writes "starts
+   with" as the plain value.
+5. The model fixes what the tools reported, then answers in one or two sentences. An empty answer
+   (no tool call and no text) before anything changed is asked for once more.
+6. A new search is compared with the message once (`spot_chat/coverage.py`): a distance, height
+   or number of floors the query has nowhere, an object SPOT knows that the user wrote but the
+   query lacks, an object or value read into a vague word ("a place", "a spot"), "X at Y" built
+   as contains, an object left out of a cluster's "each ... apart" distance, a corner built as a distance
+   instead of 'intersects'. The notes go back to the model, which fixes the query or keeps it; a message with more
+   objects than a search holds gets the `too_many` limit. Edits are not checked. The round is recorded: the reply
+   event's `repair_notes` / `repair_left` (the notes shown, those still true at the end), `evaluate.py`'s columns of
+   the same names and its summary line "repair round", and `repair=<shown>/<left>` (counts) in the API's log line.
+7. The reply is plain text: links, HTML and Markdown are removed, a sentence that writes what the
+   message told the assistant to write ("reply with ...") is dropped, and a reply that copies,
+   summarises or translates the instructions is withheld.
 
 ---
 
