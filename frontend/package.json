@@ -15,7 +15,9 @@
     "predev": "pnpm copy-maplibre-worker",
     "prebuild": "pnpm copy-maplibre-worker",
     "lint:fix": "eslint . --fix",
-    "typecheck": "next typegen && tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run",
+    "check:imr-schema": "node scripts/check-imr-schema.mjs"
   },
   "dependencies": {
     "@auth/mongodb-adapter": "3.11.3",
@@ -46,7 +48,7 @@
     "mongodb": "^7.6.0",
     "next": "16.4.5",
     "next-auth": "^4.24.15",
-    "nodemailer": "7.0.13",
+    "nodemailer": "10.1.4",
     "pluralize": "8.0.0",
     "pmtiles": "4.5.0",
     "react": "^19.3.1",
@@ -93,6 +95,7 @@
     "eslint-plugin-unused-imports": "^4.4.1",
     "postcss": "^8.5.28",
     "tailwindcss": "^4.3.3",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "vitest": "5.1.0"
   }
 }

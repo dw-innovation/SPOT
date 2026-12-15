@@ -14,7 +14,7 @@ const useCustomSearchAreaStore = create<CustomSearchAreaStoreInterface>(
     toggleCustomSearchAreaOutsideBBox: (isOutside) =>
       set((state) => ({
         customSearchAreaOutsideBBox:
-          isOutside || !state.customSearchAreaOutsideBBox,
+          isOutside ?? !state.customSearchAreaOutsideBBox,
       })),
   })
 );

@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { AreaLookupError, lookupPlaces } from "@/lib/areaLookup.server";
+
 export async function GET(req: NextRequest) {
   const address = req.nextUrl.searchParams.get("address");
 
@@ -8,6 +10,17 @@ export async function GET(req: NextRequest) {
       { status: "error", message: "address parameter is required" },
       { status: 400 }
     );
+  }
+
+  // GEOCODER=nominatim: the places come from Nominatim (NOMINATIM_API) through the app's server, cached and paced to
+  // one call a second, so no MapTiler key is needed. Unset or "maptiler": as before.
+  if (process.env.GEOCODER?.trim().toLowerCase() === "nominatim") {
+    try {
+      return NextResponse.json({ type: "FeatureCollection", features: await lookupPlaces(address) }, { status: 200 });
+    } catch (error: unknown) {
+      const status = error instanceof AreaLookupError ? error.status : 502;
+      return NextResponse.json({ status: "error", message: "Geocoding request failed" }, { status });
+    }
   }
 
   try {
