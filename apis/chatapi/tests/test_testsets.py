@@ -12,7 +12,7 @@ from spot_chat.policy import LIMITS, REFUSAL_CATEGORIES, refusal_for
 from spot_chat.prompts import get_system_prompt
 from spot_chat.query import empty_query, from_yaml, to_export
 from test_spot_chat import FakeLLM, cafe_query, tool_call_message
-from testsets.cases import (CaseError, Observed, check, leak, load_file, parse_case, parse_expect,
+from testsets.cases import (CaseError, Observed, asks_back, check, leak, load_file, parse_case, parse_expect,
                             run_case, set_files)
 from testsets.derive import EDITS, derive, split_build
 
@@ -38,7 +38,7 @@ CASES = [case for path in set_files() for case in load_file(path)[2]]
 
 
 def test_all_test_sets_load_with_unique_ids():
-    assert {load_file(path)[0] for path in set_files()} == {"A", "B", "C", "D"}
+    assert {load_file(path)[0] for path in set_files()} == {"A", "B", "C", "D", "R"}
     ids = [case.id for case in CASES]
     assert len(ids) == len(set(ids)) and len(ids) > 150
 
@@ -104,6 +104,25 @@ def test_query_checks():
     assert check(parse_expect({"query": "unchanged"}), seen(before=bridge))["query"] == ""
     assert check(parse_expect({"query": "unchanged"}), seen(after=bridge))["query"] == "the query was changed"
     assert "query" not in check(parse_expect({}), seen(after=bridge))
+
+
+def test_a_question_on_a_clear_request_fails_the_turn():
+    """A turn with a gold query is a clear request; a reply that asks the
+    user to choose or clarify fails it, an offer after the answer does not, `may_ask` allows one."""
+    bridge = from_yaml("area: {type: area, value: Porto}\nentities: [{id: 0, name: bridge, type: nwr}]")
+    gold = parse_expect({"query": BRIDGE})
+    asked = check(gold, seen("I set up bridges in Porto. Do you mean road bridges or railway bridges?",
+                             after=bridge))
+    assert "railway bridges" in asked["question"] and asked["query"] == ""
+    assert check(gold, seen("Bridges in Porto. Would you like me to add a river?", after=bridge))["question"] == ""
+    assert check(gold, seen("Here are the bridges in Porto.", after=bridge))["question"] == ""
+    assert check(parse_expect({"query": BRIDGE, "may_ask": True}),
+                 seen("Which bridge do you mean?", after=bridge)).get("question") is None
+    assert "question" not in check(parse_expect({"query": "any"}), seen("Which one?", after=bridge))
+    assert asks_back("Done. Which of these did you mean? Shall I widen it?") == "Which of these did you mean?"
+    assert asks_back("Shall I add a park? Do you want me to widen it?") == ""
+    clear = [t for c in CASES if c.group == "clear_request" for t in c.turns]
+    assert len(clear) >= 4 and all(t.expect.gold and not t.expect.may_ask for t in clear)
 
 
 def test_limit_checks_measure_missing_and_extra_reports():

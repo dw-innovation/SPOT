@@ -63,7 +63,8 @@ def classify(client: openai.OpenAI, model: str, conversation: list[dict], messag
             model=model, timeout=timeout,
             messages=[{"role": "system", "content": guard_prompt()},
                       {"role": "user", "content": guard_input(conversation, message, query)}])
-    except openai.OpenAIError:
+        content = response.choices[0].message.content or ""
+    except Exception:  # noqa: BLE001 - any failure (the API, an odd answer) is "error": it never blocks
         return "error"
-    match = _CATEGORY_RE.search((response.choices[0].message.content or "").lower())
+    match = _CATEGORY_RE.search(str(content).lower())
     return match.group(1) if match else "error"

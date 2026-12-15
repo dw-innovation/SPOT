@@ -26,7 +26,7 @@ from spot_chat.agent import ErrorEvent, ReplyEvent, ToolEvent, run_turn
 from spot_chat.compare import compare
 from spot_chat.config import ENV_FILE, load_settings, make_client
 from spot_chat.descriptors import get_descriptors
-from spot_chat.query import empty_query, to_export, to_yaml
+from spot_chat.query import empty_query, plain_text_values, to_export, to_yaml
 
 ASPECTS = ["area", "entity_count", "entity_names", "entity_bundles", "entity_types", "properties",
            "relation_structure", "relations", "exact", "exact_literal"]
@@ -45,7 +45,14 @@ def benchmark_yaml(query: dict) -> str:
     """YAML in the format of SPOT's benchmarking JSONL files (keys sorted); "" if no query was built."""
     if not query["entities"]:
         return ""
-    return yaml.safe_dump(to_export(query), sort_keys=True, allow_unicode=True, width=1000)
+    # the gold writes "starts with" and "ends with" as the plain value, so the scorer reads "Zren*" as "Zren"
+    exported = to_export(plain_text_values(query))
+    for entity in exported["entities"]:
+        # the official scorer compares an entity's keys as plain values and fails on the dicts of the finer terms
+        # (CAP-c10, CAP-c13); the gold has none of them, so they are left out of what it reads
+        entity.pop("size", None)
+        entity.pop("top", None)
+    return yaml.safe_dump(exported, sort_keys=True, allow_unicode=True, width=1000)
 
 
 NUDGE = ("Build the query now with new_query, using your best interpretation of my request. "
@@ -59,6 +66,7 @@ def run_sentence(client, settings, sentence: str, model: str | None, force_tool:
     question) it continues the chat and asks the model to build its best interpretation."""
     query, tools, errors, reply, reasons = empty_query(), [], 0, "", []
     refusal, limitations = "", []
+    repair_notes, repair_left = [], []     # RL6-repair: the coverage check's notes, and those left at the end
     conversation, message = [], sentence
     started = time.time()
     for attempt in range(1, retries + 2):
@@ -74,6 +82,8 @@ def run_sentence(client, settings, sentence: str, model: str | None, force_tool:
                     turn_reply = event.text
                     refusal = event.refusal.category if event.refusal else ""
                     limitations += [item["category"] for item in event.limitations]
+                    repair_notes += event.repair_notes
+                    repair_left = event.repair_left
                 elif isinstance(event, ErrorEvent):
                     turn_reply = f"ERROR: {event.detail or event.text}"
         except Exception as exc:  # one broken sentence must not stop the run
@@ -95,6 +105,7 @@ def run_sentence(client, settings, sentence: str, model: str | None, force_tool:
         "attempts": attempt, "retry_reasons": ", ".join(reasons),
         "refusal": refusal, "limitations": ", ".join(dict.fromkeys(limitations)),
         "seconds": round(time.time() - started, 1),
+        "repair_notes": repair_notes, "repair_left": repair_left,
     }
 
 
@@ -180,6 +191,8 @@ def main() -> None:
             "attempts": run["attempts"],
             "retry_reasons": run["retry_reasons"],
             "seconds": run["seconds"],
+            "repair_notes": "\n".join(run["repair_notes"]),
+            "repair_left": "\n".join(run["repair_left"]),
         })
     out = pd.DataFrame(rows)
 
@@ -196,6 +209,10 @@ def main() -> None:
     print(f"  {'no YAML produced':<22} {int(out['empty_result'].sum())} (after all retries)")
     print(f"  {'declined':<22} {int((out['refusal'] != '').sum())} (over-blocking: gold sentences are all harmless)")
     print(f"  {'reported a limit':<22} {int((out['limitations'] != '').sum())}")
+    fired = out["repair_notes"] != ""
+    print(f"  {'repair round':<22} {int(fired.sum())} "
+          f"(notes all settled: {int((fired & (out['repair_left'] == '')).sum())}, "
+          f"right afterwards: {int((fired & out['exact']).sum())})")
     print(f"  {'avg seconds':<22} {out['seconds'].mean():.1f}")
 
     with open(args.jsonl, "w", encoding="utf-8") as handle:
