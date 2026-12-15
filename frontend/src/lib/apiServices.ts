@@ -1,22 +1,49 @@
+import { readApiError, UNKNOWN_ERROR } from "@/lib/apiErrors";
+import { CONSENT_HEADER } from "@/lib/consent";
+import { newRequestId, REQUEST_ID_HEADER } from "@/lib/requestContext";
+import useConsentStore from "@/stores/useConsentStore";
 import { ChatMessage, ChatQuery, ChatTurnResponse } from "@/types/chatQuery";
 import { ClientErrorPayload } from "@/types/errorReport";
 import { MapTilerFeature } from "@/types/maptiler";
 import { NominatimArea, NominatimPlace } from "@/types/nominatim";
 import { SpotQuery } from "@/types/spotQuery";
 
+/**
+ * "no" while the page's answer is not an agreement (declined, not asked, or a
+ * withdrawal still being saved): the server then stores no text, whatever it
+ * has stored. A "yes" is never sent: the server reads the agreement itself.
+ */
+export const browserConsentHeaders = (): Record<string, string> =>
+  useConsentStore.getState().agreed === true ? {} : { [CONSENT_HEADER]: "no" };
+
+// Headers of a call to the app's own API routes. The request id ends up in
+// the server's error record and in the client's, so the two can be joined.
+const jsonHeaders = (requestId: string) => ({
+  "Content-Type": "application/json",
+  [REQUEST_ID_HEADER]: requestId,
+  ...browserConsentHeaders(),
+});
+
 export const fetchOSMData = async ({
   spotQuery,
+  prompt,
+  signal,
 }: {
   spotQuery: SpotQuery;
+  /** The user's sentence, recorded with a server-side error. */
+  prompt?: string;
+  /** Aborts the query when the user stops the search. */
+  signal?: AbortSignal;
 }): Promise<any> => {
+  const requestId = newRequestId();
   const response = await fetch("/api/queryOSM", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(spotQuery),
+    headers: jsonHeaders(requestId),
+    body: JSON.stringify({ spotQuery, prompt }),
+    signal,
   });
   if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(error.message || "No data returned from API");
+    throw await readApiError(response, UNKNOWN_ERROR, requestId);
   }
   return response.json();
 };
@@ -43,6 +70,7 @@ export const fetchGeocodeApiData = async (
 export const fetchNLToSpotQueryTransformation = async (
   naturalLanguagePrompt: string
 ): Promise<any> => {
+  const requestId = newRequestId();
   const response = await fetch("/api/transformSentence", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -50,8 +78,7 @@ export const fetchNLToSpotQueryTransformation = async (
   });
 
   if (!response.ok) {
-    const errorData = await response.json().catch(() => ({}));
-    throw new Error(errorData.message || "UnknownError");
+    throw await readApiError(response, UNKNOWN_ERROR, requestId);
   }
 
   return response.json();
@@ -66,6 +93,7 @@ export const fetchChatTurn = async ({
   query: ChatQuery | null;
   history: ChatMessage[];
 }): Promise<ChatTurnResponse> => {
+  const requestId = newRequestId();
   const response = await fetch("/api/transformSentence", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -73,22 +101,25 @@ export const fetchChatTurn = async ({
   });
 
   if (!response.ok) {
-    const errorData = await response.json().catch(() => ({}));
-    throw new Error(errorData.message || "UnknownError");
+    throw await readApiError(response, UNKNOWN_ERROR, requestId);
   }
 
   return response.json();
 };
 
-export const validateSpotQuery = async (spotQuery: SpotQuery): Promise<any> => {
+export const validateSpotQuery = async (
+  spotQuery: SpotQuery,
+  prompt?: string
+): Promise<any> => {
+  const requestId = newRequestId();
   const response = await fetch("/api/validateQuery", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(spotQuery),
+    headers: jsonHeaders(requestId),
+    body: JSON.stringify({ spotQuery, prompt }),
   });
 
   if (!response.ok) {
-    throw new Error("spotQueryInvalid");
+    throw await readApiError(response, "spotQueryInvalid", requestId);
   }
 
   return response.json();
@@ -128,12 +159,16 @@ export const getSession = async (id: string) => {
       Authorization: `Basic ${btoa(`${auth[0] || ""}:${auth[1] || ""}`)}`,
     },
   });
+  // An unknown or deleted link: the page shows "not found".
+  if (response.status === 404) {
+    return { props: { data: null, notFound: true } };
+  }
   if (!response.ok) {
     throw new Error("Failed to fetch session");
   }
 
   const res = await response.json();
-  return { props: { data: res.data } };
+  return { props: { data: res.data, notFound: false } };
 };
 
 const fetchOSMValues = async (
@@ -196,7 +231,7 @@ export const trackError = async (
   try {
     const response = await fetch("/api/trackError", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...browserConsentHeaders() },
       body: JSON.stringify({
         route: typeof window !== "undefined" ? window.location.pathname : undefined,
         ...payload,

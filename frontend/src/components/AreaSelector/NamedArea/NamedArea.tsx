@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 import LoadingSpinner from "@/components/LoadingSpinner";
 import Select from "@/components/Select";
@@ -63,7 +63,7 @@ const NamedArea = () => {
     setSearchAreaGeometry(suggestedAreas[0].geojson);
 
     if (suggestedAreas && suggestedAreas.length === 1) {
-      trackAction("inputStepper", "areaSet", displayName);
+      trackAction("inputStepper", "areaSet");
       const bounds = suggestedAreas[0].boundingbox.map((b) => parseFloat(b));
       setBounds([
         [bounds[0], bounds[2]],

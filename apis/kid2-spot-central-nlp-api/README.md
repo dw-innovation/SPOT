@@ -79,6 +79,20 @@ Below are the most relevant environment variables used in this module. For full 
 
 > **🔒 Security Note:** Never commit real secrets. Always use `.env.example` and avoid pushing sensitive values to version control.
 
+The prompt is part of the image: deploy a prompt change by building a new image, not by
+editing a file on the server. Its examples are invented, never taken from a benchmark's gold
+sentences (they would flatter the score): `tests/test_prompt_examples.py` keeps the old ones out
+and, with `GOLD_FILE=<official gold .xlsx>` and `E2E_CASES=<kid2-spot-benchmark e2e/gold/cases.jsonl>`,
+fails on any four-word run the prompt shares with a gold sentence.
+
+Every request leaves one record, the refused ones too (an unknown model, an IMR that does not
+fit the schema, a failure after the retries), with `requestId` = the caller's `X-Request-ID`
+(the frontend's error and request records carry the same id). A day without records means the
+logging stopped (as from 1 June to 11 August 2026): `python scripts/log_check.py [--days 7] [--min
+1]` counts the records per UTC day of the last full days and exits with 1 when one has fewer
+than `--min`; it reads only, with the same `MONGO_*` settings (`--collection requests` checks
+the frontend's request log).
+
 ---
 
 ## 🔑 Features
@@ -133,6 +147,7 @@ exercises the tag search, which is the call that was failing.
 
 | Variable | Description |
 |----------|-------------|
+| `MAX_RETRIES` / `REQUEST_BUDGET_SECONDS` | Fail fast: the model is asked at most `MAX_RETRIES` times (default 3, waits 1 s and 2 s) and only until it has answered: once it has, a conversion error is answered at once (it was retried 10 times, about 8.5 minutes). The whole request stops after `REQUEST_BUDGET_SECONDS` (default 45, above 0), below the frontend's 50 s abort; a budget that runs out while the answer is converted is a 504 `conversionTimeout`. `LLMHUB_TIMEOUT_SECONDS` (default 40) is one hub call, `TAG_SEARCH_TIMEOUT_SECONDS` (default 10) one tag lookup. A tag search that fails, is slow, is not JSON or has no `SEARCH_ENDPOINT` is a 503 `tagSearchUnavailable`, not a 502. `LOG_WAIT_SECONDS` (default 0.25): the answer waits at most this long for its record, which is written in the background. |
 | `HEALTH_TIMEOUT_SECONDS` | Per-check deadline, default `5`. A health check that can hang is worse than none. |
 
 ---
