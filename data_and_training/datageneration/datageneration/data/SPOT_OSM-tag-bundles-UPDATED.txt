@@ -1,0 +1,6 @@
+SPOT_OSM-tag-bundles-UPDATED.csv was retired on 28 Nov 2026 (this repository is legacy).
+
+The one tag list of SPOT is kept in the tag search repository, kid2-spot-osm-tag-search-api:
+datasets/SPOT_OSM-tag-bundles.csv. It is edited there through pull requests with checks; its README
+("How to edit the tag list") says how. The tag search serves it at GET /bundles. The last copy here
+is in this repository's history (git log -- datageneration/data/SPOT_OSM-tag-bundles-UPDATED.csv).
