@@ -6,7 +6,7 @@ import ReactMarkdown, { Components } from "react-markdown";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { fetchChatTurn, sendFlagReport, validateSpotQuery } from "@/lib/apiServices";
-import { mergeChatTurn, syncChatQuery } from "@/lib/chat";
+import { mergeChatTurn, needsAreaLookup, syncChatQuery } from "@/lib/chat";
 import { FLAG_TEXT } from "@/lib/consent";
 import { helpCardFor } from "@/lib/helpCard";
 import { trackAction } from "@/lib/utils";
@@ -218,7 +218,7 @@ const ChatPanel = () => {
       setSpotQuery(spotQuery);
       // A new area has to be picked again; otherwise just rerun the query.
       goToStep(
-        areaChanged && spotQuery.area.type === "area"
+        areaChanged && needsAreaLookup(spotQuery.area)
           ? "areaSelector"
           : "mapQuery"
       );

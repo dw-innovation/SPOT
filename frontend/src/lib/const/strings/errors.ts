@@ -12,7 +12,7 @@ export const STRINGS = {
 
 [[DETECTED_ENTITIES]]`,
   areaExceedsLimitTitle: "Search area too large",
-  areaExceedsLimit: "The search area is too large, zoom in on a smaller area.",
+  areaExceedsLimit: "The search area is too large for this search: name a smaller area or zoom in.",
   noLocationsTitle: "Geocoding failed",
   noLocations:
     "We couldn't find any locations when geocoding the area you provided",

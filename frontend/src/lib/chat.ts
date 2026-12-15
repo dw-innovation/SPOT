@@ -19,13 +19,21 @@ export const syncChatQuery = (
   const previous = new Map(chatQuery.entities.map((e) => [e.id, e]));
 
   // The area selector replaces the name with Nominatim's display name, so
-  // only a switch between area and map view counts as an edit.
+  // only a switch between kinds of area (a place, the map view, a circle ...)
+  // counts as an edit.
   const area: ChatQuery["area"] =
     spotQuery.area.type === chatQuery.area.type
       ? chatQuery.area
       : spotQuery.area.type === "area"
         ? { type: "area", value: spotQuery.area.value }
-        : { type: "bbox" };
+        : spotQuery.area.type === "circle" || spotQuery.area.type === "along"
+          ? { type: spotQuery.area.type, value: spotQuery.area.value, radius: spotQuery.area.radius }
+          : spotQuery.area.type === "areas"
+            ? {
+                type: "areas",
+                values: spotQuery.area.areas.map((part) => part.value),
+              }
+            : { type: "bbox" };
 
   const entities = spotQuery.nodes.map((node): ChatEntity => {
     const prev = previous.get(node.id);

@@ -132,14 +132,53 @@ const displayName = (name: string) => {
   return plural.replace(/^brand:/, "");
 };
 
+// The query API rejects two nodes of the same name (duplicateNodeNames), which the
+// chat writes for "a bakery next to another bakery" or alternatives ("either a
+// McDonald's or a Burger King": restaurant, restaurant). The second becomes
+// "bakery 2", the next free number after that; case does not count (as the
+// NLP API's adopt_generation does).
+export const uniqueNodeNames = <T extends { name: string }>(nodes: T[]): T[] => {
+  const taken = new Set(nodes.map((node) => node.name.toLowerCase()));
+  const seen = new Set<string>();
+  return nodes.map((node) => {
+    let { name } = node;
+    if (seen.has(name.toLowerCase())) {
+      let number = 2;
+      while (taken.has(`${node.name} ${number}`.toLowerCase())) number += 1;
+      name = `${node.name} ${number}`;
+      taken.add(name.toLowerCase());
+    }
+    seen.add(name.toLowerCase());
+    return name === node.name ? node : { ...node, name };
+  });
+};
+
+/**
+ * The chat's area as an imr.v2 area by name, before it is looked up: a
+ * place, a circle around a point, a band along a line, several places
+ *, or the map view (its box comes later).
+ */
+export const chatAreaToSpotArea = (area: ChatQuery["area"]): SpotQuery["area"] => {
+  if (area.type === "area") {
+    return { type: "area", value: area.value, ...(area.part ? { part: area.part } : {}) };
+  }
+  if (area.type === "circle" || area.type === "along") {
+    return { type: area.type, value: area.value, radius: area.radius };
+  }
+  if (area.type === "areas") {
+    return {
+      type: "areas",
+      areas: area.values.map((value) => ({ type: "area" as const, value })),
+    };
+  }
+  return { type: "bbox", bbox: [] };
+};
+
 export const chatQueryToSpotQuery = async (
   query: ChatQuery,
   deadline?: number
 ): Promise<SpotQuery> => {
-  const area: SpotQuery["area"] =
-    query.area.type === "area"
-      ? { type: "area", value: query.area.value }
-      : { type: "bbox", bbox: [] };
+  const area = chatAreaToSpotArea(query.area);
 
   const nodes = await Promise.all(
     query.entities.map(async (entity) => {
