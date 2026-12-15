@@ -7,7 +7,9 @@ import ResultsStoreInterface, {
 const useResultsStore = create<ResultsStoreInterface>((set) => ({
   geoJSON: null,
   setGeoJSON: (geoJSON) => set({ geoJSON }),
-  clearGeoJSON: () => set({ geoJSON: null, sets: [], spots: [] }),
+  clearGeoJSON: () => set({ geoJSON: null, sets: [], spots: [], summary: null }),
+  summary: null,
+  setSummary: (summary) => set({ summary }),
   sets: [],
   setSets: (sets) => set({ sets }),
   toggleVisible: (id) =>

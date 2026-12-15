@@ -195,6 +195,7 @@ export const setResults = (data: any) => {
     setSets,
     setSearchArea,
     setSpots,
+    setSummary,
   } = state;
 
   clearGeoJSON();
