@@ -3,6 +3,7 @@
 import json
 from types import SimpleNamespace
 
+import httpx
 import pytest
 
 pytest.importorskip("fastapi")
@@ -81,7 +82,7 @@ def test_chat_errors(monkeypatch):
 
         def create(self, **kwargs):
             import openai
-            raise openai.APIConnectionError(request=None)
+            raise openai.APIConnectionError(request=httpx.Request("POST", "http://llm.invalid"))
 
     monkeypatch.setattr(api, "client", Broken())
     assert CLIENT.post("/chat", json={"message": "a bar"}).status_code == 502
@@ -255,7 +256,7 @@ def test_turn_time_limit(monkeypatch, caplog):
 
         def create(self, **kwargs):
             self.timeouts.append(kwargs.get("timeout"))
-            raise openai.APITimeoutError(request=None)
+            raise openai.APITimeoutError(request=httpx.Request("POST", "http://llm.invalid"))
 
     slow = Slow()
     monkeypatch.setattr(api, "client", slow)

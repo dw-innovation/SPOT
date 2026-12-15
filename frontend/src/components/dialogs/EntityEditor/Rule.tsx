@@ -96,6 +96,8 @@ const Rule = ({ filter, nodeId, pathString }: Props) => {
                 variant={"outline"}
                 size="fit"
                 className="flex justify-center"
+                aria-label="Remove this rule"
+                title="Remove this rule"
               >
                 <TrashIcon />
               </Button>

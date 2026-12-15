@@ -1,17 +1,31 @@
+# Log rotation and a memory limit (INF23, INF28); the image has its own health check (INF21).
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   spot-chat-api:
     build: .
     # Same image the SPOT stack pulls (built by .github/workflows/build-image.yml)
     image: ghcr.io/dw-innovation/spot-chat-api:${CHAT_API_TAG:-main}
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"   # this machine only (QA5/INF9); put a reverse proxy in front
     env_file:
       - .env          # LLM_API_KEY, LLM_BASE_URL, LLM_MODEL, ... (see .env.example)
     environment:
       # Browsers calling this directly need the frontend's origin here ("*" = any website):
-      SPOT_CORS_ORIGINS: "*"
+      # Empty allows no website (the frontend calls from its server); never "*" on a server (RM hand.13):
+      SPOT_CORS_ORIGINS: ""
       # /docs, tool_calls and a detailed /health; leave out on a public server:
       # SPOT_DEBUG: "1"
-      # Set SPOT_API_KEY to require an X-API-Key header:
+      # Every request needs the service token the other SPOT services share (FE1); the same
+      # secret, 16 characters or more, goes to the frontend, the NLP, the tag search and the query API:
+      SERVICE_TOKEN_SECRET: "${SERVICE_TOKEN_SECRET:?set SERVICE_TOKEN_SECRET}"
+      # Or the older shared key, an X-API-Key header:
       # SPOT_API_KEY: "choose-a-secret"
     restart: unless-stopped
+    logging: *logging
+    mem_limit: 1g
+    pids_limit: 512
