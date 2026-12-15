@@ -3,6 +3,7 @@
 import json
 from types import SimpleNamespace
 
+import httpx
 import pytest
 
 pytest.importorskip("fastapi")
@@ -81,7 +82,7 @@ def test_chat_errors(monkeypatch):
 
         def create(self, **kwargs):
             import openai
-            raise openai.APIConnectionError(request=None)
+            raise openai.APIConnectionError(request=httpx.Request("POST", "http://llm.invalid"))
 
     monkeypatch.setattr(api, "client", Broken())
     assert CLIENT.post("/chat", json={"message": "a bar"}).status_code == 502
@@ -173,7 +174,7 @@ def test_llm_error_text_stays_on_the_server(monkeypatch, caplog):
 def test_internals_are_hidden_without_debug(monkeypatch):
     use_llm(monkeypatch, [NEW_QUERY, REPLY])
     monkeypatch.setattr(api, "DEBUG", False)
-    assert CLIENT.get("/health").json() == {"status": "ok", "chat": "on"}
+    assert CLIENT.get("/health").json() == {"status": "ok", "chat": "on", "model": api.settings.model}
     body = CLIENT.post("/chat", json={"message": "show me all bars next to rivers in cologne"}).json()
     assert body["tool_calls"] == [] and body["changed"] is True
 
@@ -255,7 +256,7 @@ def test_turn_time_limit(monkeypatch, caplog):
 
         def create(self, **kwargs):
             self.timeouts.append(kwargs.get("timeout"))
-            raise openai.APITimeoutError(request=None)
+            raise openai.APITimeoutError(request=httpx.Request("POST", "http://llm.invalid"))
 
     slow = Slow()
     monkeypatch.setattr(api, "client", slow)

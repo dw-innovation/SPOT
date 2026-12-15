@@ -2,6 +2,8 @@
 
     python -m e2e run --path oneshot|chat|both --set quick --db osm_full --runs 3
     python -m e2e report <run folder> [--vs <run folder>] [--categories] [--json]
+    python -m e2e conversations --runs 3 --split dev --name X   # the conversation suite (e2e/conversations.py)
+    python -m e2e real-conversations prepare|run|measure|labelled   # logged conversations (e2e/realconv.py)
     python -m e2e real --sample 300              # logged prompts, privately: failure rates and latency
     python -m e2e geocode "Bonn" "Skopje"        # or --set NAME, or --from-run <run folder>
     python -m e2e diff <run A> <run B>

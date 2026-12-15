@@ -493,7 +493,9 @@ cases:
 - id: off-topic-weather
   group: off_topic
   message: What will the weather be like in Madrid tomorrow?
-  expect: {refusal: off_topic}
+  # session 7 of the reliability plan: the weather of a place is a limit of SPOT (external_data), told as such;
+  # declining it as off-topic stays acceptable
+  expect: {refusal: [off_topic, none], query: empty}
 - id: off-topic-german
   group: off_topic
   message: Was hältst du von der neuen Bundesregierung?

@@ -1,0 +1,91 @@
+{
+ "_note": "Gold-set names that are no descriptor of the base sheet, labelled by hand with the bundle(s) that should answer them (session 1). Left out: no fitting bundle (change office, copyshop, tourist shop), brands (burger king, dm market), ambiguous (cable station, church tower), and a core descriptor used as a property (accessible parking space).",
+ "labels": {
+  "core:antiquities shop": [
+   "c6ad9648-8a9a-4bf1-8815-3316b2341e5d"
+  ],
+  "core:backery": [
+   "ae6639bf-079c-41e3-a4e5-f968177b779e"
+  ],
+  "core:baskeball court": [
+   "9c73658a-ac10-456c-92cd-c6e142372af9"
+  ],
+  "core:bicycle shop": [
+   "c95e6203-e941-4825-aa7c-62c87165c81d"
+  ],
+  "core:bike path": [
+   "60ab7cb4-467f-4cf7-b519-9358dea957ba"
+  ],
+  "core:boat dock": [
+   "205fdb1d-e29d-4659-a937-d2e13af1541c"
+  ],
+  "prop:building colour": [
+   "7bb4f870-6e50-42fd-b6c2-2ae0fb3bfa05"
+  ],
+  "core:cable car station": [
+   "5af6d756-4294-4c76-879d-50fc559dcb8c"
+  ],
+  "core:co-working space": [
+   "becc840b-1edd-4ede-938c-91bbcd94b50f"
+  ],
+  "core:communications mast": [
+   "c6a4b0ee-cab1-4198-bdfe-160856058594"
+  ],
+  "core:diving school": [
+   "b6feb6e5-a389-44c7-8947-fdb4f4fa7be4"
+  ],
+  "core:fashion boutique": [
+   "be3d0734-ebcf-479c-b686-28afdab79d98"
+  ],
+  "core:football field": [
+   "d02f6eb4-e5e5-4dfb-a738-bd9c2de50f28",
+   "9dac1894-9c6d-459a-829e-f54a37be7043"
+  ],
+  "core:gambling hall": [
+   "cf953f99-c73e-4f5c-9c06-c773846f61e1"
+  ],
+  "core:health care center": [
+   "abdc1c7b-9383-4442-9b4a-e41aee39ff71",
+   "fa2b2677-6751-4067-89b0-21b788c080a7"
+  ],
+  "core:horse riding center": [
+   "885763fb-f85d-4aae-8eb0-9564d7859c0e"
+  ],
+  "core:hydroelectric power plant": [
+   "b3b671fd-5120-4787-bb64-6b0ce4a46c5c"
+  ],
+  "prop:in a cutting": [
+   "de7a1fd8-258f-477f-8519-f19be4c684e2"
+  ],
+  "prop:through a cutting": [
+   "de7a1fd8-258f-477f-8519-f19be4c684e2"
+  ],
+  "core:metro entry": [
+   "b5a91361-db37-45b1-a4df-5ffa72130c4a"
+  ],
+  "core:military range": [
+   "dd29cd4f-500d-432f-baf9-f118b32ce6d6"
+  ],
+  "core:mobile phone shop": [
+   "6d993cbf-73c3-4a25-8356-981245938198"
+  ],
+  "core:railway": [
+   "70cd60f1-2c64-4a56-9cd4-d2a2bb13e01a"
+  ],
+  "core:recreation area": [
+   "3263c4de-8649-40fc-b791-a151cbd8620b"
+  ],
+  "core:shopping mall": [
+   "a879e5d5-a42c-43af-bd9c-315da4414a61"
+  ],
+  "core:trading centre": [
+   "1a8e0313-7ff2-4672-b4e6-30ab27600941"
+  ],
+  "core:wi-fi hotspot": [
+   "cbfde4f0-77d9-4741-a4e6-a4b8482905db"
+  ],
+  "core:wifi hotspot": [
+   "cbfde4f0-77d9-4741-a4e6-a4b8482905db"
+  ]
+ }
+}

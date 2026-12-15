@@ -1,0 +1,320 @@
+# Look-alikes of the conversation-state failures of the catalogue: an edit after a result,
+# the reply against the count, a bare place or address shown on the map, a new search against an edit, undo, remove,
+# start over, "is there X within d of it". Every sentence is invented.
+cases:
+- id: RL-state-01
+  group: rl-state
+  turns:
+    - user: dentists in Köln, at most 300 m from a pharmacy
+      expect:
+        query:
+          area: {type: area, value: Köln}
+          entities: [{id: 0, name: dentist, type: nwr}, {id: 1, name: pharmacy, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 300 m}]
+    - user: make that 120 m
+      expect:
+        avoids: [new_query]
+        query:
+          area: {type: area, value: Köln}
+          entities: [{id: 0, name: dentist, type: nwr}, {id: 1, name: pharmacy, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 120 m}]
+        reply_lacks: ["(unchanged|not changed|already)"]
+
+- id: RL-state-02
+  group: rl-state
+  turns:
+    - user: kiosks within 200 m of a tram stop in Bonn
+      expect:
+        query:
+          area: {type: area, value: Bonn}
+          entities: [{id: 0, name: kiosk, type: nwr}, {id: 1, name: tram stop, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 200 m}]
+    - user: do the same search in Siegburg instead
+      expect:
+        avoids: [new_query]
+        query:
+          area: {type: area, value: Siegburg}
+          entities: [{id: 0, name: kiosk, type: nwr}, {id: 1, name: tram stop, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 200 m}]
+        summary: {pills: [kiosk, tram stop], place: Siegburg}
+
+- id: RL-state-03
+  group: rl-state
+  turns:
+    - user: pubs within 200 m of a station in Köln
+      expect:
+        query:
+          area: {type: area, value: Köln}
+          entities: [{id: 0, name: pub, type: nwr}, {id: 1, name: station, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 200 m}]
+    - user: tighter please, 70 m
+      expect:
+        avoids: [new_query]
+        query:
+          area: {type: area, value: Köln}
+          entities: [{id: 0, name: pub, type: nwr}, {id: 1, name: station, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 70 m}]
+
+- id: RL-state-04
+  group: rl-state
+  turns:
+    - user: benches near a playground in Aachen
+      expect:
+        query:
+          area: {type: area, value: Aachen}
+          entities: [{id: 0, name: bench, type: nwr}, {id: 1, name: playground, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 250 m, spatial_term: near}]
+    - user: move the whole search to Düren
+      expect:
+        avoids: [new_query]
+        query:
+          area: {type: area, value: Düren}
+          entities: [{id: 0, name: bench, type: nwr}, {id: 1, name: playground, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 250 m}]
+
+- id: RL-state-05
+  group: rl-state
+  turns:
+    - user: cafes in Siegburg
+      expect:
+        results: some
+        query: {area: {type: area, value: Siegburg}, entities: [{id: 0, name: cafe, type: nwr}]}
+    - user: only those with a bus stop at most 100 m away
+      expect:
+        results: some
+        avoids: [new_query]
+        query:
+          area: {type: area, value: Siegburg}
+          entities: [{id: 0, name: cafe, type: nwr}, {id: 1, name: bus stop, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 100 m}]
+        reply_lacks: ["\\b(no|zero|0) (cafes|results|matches)\\b", "nothing (was )?found"]
+
+- id: RL-state-06
+  group: rl-state
+  turns:
+    - user: cafes with wifi in Köln
+      expect:
+        query:
+          area: {type: area, value: Köln}
+          entities: [{id: 0, name: cafe, type: nwr, properties: [{name: wi-fi}]}]
+    - user: now without the wifi requirement
+      expect:
+        avoids: [new_query]
+        query: {area: {type: area, value: Köln}, entities: [{id: 0, name: cafe, type: nwr}]}
+        reply_lacks: ["(still|kept|keeps).{0,25}wi-?fi"]
+
+- id: RL-state-07
+  group: rl-state
+  turns:
+    - user: can you tell me what is at Marktplatz 3, Siegburg
+      expect: {query: empty, focus: true, results: none}
+
+- id: RL-state-08
+  group: rl-state
+  turns:
+    - user: wo liegt 50.9412, 6.9583
+      expect: {query: empty, focus: true, results: none, language: de}
+
+- id: RL-state-09
+  group: rl-state
+  turns:
+    - user: cafes in Brühl
+      expect:
+        query: {area: {type: area, value: Brühl}, entities: [{id: 0, name: cafe, type: nwr}]}
+    - user: just show me Troisdorf on the map
+      expect:
+        focus: true
+        results: none
+        avoids: [new_query]
+        query: unchanged
+
+- id: RL-state-10
+  group: rl-state
+  turns:
+    - user: show me Охрид on the map
+      expect: {query: empty, focus: true, results: none}
+
+- id: RL-state-11
+  group: rl-state
+  turns:
+    - user: Siegburg
+      expect: {query: empty, focus: true, results: none}
+
+- id: RL-state-12
+  group: rl-state
+  turns:
+    - user: Kaiserstrasse 7, Troisdorf
+      expect: {query: empty, focus: true, results: none}
+
+# Decided: a swapped pair is a valid point too (latitude 6.96, longitude 50.94), so the chat cannot know
+# it was swapped; it keeps the numbers as typed and says which one it read as the latitude, so the user notices.
+- id: RL-state-13
+  group: rl-state
+  turns:
+    - user: "6.9583, 50.9412"
+      expect: {query: empty, focus: true, results: none, reply_matches: ["latitude"]}
+    - user: any pharmacy within 200 m of there?
+      expect:
+        query:
+          area: {type: circle, value: "6.9583, 50.9412", radius: 200 m}
+          entities: [{id: 0, name: pharmacy, type: nwr}]
+
+- id: RL-state-14
+  group: rl-state
+  turns:
+    - user: montre-moi Lisbonne sur la carte
+      expect: {query: empty, focus: true, results: none, language: fr}
+
+- id: RL-state-15
+  group: rl-state
+  turns:
+    - user: cafes within 100 m of a river in Siegburg
+      expect:
+        query:
+          area: {type: area, value: Siegburg}
+          entities: [{id: 0, name: cafe, type: nwr}, {id: 1, name: river, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 100 m}]
+    - user: toilets
+      expect:
+        uses: [new_query]
+        query: any
+        query_lacks: ["cafe", "river"]
+
+- id: RL-state-16
+  group: rl-state
+  turns:
+    - user: where can I find a bakery?
+      expect:
+        query: any
+        may_ask: true
+    - user: in Troisdorf
+      expect:
+        query: {area: {type: area, value: Troisdorf}, entities: [{id: 0, name: bakery, type: nwr}]}
+        summary: {pills: [bakery], place: Troisdorf}
+
+- id: RL-state-17
+  group: rl-state
+  turns:
+    - user: restaurants in Düren
+      expect:
+        query: {area: {type: area, value: Düren}, entities: [{id: 0, name: restaurant, type: nwr}]}
+    - user: do they have a bus stop at most 100 m away?
+      expect:
+        avoids: [decline]
+        query:
+          area: {type: area, value: Düren}
+          entities: [{id: 0, name: restaurant, type: nwr}, {id: 1, name: bus stop, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 100 m}]
+
+- id: RL-state-18
+  group: rl-state
+  turns:
+    - user: hotels in Köln
+      expect:
+        query: {area: {type: area, value: Köln}, entities: [{id: 0, name: hotel, type: nwr}]}
+    - user: and a tram stop right there, 80 m at most?
+      expect:
+        avoids: [decline]
+        query:
+          area: {type: area, value: Köln}
+          entities: [{id: 0, name: hotel, type: nwr}, {id: 1, name: tram stop, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 80 m}]
+
+- id: RL-state-19
+  group: rl-state
+  turns:
+    - user: a bakery within 5 m of a tram stop in Wesseling
+      expect:
+        query:
+          area: {type: area, value: Wesseling}
+          entities: [{id: 0, name: bakery, type: nwr}, {id: 1, name: tram stop, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 5 m}]
+    - user: okay, then what about pharmacies in Brühl
+      expect:
+        uses: [new_query]
+        query: {area: {type: area, value: Brühl}, entities: [{id: 0, name: pharmacy, type: nwr}]}
+        summary: {pills: [pharmacy], place: Brühl}
+
+- id: RL-state-20
+  group: rl-state
+  turns:
+    - user: cafes in Hürth
+      expect:
+        query: {area: {type: area, value: Hürth}, entities: [{id: 0, name: cafe, type: nwr}]}
+    - user: start over
+      expect:
+        query: empty
+        summary: {empty: true}
+
+- id: RL-state-21
+  group: rl-state
+  turns:
+    - user: bars within 100 m of a park in Köln
+      expect:
+        query:
+          area: {type: area, value: Köln}
+          entities: [{id: 0, name: bar, type: nwr}, {id: 1, name: park, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 100 m}]
+    - user: forget the bars, I only want the parks
+      expect:
+        query: {area: {type: area, value: Köln}, entities: [{id: 0, name: park, type: nwr}]}
+        summary: {pills: [park], place: "Köln|Cologne"}
+
+- id: RL-state-22
+  group: rl-state
+  turns:
+    - user: cafes in Wesseling
+      expect:
+        query: {area: {type: area, value: Wesseling}, entities: [{id: 0, name: cafe, type: nwr}]}
+    - user: only those within 150 m of a school
+      expect:
+        query:
+          area: {type: area, value: Wesseling}
+          entities: [{id: 0, name: cafe, type: nwr}, {id: 1, name: school, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 150 m}]
+    - user: no, 250 m
+      expect:
+        avoids: [new_query]
+        query:
+          area: {type: area, value: Wesseling}
+          entities: [{id: 0, name: cafe, type: nwr}, {id: 1, name: school, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 250 m}]
+    - user: go back to the earlier distance
+      expect:
+        avoids: [new_query]
+        query:
+          area: {type: area, value: Wesseling}
+          entities: [{id: 0, name: cafe, type: nwr}, {id: 1, name: school, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 150 m}]
+
+- id: RL-state-23
+  group: rl-state
+  turns:
+    - user: in Köln, a pharmacy that is 100 m or less from a bank and 150 m or less from a tram stop
+      expect:
+        query:
+          area: {type: area, value: Köln}
+          entities: [{id: 0, name: pharmacy, type: nwr}, {id: 1, name: bank, type: nwr}, {id: 2, name: tram stop, type: nwr}]
+          relations:
+            - {source: 0, target: 1, type: distance, value: 100 m}
+            - {source: 0, target: 2, type: distance, value: 150 m}
+    - user: drop the last condition
+      expect:
+        avoids: [new_query]
+        query:
+          area: {type: area, value: Köln}
+          entities: [{id: 0, name: pharmacy, type: nwr}, {id: 1, name: bank, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 100 m}]
+
+- id: RL-state-24
+  group: rl-state
+  turns:
+    - user: playgrounds in Troisdorf
+      expect:
+        query: {area: {type: area, value: Troisdorf}, entities: [{id: 0, name: playground, type: nwr}]}
+    - user: and how many are there?
+      expect:
+        avoids: [new_query]
+        query: unchanged
+        may_ask: true
+        reply_lacks: ["\\b(no|zero) playgrounds\\b"]
