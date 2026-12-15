@@ -6,3 +6,4 @@ goldstandard_testing_dataset.xlsx
 .idea/
 testset_results.*
 testset_gold.xlsx
+data/work/

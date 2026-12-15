@@ -136,3 +136,20 @@ def test_call_refuses_what_is_not_a_function_of_src_lib(bridge):
     for module, fn in (("src/lib/../../package.json", "x"), ("e2e/node/bridge.mjs", "x"), ("src/lib/units.ts", "nothing")):
         answer, _ = bridge.request("call", module=module, fn=fn, args=[])
         assert not answer["ok"] and answer["error"].startswith("call:"), (module, answer)
+
+
+def test_summary_and_search_result_ops_for_the_conversation_suite(bridge):
+    """The summary box (summaryOf) and what the next chat message carries about the last search."""
+    spot_query = {"area": {"type": "area", "value": "Bonn, Germany"}, "edges": [],
+                  "nodes": [{"id": 0, "name": "cafe", "display_name": "cafes", "type": "nwr", "filters": []}]}
+    chat_query = {"area": {"type": "area", "value": "Bonn"}, "relations": [],
+                  "entities": [{"id": 0, "name": "cafe", "type": "nwr", "properties": [{"name": "colour", "value": "red"}]}]}
+    answer, _ = bridge.request("summary", None, spotQuery=spot_query, chatQuery=chat_query)
+    assert answer["ok"] and answer["result"]["pills"] == ["cafes colour red"] and answer["result"]["place"] == "in Bonn"
+    assert answer["result"]["text"] == "Searching for (cafes colour red) in Bonn"
+    answer, _ = bridge.request("summary", None, spotQuery={**spot_query, "nodes": []}, chatQuery=None)
+    assert answer["result"]["text"] == ""
+    answer, _ = bridge.request("searchResult", None, data={"results": {"features": []}, "sets": {"distinct_sets": [], "stats": {}}})
+    assert answer["ok"] and answer["result"]["status"] == "empty" and answer["result"]["total"] == 0
+    answer, _ = bridge.request("searchError", None, status=413, body={"message": "areaExceedsLimit", "detail": "too big"})
+    assert answer["ok"] and answer["result"]["status"] == "refused"

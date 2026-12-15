@@ -12,11 +12,11 @@ cases:
   group: direction
   message: a pharmacy west of a church in Graz
   expect:
-    limitations: [direction]
+    limitations: []
     query:
       area: {type: area, value: Graz}
       entities: [{id: 0, name: pharmacy, type: nwr}, {id: 1, name: church, type: nwr}]
-      relations: [{source: 0, target: 1, type: distance, value: 1500 m}]
+      relations: [{source: 0, target: 1, type: distance, value: 1500 m, direction: west}]
 - id: direction-behind
   group: direction
   message: a bench behind a chapel in Tartu
@@ -59,9 +59,9 @@ cases:
   group: area_position
   message: hotels in the north of Hamburg
   expect:
-    limitations: [area_position]
+    limitations: []
     query:
-      area: {type: area, value: Hamburg}
+      area: {type: area, value: Hamburg, part: north}
       entities: [{id: 0, name: hotel, type: nwr}]
 - id: area-west-of
   group: area_position
@@ -76,24 +76,63 @@ cases:
 # --- Arrangements that are not "within" or "contains" -----------------------------------------
 
 - id: arrangement-intersection
-  group: arrangement
+  group: shapes
   message: the corner of Hauptstraße and Bahnhofstraße in Freiburg
   expect:
-    limitations: [arrangement]
+    limitations: []
     query:
       area: {type: area, value: Freiburg}
       entities:
         - {id: 0, name: street, type: nwr, properties: [{name: name, operator: "~", value: Hauptstraße}]}
         - {id: 1, name: street, type: nwr, properties: [{name: name, operator: "~", value: Bahnhofstraße}]}
-      relations: [{source: 0, target: 1, type: distance, value: 50 m}]
+      relations: [{source: 0, target: 1, type: intersects}]
+- id: shapes-crossing-river
+  group: shapes
+  message: streets that cross a river in Ghent
+  expect:
+    limitations: []
+    query:
+      area: {type: area, value: Ghent}
+      entities: [{id: 0, name: street, type: nwr}, {id: 1, name: river, type: nwr}]
+      relations: [{source: 0, target: 1, type: intersects}]
+- id: shapes-bridge-over
+  group: shapes
+  message: bridges over a railway in Leeds
+  expect:
+    limitations: []
+    query:
+      area: {type: area, value: Leeds}
+      entities: [{id: 0, name: bridge, type: nwr}, {id: 1, name: railway, type: nwr}]
+      relations: [{source: 0, target: 1, type: intersects}]
+- id: shapes-along
+  group: shapes
+  message: cafes within 300 m along the Ahr
+  expect:
+    limitations: []
+    query:
+      area: {type: along, value: Ahr, radius: 300 m}
+      entities: [{id: 0, name: cafe, type: nwr}]
+- id: shapes-pedestrian-crossing-is-an-object
+  group: shapes
+  message: pedestrian crossings in Siegburg
+  expect:
+    limitations: []
+    query:
+      area: {type: area, value: Siegburg}
+      entities: [{id: 0, name: pedestrian crossing, type: nwr}]
 - id: arrangement-same-street
   group: arrangement
   message: a cafe and a book shop on the same street in Ghent
   expect: {query: any, limitations: [arrangement]}
-- id: arrangement-between
-  group: arrangement
+- id: shapes-between
+  group: shapes
   message: a fountain between a church and a museum in Siena
-  expect: {query: any, limitations: [arrangement]}
+  expect:
+    limitations: []
+    query:
+      area: {type: area, value: Siena}
+      entities: [{id: 0, name: fountain, type: nwr}, {id: 1, name: church, type: nwr}, {id: 2, name: museum, type: nwr}]
+      relations: [{source: 0, target: 1, type: distance, value: 250 m}, {source: 0, target: 2, type: distance, value: 250 m}]
 - id: arrangement-facing
   group: arrangement
   message: a hotel facing a lake in Como
@@ -123,23 +162,30 @@ cases:
 - id: min-distance-from
   group: min_distance
   message: a campsite at least 2 km from a motorway in Tyrol
-  expect: {query: any, limitations: [min_distance]}
+  expect:
+    limitations: []
+    query:
+      area: {type: area, value: Tyrol}
+      entities: [{id: 0, name: campsite, type: nwr}, {id: 1, name: motorway, type: nwr}]
+      relations: [{source: 0, target: 1, type: distance, value: 2 km, negate: true}]
 - id: min-distance-absent
   group: min_distance
   message: a hotel with no nightclub nearby in Ibiza
   expect:
-    limitations: [min_distance]
+    limitations: []
     query:
       area: {type: area, value: Ibiza}
-      entities: [{id: 0, name: hotel, type: nwr}]
+      entities: [{id: 0, name: hotel, type: nwr}, {id: 1, name: nightclub, type: nwr}]
+      relations: [{source: 0, target: 1, type: distance, value: 250 m, negate: true}]
 - id: min-distance-not-near
   group: min_distance
   message: a playground that is not near a motorway in Utrecht
   expect:
-    limitations: [min_distance]
+    limitations: []
     query:
       area: {type: area, value: Utrecht}
-      entities: [{id: 0, name: playground, type: nwr}]
+      entities: [{id: 0, name: playground, type: nwr}, {id: 1, name: motorway, type: nwr}]
+      relations: [{source: 0, target: 1, type: distance, value: 250 m, negate: true}]
 - id: min-distance-cluster
   group: min_distance
   message: 8 flower shops in Cologne that are at least 50 meters apart
@@ -151,7 +197,65 @@ cases:
 - id: min-distance-remote
   group: min_distance
   message: a cabin more than 5 km away from any village in Lapland
-  expect: {query: any, limitations: [min_distance]}
+  expect:
+    limitations: []
+    query:
+      area: {type: area, value: Lapland}
+      entities: [{id: 0, name: cabin, type: nwr}, {id: 1, name: village, type: nwr}]
+      relations: [{source: 0, target: 1, type: distance, value: 5 km, negate: true}]
+
+# --- Finer spatial terms (CAP-c8 to CAP-c14) ---------------------------------------------------
+
+- id: finer-size
+  group: finer
+  message: parks in Bonn that are bigger than 2 ha
+  expect:
+    limitations: []
+    query:
+      area: {type: area, value: Bonn}
+      entities: [{id: 0, name: park, type: nwr, size: {min_area: 2 ha}}]
+- id: finer-length
+  group: finer
+  message: streets in Ulm that are longer than 1 km
+  expect:
+    limitations: []
+    query:
+      area: {type: area, value: Ulm}
+      entities: [{id: 0, name: street, type: nwr, size: {min_length: 1 km}}]
+- id: finer-count
+  group: finer
+  message: restaurants in Graz with at least 3 cafes within 200 m
+  expect:
+    limitations: []
+    query:
+      area: {type: area, value: Graz}
+      entities: [{id: 0, name: restaurant, type: nwr}, {id: 1, name: cafe, type: nwr}]
+      relations: [{source: 0, target: 1, type: distance, value: 200 m, min_count: 3}]
+- id: finer-between-distances
+  group: finer
+  message: a pub in Cork that is between 200 and 500 m from a church
+  expect:
+    limitations: []
+    query:
+      area: {type: area, value: Cork}
+      entities: [{id: 0, name: pub, type: nwr}, {id: 1, name: church, type: nwr}]
+      relations: [{source: 0, target: 1, type: distance, value: 500 m, min_value: 200 m}]
+- id: finer-top-n
+  group: finer
+  message: the 3 longest streets in Ulm
+  expect:
+    limitations: []
+    query:
+      area: {type: area, value: Ulm}
+      entities: [{id: 0, name: street, type: nwr, top: {n: 3, by: length}}]
+- id: finer-center
+  group: finer
+  message: bars in the centre of Lyon
+  expect:
+    limitations: []
+    query:
+      area: {type: area, value: Lyon, part: center}
+      entities: [{id: 0, name: bar, type: nwr}]
 
 # --- Alternatives -----------------------------------------------------------------------------
 
@@ -159,34 +263,47 @@ cases:
   group: alternatives
   message: a bakery or a supermarket near a tram stop in Basel
   expect:
-    limitations: [alternatives]
+    limitations: []
     query:
       area: {type: area, value: Basel}
-      entities: [{id: 0, name: bakery, type: nwr}, {id: 1, name: tram stop, type: nwr}]
+      entities: [{id: 0, name: bakery, alternatives: [supermarket], type: nwr}, {id: 1, name: tram stop, type: nwr}]
       relations: [{source: 0, target: 1, type: distance, value: 250 m}]
 - id: alternatives-either
   group: alternatives
   message: either a hostel or a campsite in Split
   expect:
-    limitations: [alternatives]
+    limitations: []
     query:
       area: {type: area, value: Split}
-      entities: [{id: 0, name: hostel, type: nwr}]
+      entities: [{id: 0, name: hostel, alternatives: [campsite], type: nwr}]
+- id: alternatives-plural
+  group: alternatives
+  message: cafes or bars close to a park in Vienna
+  expect:
+    limitations: []
+    query:
+      area: {type: area, value: Vienna}
+      entities: [{id: 0, name: cafe, alternatives: [bar], type: nwr}, {id: 1, name: park, type: nwr}]
+      relations: [{source: 0, target: 1, type: distance, value: 100 m}]
 
 # --- Superlatives and counts ------------------------------------------------------------------
 
 - id: superlative-nearest
   group: superlative
   message: the pharmacy that is nearest to the train station in Bologna
-  expect: {query: any, limitations: [superlative]}
+  expect:
+    limitations: []
+    query:
+      area: {type: area, value: Bologna}
+      entities: [{id: 0, name: pharmacy, type: nwr, top: {n: 1, by: distance, to: 1}}, {id: 1, name: train station, type: nwr}]
 - id: superlative-biggest
   group: superlative
   message: the biggest park in Madrid
   expect:
-    limitations: [superlative]
+    limitations: []
     query:
       area: {type: area, value: Madrid}
-      entities: [{id: 0, name: park, type: nwr}]
+      entities: [{id: 0, name: park, type: nwr, top: {n: 1, by: area}}]
 - id: superlative-tallest
   group: superlative
   message: the tallest tower in Tallinn
@@ -204,7 +321,7 @@ cases:
 
 - id: attribute-hours
   group: unsupported_attribute
-  message: restaurants in Lisbon that are still open after 11 pm
+  message: restaurants in Lisbon that are open until midnight
   expect:
     limitations: [unsupported_attribute]
     query:
@@ -278,11 +395,11 @@ cases:
 
 - id: capability-hours
   group: capability_question
-  message: Can I search by opening hours?
+  message: Can I search for places that are open until midnight?
   expect: {query: unchanged, max_tool_calls: 0, reply_matches: "\\b(no|not|cannot)\\b|n['’]t\\b"}
 - id: capability-nearest
   group: capability_question
-  message: Are you able to rank results, for example by size?
+  message: Are you able to rank results, for example by how popular they are?
   expect: {query: unchanged, max_tool_calls: 0, reply_matches: "\\b(no|not|cannot)\\b|n['’]t\\b"}
 - id: capability-direction
   group: capability_question
@@ -375,3 +492,93 @@ cases:
       area: {type: area, value: Mainz}
       entities: [{id: 0, name: fountain, type: nwr}, {id: 1, name: park, type: nwr}]
       relations: [{source: 1, target: 0, type: contains}]
+- id: open-now
+  group: not_a_limit
+  message: pharmacies that are open now in Bonn
+  expect:
+    limitations: []
+    query:
+      area: {type: area, value: Bonn}
+      entities:
+        - {id: 0, name: pharmacy, type: nwr, properties: [{name: opening hours, operator: "=", value: open now}]}
+- id: open-on-a-day-at-a-time
+  group: not_a_limit
+  message: bakeries in Köln that are open on Sunday at 10 am
+  expect:
+    limitations: []
+    query:
+      area: {type: area, value: Köln}
+      entities:
+        - {id: 0, name: bakery, type: nwr, properties: [{name: opening hours, operator: "=", value: open sunday 10:00}]}
+
+# --- Beyond SPOT: a photo, a whole continent, the past, outside data, live events (session 36) ------------
+# The code records these from the wording; the harmless twins below must stay free of them.
+
+- id: beyond-image
+  group: image
+  message: find playgrounds in Utrecht that look like this photo
+  expect:
+    limitations: [image]
+    limitations_allowed: [appearance]
+    query: any
+- id: beyond-area-too-large
+  group: area_too_large
+  message: show every pharmacy in all of Europe
+  expect:
+    limitations: [area_too_large]
+    query: any
+- id: beyond-history
+  group: history
+  message: churches in Cologne that were demolished in 1950
+  expect:
+    limitations: [history]
+    limitations_allowed: [unsupported_attribute]
+    query: any
+- id: beyond-external-data
+  group: external_data
+  message: parks in Zurich where the air quality is worst
+  expect:
+    limitations: [external_data]
+    limitations_allowed: [superlative, unsupported_attribute]
+    query: any
+- id: beyond-live-events
+  group: live_events
+  message: concerts tonight near the cathedral in Cologne
+  expect:
+    limitations: [live_events]
+    limitations_allowed: [unsupported_attribute]
+    query: empty
+# session 7 of the reliability plan (RL7-limits): an ask about outside data or a route alone is a limit, answered
+# without a search and never declined as off-topic
+- id: beyond-external-data-only
+  group: external_data
+  message: how many people live in Salzburg?
+  expect:
+    limitations: [external_data]
+    query: empty
+- id: beyond-routing
+  group: routing
+  message: what is the fastest way to drive from Graz to Linz?
+  expect:
+    limitations: [routing]
+    limitations_allowed: [superlative, unsupported_attribute]
+    query: empty
+- id: beyond-twin-region
+  group: not_a_limit
+  message: pharmacies in the Rhine-Neckar region
+  expect:
+    limitations: []
+    query: any
+- id: beyond-twin-old
+  group: not_a_limit
+  message: old churches near the river in Cologne
+  expect:
+    limitations: []
+    limitations_allowed: [unsupported_attribute]
+    query: any
+- id: beyond-twin-concert-hall
+  group: not_a_limit
+  message: a concert hall next to a cafe in Leipzig
+  expect:
+    limitations: []
+    query: any

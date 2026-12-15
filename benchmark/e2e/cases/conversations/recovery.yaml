@@ -1,0 +1,174 @@
+cases:
+- id: rc-01
+  group: recovery
+  turns:
+    - user: a cafe within 20 m of a pharmacy in Hürth
+      expect:
+        query:
+          area: {type: area, value: Hürth}
+          entities: [{id: 0, name: cafe, type: nwr}, {id: 1, name: pharmacy, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 20 m}]
+    - user: I see nothing on the map. let it be 300 m
+      expect:
+        avoids: [new_query]
+        query:
+          area: {type: area, value: Hürth}
+          entities: [{id: 0, name: cafe, type: nwr}, {id: 1, name: pharmacy, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 300 m}]
+
+- id: rc-02
+  group: recovery
+  turns:
+    - user: a hotel within 100 m of a fuel station in Wesseling
+      expect:
+        query:
+          area: {type: area, value: Wesseling}
+          entities: [{id: 0, name: hotel, type: nwr}, {id: 1, name: fuel station, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 100 m}]
+    - user: the map is empty. try Köln instead
+      expect:
+        avoids: [new_query]
+        query:
+          area: {type: area, value: Köln}
+          entities: [{id: 0, name: hotel, type: nwr}, {id: 1, name: fuel station, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 100 m}]
+        summary: {pills: [hotel, fuel station], place: "Köln|Cologne"}
+
+- id: rc-03
+  group: recovery
+  turns:
+    - user: vegan restaurants with outdoor seating and wifi in Bad Honnef
+      expect:
+        query:
+          area: {type: area, value: Bad Honnef}
+          entities: [{id: 0, name: restaurant, type: nwr, properties: [{name: vegan}, {name: outdoor seating}, {name: wi-fi}]}]
+    - user: I see nothing on the map, relax it a bit and skip the wifi
+      expect:
+        avoids: [new_query]
+        query:
+          area: {type: area, value: Bad Honnef}
+          entities: [{id: 0, name: restaurant, type: nwr, properties: [{name: vegan}, {name: outdoor seating}]}]
+
+- id: rc-04
+  group: recovery
+  turns:
+    - user: bakeries within 50 m of a church in Euskirchen
+      expect:
+        query:
+          area: {type: area, value: Euskirchen}
+          entities: [{id: 0, name: bakery, type: nwr}, {id: 1, name: church, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 50 m}]
+    - user: nothing came up. ok, pharmacies in Düren then
+      expect:
+        uses: [new_query]
+        query: {area: {type: area, value: Düren}, entities: [{id: 0, name: pharmacy, type: nwr}]}
+        summary: {pills: [pharmacy], place: Düren}
+
+- id: rc-05
+  group: recovery
+  turns:
+    - user: libraries around here
+      expect:
+        query: {area: {type: bbox}, entities: [{id: 0, name: library, type: nwr}]}
+    - user: nothing in this part of the map, look in all of Bonn
+      expect:
+        avoids: [new_query]
+        query: {area: {type: area, value: Bonn}, entities: [{id: 0, name: library, type: nwr}]}
+
+- id: rc-06
+  group: recovery
+  turns:
+    - user: a hotel within 50 m of a museum and within 50 m of a fuel station in Monschau
+      expect:
+        query:
+          area: {type: area, value: Monschau}
+          entities: [{id: 0, name: hotel, type: nwr}, {id: 1, name: museum, type: nwr}, {id: 2, name: fuel station, type: nwr}]
+          relations:
+            - {source: 0, target: 1, type: distance, value: 50 m}
+            - {source: 0, target: 2, type: distance, value: 50 m}
+    - user: empty result. forget the fuel station
+      expect:
+        avoids: [new_query]
+        query:
+          area: {type: area, value: Monschau}
+          entities: [{id: 0, name: hotel, type: nwr}, {id: 1, name: museum, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 50 m}]
+
+- id: rc-07
+  group: recovery
+  turns:
+    - user: toilets within 30 m of a bench in Kerpen
+      expect:
+        query:
+          area: {type: area, value: Kerpen}
+          entities: [{id: 0, name: toilets, type: nwr}, {id: 1, name: bench, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 30 m}]
+    - user: no results. use Bergisch Gladbach and 150 m
+      expect:
+        avoids: [new_query]
+        query:
+          area: {type: area, value: Bergisch Gladbach}
+          entities: [{id: 0, name: toilets, type: nwr}, {id: 1, name: bench, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 150 m}]
+
+- id: rc-08
+  group: recovery
+  turns:
+    - user: a school within 100 m of a charging station in Veles
+      expect:
+        query:
+          area: {type: area, value: Veles}
+          entities: [{id: 0, name: school, type: nwr}, {id: 1, name: charging station, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 100 m}]
+    - user: it came back empty. how exactly do you read 'within'?
+      expect:
+        query: unchanged
+        results: none
+    - user: ok then raise it to 600 m
+      expect:
+        avoids: [new_query]
+        query:
+          area: {type: area, value: Veles}
+          entities: [{id: 0, name: school, type: nwr}, {id: 1, name: charging station, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 600 m}]
+
+- id: rc-09
+  group: recovery
+  turns:
+    - user: tram stops within 100 m of a fuel station in Leverkusen
+      expect:
+        query:
+          area: {type: area, value: Leverkusen}
+          entities: [{id: 0, name: tram stop, type: nwr}, {id: 1, name: fuel station, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 100 m}]
+    - user: nothing. looser please, 400 m
+      expect:
+        avoids: [new_query]
+        query:
+          area: {type: area, value: Leverkusen}
+          entities: [{id: 0, name: tram stop, type: nwr}, {id: 1, name: fuel station, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 400 m}]
+    - user: still thin. what about only in Köln
+      expect:
+        avoids: [new_query]
+        query:
+          area: {type: area, value: Köln}
+          entities: [{id: 0, name: tram stop, type: nwr}, {id: 1, name: fuel station, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 400 m}]
+
+- id: rc-10
+  group: recovery
+  turns:
+    - user: bars with outdoor seating within 50 m of a church in Düren
+      expect:
+        query:
+          area: {type: area, value: Düren}
+          entities: [{id: 0, name: bar, type: nwr, properties: [{name: outdoor seating}]}, {id: 1, name: church, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 50 m}]
+    - user: I can't see any on the map, take away the outdoor seating
+      expect:
+        avoids: [new_query]
+        query:
+          area: {type: area, value: Düren}
+          entities: [{id: 0, name: bar, type: nwr}, {id: 1, name: church, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 50 m}]
