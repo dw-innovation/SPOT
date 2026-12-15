@@ -1,10 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 
+import { errorReport } from "@/lib/apiErrors";
 import {
   fetchNLToSpotQueryTransformation,
   validateSpotQuery,
 } from "@/lib/apiServices";
+import { candidateOptions } from "@/lib/interface36";
+import { searchBox } from "@/lib/mapBounds";
 import useChatStore from "@/stores/useChatStore";
 import useGlobalStore from "@/stores/useGlobalStore";
 import useMapStore from "@/stores/useMapStore";
@@ -44,17 +47,13 @@ const NaturalLanguageTransformationStep = () => {
           setSpotQuery(spotQuery);
           // Only the chat API returns a history; it starts a new chat.
           if (data.history) {
-            setChat(data.history, data.query);
+            setChat(data.history, data.query, null, data.model);
+            useChatStore.getState().setCandidates(candidateOptions(data.tag_candidates));
           } else {
             resetChat();
           }
           if (spotQuery.area.type === "bbox") {
-            setSearchAreaBBox([
-              bounds[0][1],
-              bounds[0][0],
-              bounds[1][1],
-              bounds[1][0],
-            ]);
+            setSearchAreaBBox(searchBox(bounds));
           }
           nextStep();
         })
@@ -69,6 +68,7 @@ const NaturalLanguageTransformationStep = () => {
   }, [
     isSuccess,
     data,
+    naturalLanguageSentence,
     setSpotQuery,
     setChat,
     resetChat,
@@ -81,12 +81,8 @@ const NaturalLanguageTransformationStep = () => {
 
   useEffect(() => {
     if (isError && error) {
-      if (typeof error === "object" && error !== null && "message" in error) {
-        const err = error as { message: string; stack?: string };
-        setErrorType(err.message, { stack: err.stack });
-      } else {
-        setErrorType("An unexpected error occurred");
-      }
+      const { type, details } = errorReport(error);
+      setErrorType(type, details);
 
       setSearchActive(false);
       toggleDialog("error");

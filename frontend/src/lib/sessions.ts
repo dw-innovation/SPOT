@@ -3,12 +3,14 @@ import useMapStore from "@/stores/useMapStore";
 import useSpotQueryStore from "@/stores/useSpotQueryStore";
 import useStreetViewStore from "@/stores/useStreetViewStore";
 
+import { ApiError, readApiError } from "./apiErrors";
 import { fetchOSMData } from "./apiServices";
+import { searchBox } from "./mapBounds";
 import { setResults } from "./utils";
 
 const convertAreaToBbox = (bounds: [number, number][]): { type: "bbox"; bbox: number[] } => ({
   type: "bbox",
-  bbox: [bounds[0][1], bounds[0][0], bounds[1][1], bounds[1][0]],
+  bbox: searchBox(bounds),
 });
 
 export const saveSession = async (
@@ -49,7 +51,14 @@ export const saveSession = async (
     body: JSON.stringify({ data: combinedStoreData }),
   });
 
-  const result = await response.json();
+  // A failed save must not hand out a ".../undefined" link as if it worked.
+  if (!response.ok) {
+    throw await readApiError(response, "sessionNotSaved");
+  }
+  const result = await response.json().catch(() => undefined);
+  if (typeof result?.id !== "string" || !result.id) {
+    throw new ApiError({ errorType: "sessionNotSaved", status: response.status });
+  }
   return `${window.location.origin}/${result.id}`;
 };
 
@@ -70,11 +79,11 @@ export const loadSession = async (sessionData: Record<string, any>) => {
   toggleDialog("queryOSM");
   toggleDialog("loadSession", false);
 
-  const spotQuery = useSpotQueryStore.getState().spotQuery;
+  const { spotQuery, naturalLanguageSentence } = useSpotQueryStore.getState();
 
-  await fetchOSMData({ spotQuery }).then((data) => {
+  await fetchOSMData({ spotQuery, prompt: naturalLanguageSentence }).then((data) => {
     if (data) {
-      setResults(data);
+      setResults(data, spotQuery.area);
       toggleDialog("queryOSM", false);
     }
   });

@@ -55,6 +55,7 @@ const LayerItem = ({ value, name }: Props) => {
             ref={triggerRef}
             onClick={() => handleLayerItemClick(value)}
             className="h-10 aspect-square"
+            aria-label={`Base map: ${value}`}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img

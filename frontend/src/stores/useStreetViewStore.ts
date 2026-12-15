@@ -7,7 +7,7 @@ const useStreetViewStore = create<StreetViewStoreInterface>((set) => ({
   showStreetView: false,
   toggleStreetView: (newState) =>
     set((state) => ({
-      showStreetView: newState || !state.showStreetView,
+      showStreetView: newState ?? !state.showStreetView,
     })),
   streetViewProvider: "google",
   streetViewCoordinates: { lat: 0, lng: 0 },
