@@ -14,6 +14,8 @@ export interface NominatimPlace {
   addresstype: string;
   name: string;
   display_name: string;
+  /** With `addressdetails=1`: the address parts, smallest first, and `country`, `country_code`. */
+  address?: Record<string, string>;
   boundingbox: string[];
   /** Nominatim also returns Point and LineString results, not only areas. */
   geojson: Geometry;
