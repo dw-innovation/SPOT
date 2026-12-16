@@ -1,6 +1,6 @@
 """The OSM query as a module of the API: `POST /validate-spot-query`, `/get-pg-query` and `/run-spot-query`.
 
-The paths, the request bodies, the answers and the error bodies are the old service's (`apis/osmquery/app/app.py`, a
+The paths, the request bodies, the answers and the error bodies are the old service's (`app.py` of the query service, a
 Flask application); what changed is where they live. The routes are plain (sync) functions that FastAPI runs in its
 thread pool, one request per thread, each inside `request_state.scope()` (the old `flask.g`). The service token is the
 API's one middleware and `/health` is the API's, with the check `database` that this module adds. The speed logic, the

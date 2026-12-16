@@ -62,6 +62,11 @@ class QueryModule:
             main.check_env_vars()
         except EnvironmentError as exc:
             return [str(exc)]
+        from .lib.database import pool_maximum
+        try:
+            pool_maximum()
+        except ValueError as exc:
+            return [str(exc)]
         return []
 
     def mount(self, app: FastAPI, ctx) -> None:

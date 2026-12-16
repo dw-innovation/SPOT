@@ -480,7 +480,7 @@ def command(args, settings, stack_env, commits) -> int:
     if action == "measure":
         meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
         chat = conversations.chat_modules(settings)
-        from spot_chat.coverage import missing_parts
+        from spot_api.chat.coverage import missing_parts
         del chat
         summary = measure([r for r in rows if r["group"] == "real-unlabelled"], meta, missing_parts)
         (folder / "measure.json").write_text(json.dumps(summary, indent=1, ensure_ascii=False))

@@ -80,24 +80,25 @@ def split_of(case_id: str) -> str:
 # --------------------------------------------------------------------------- #
 
 def chatbot_dir(settings: Settings) -> Path:
-    return Path(os.getenv("SPOT_CHATBOT_DIR", settings.root.parent / "Spot-Chatbot"))
+    return Path(os.getenv("SPOT_CHATBOT_DIR", settings.root / "api" / "tools" / "chat"))
 
 
 _CHAT = None
 
 
 def chat_modules(settings: Settings | None = None) -> SimpleNamespace:
-    """`testsets.cases` (parse_expect, check, Observed) and `spot_chat.query`, from the chat's checkout."""
+    """`testsets.cases` (parse_expect, check, Observed) and `spot_api.chat.query`, from the chat's scripts (api/tools/chat)."""
     global _CHAT
     if _CHAT is None:
         folder = chatbot_dir(settings or SimpleNamespace(root=E2E_DIR.parent.parent))
         if str(folder) not in sys.path:
             sys.path.insert(0, str(folder))
         try:
-            from spot_chat import descriptors, query  # noqa: F401
+            import _path  # noqa: F401  (the scripts' own: puts api/ on the import path, for spot_api)
+            from spot_api.chat import descriptors, query  # noqa: F401
             from testsets import cases as chat_cases
         except ImportError as error:   # pragma: no cover - the environment lacks the chat's requirements
-            raise SuiteError(f"the chat's checkout at {folder} cannot be imported ({error}); run through "
+            raise SuiteError(f"the chat's scripts at {folder} cannot be imported ({error}); run through "
                              f"`uv run --with-requirements {folder}/requirements.txt python -m e2e conversations`")
         _CHAT = SimpleNamespace(cases=chat_cases, query=query, folder=folder, descriptors=descriptors)
     return _CHAT

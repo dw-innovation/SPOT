@@ -38,7 +38,7 @@ from pathlib import Path
 
 import pandas as pd
 
-ROOT = Path(os.environ.get("SPOT_CHATBOT_DIR") or Path(__file__).resolve().parents[2] / "Spot-Chatbot")   # the chat checkout (data/work, spot_chat)
+ROOT = Path(os.environ.get("SPOT_CHATBOT_DIR") or Path(__file__).resolve().parents[2] / "api" / "tools" / "chat")   # the chat scripts (data/work, spot_api.chat)
 WORK = ROOT / "data" / "work" / "bundles"
 CHANGES_XLSX = WORK / "changes.xlsx"
 BASE_SHEET = WORK / "base.xlsx"

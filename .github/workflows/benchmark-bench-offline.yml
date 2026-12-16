@@ -24,8 +24,8 @@ jobs:
     timeout-minutes: 30
     env:
       LODESTAR_ROOT: ${{ github.workspace }}
-      # the chat's code, which the e2e harness's conversation tests import (the bench looked for it beside this one)
-      SPOT_CHATBOT_DIR: ${{ github.workspace }}/apis/chatapi
+      # the chat's scripts, which the e2e harness's conversation tests import (they import spot_api.chat from api/)
+      SPOT_CHATBOT_DIR: ${{ github.workspace }}/api/tools/chat
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4, pinned by commit
 

@@ -2,7 +2,7 @@
 variable; the defaults match the e2e harness (`e2e/config.py`) and the local stack (`e2e/stack.sh`).
 
     LODESTAR_ROOT        the folder with the service checkouts      (default: this repository's parent)
-    SPOT_CHATBOT_DIR     the chat repository (its .env gives LLM_*; it runs the chat's official predictions)
+    SPOT_CHATBOT_DIR     the chat's scripts (api/tools/chat: evaluate.py, its .env gives LLM_*; they run the chat's official predictions)
     LODESTAR_WORK        data and outputs                           (default: $SPOT_CHATBOT_DIR/data/work)
     BENCH_GOLD           the official gold sheet (.xlsx)            (default: $SPOT_CHATBOT_DIR/data/goldstandard_testing_dataset.xlsx)
     BENCH_GOLD_SHEET     its sheet                                  (default: descriptor_updates_13052026)
@@ -42,7 +42,7 @@ class BenchSettings:
     workers: int = 4
 
     def __post_init__(self) -> None:
-        self.chatbot = self.chatbot or Path(_env("SPOT_CHATBOT_DIR", self.root.parent / "Spot-Chatbot"))
+        self.chatbot = self.chatbot or Path(_env("SPOT_CHATBOT_DIR", self.root / "api" / "tools" / "chat"))
         self.work = self.work or Path(_env("LODESTAR_WORK", self.chatbot / "data" / "work"))
         self.gold = self.gold or Path(_env("BENCH_GOLD", self.chatbot / "data" / "goldstandard_testing_dataset.xlsx"))
         self.gold_sheet = self.gold_sheet or _env("BENCH_GOLD_SHEET", "descriptor_updates_13052026")

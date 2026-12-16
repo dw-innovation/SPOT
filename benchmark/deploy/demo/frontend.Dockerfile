@@ -23,6 +23,10 @@ ENV NEXT_PUBLIC_PMTILES_URL=$NEXT_PUBLIC_PMTILES_URL NEXT_PUBLIC_API_BASE_URL=$N
     NEXT_PUBLIC_ENVIRONMENT=$NEXT_PUBLIC_ENVIRONMENT NEXT_PUBLIC_VERSION=$NEXT_PUBLIC_VERSION \
     NEXT_PUBLIC_PROTOMAPS_FLAVOR=$NEXT_PUBLIC_PROTOMAPS_FLAVOR NEXT_PUBLIC_PROTOMAPS_LANG=$NEXT_PUBLIC_PROTOMAPS_LANG \
     NEXT_PUBLIC_REPORT_URL=$NEXT_PUBLIC_REPORT_URL NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL
+# The address of the one API, fixed at build time (the rewrite of /api/* in next.config.js is made by `next build`): every /api/* path
+# but next-auth's /api/auth/* goes to it. The API is the service `api` of the demo's compose.
+ARG SPOT_API_URL=http://api:8080
+ENV SPOT_API_URL=$SPOT_API_URL
 RUN pnpm build
 
 FROM node:22.21.1-slim

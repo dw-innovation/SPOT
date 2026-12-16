@@ -22,7 +22,7 @@ from pathlib import Path
 
 from .sheet import bundles, index_rows, read_sheet
 
-ROOT = Path(os.environ.get("SPOT_CHATBOT_DIR") or Path(__file__).resolve().parents[2] / "Spot-Chatbot")   # the chat checkout (data/work, spot_chat)
+ROOT = Path(os.environ.get("SPOT_CHATBOT_DIR") or Path(__file__).resolve().parents[2] / "api" / "tools" / "chat")   # the chat scripts (data/work, spot_api.chat)
 HOME = Path(os.environ.get("SPOT_REPOS_DIR", ROOT.parent))   # the folder with the sibling checkouts
 WORK = ROOT / "data" / "work" / "bundles"
 LIVE_URL = "https://tags.findthatspot.io/api/search"

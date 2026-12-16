@@ -1,18 +1,20 @@
 name: Tests (api)
 
-# The one API's own tests. They need no network, model or database. Each old service's suite is run against the
-# API by api/tests/legacy/run.py (one pytest process per service), as the services move in.
+# The one API's own tests. They need no network, model or database. Each old service's suite lives in
+# api/tests/legacy/<service>/ and is run against the API by api/tests/legacy/run.py (one pytest process per service).
+# The tag list (api/data/tagsearch/datasets/SPOT_OSM-tag-bundles.csv, the one list of SPOT) is checked row by row and the
+# index file against it; a pull request gets a summary of the bundles it adds, removes or alters.
 
 on:
   push:
-    paths: ['api/**', 'apis/osmtagsearch/**', 'apis/osmquery/**', 'apis/kid2-spot-central-nlp-api/**', 'apis/chatapi/**', '.github/workflows/api-tests.yml',
+    paths: ['api/**', '.github/workflows/api-tests.yml',
             # what the website's routes in the API must match (spot_api.web's tests read them)
             'frontend/package.json', 'frontend/pnpm-lock.yaml', 'frontend/next.config.js', 'frontend/src/app/api/**',
             'frontend/src/lib/auth.ts', 'frontend/src/lib/consent.ts', 'frontend/src/lib/interface36.ts',
             'frontend/src/lib/diskLimit.ts', 'frontend/src/lib/db.ts']
     branches: [main, staging]
   pull_request:
-    paths: ['api/**', 'apis/osmtagsearch/**', 'apis/osmquery/**', 'apis/kid2-spot-central-nlp-api/**', 'apis/chatapi/**', '.github/workflows/api-tests.yml',
+    paths: ['api/**', '.github/workflows/api-tests.yml',
             # what the website's routes in the API must match (spot_api.web's tests read them)
             'frontend/package.json', 'frontend/pnpm-lock.yaml', 'frontend/next.config.js', 'frontend/src/app/api/**',
             'frontend/src/lib/auth.ts', 'frontend/src/lib/consent.ts', 'frontend/src/lib/interface36.ts',
@@ -44,6 +46,15 @@ jobs:
 
       - name: The tag list passes its checks and the index file is not stale
         run: python -m spot_api.tagsearch.bundle_sheet --check
+
+      - name: What this pull request changes in the tag list
+        if: github.event_name == 'pull_request' && always()
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_REF"
+          git show "FETCH_HEAD:api/data/tagsearch/datasets/SPOT_OSM-tag-bundles.csv" > "$RUNNER_TEMP/base.csv" 2>/dev/null || : > "$RUNNER_TEMP/base.csv"
+          python -m spot_api.tagsearch.bundle_sheet --changes "$RUNNER_TEMP/base.csv" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Test
         run: |

@@ -4,7 +4,7 @@ import pandas as pd
 
 from bundle_lab import changes, properties
 from bundle_lab.sheet import Bundle
-from spot_chat.descriptors import _property_spec
+from spot_api.chat.descriptors import _property_spec
 
 SHEET = pd.DataFrame([
     {"index": "aaaa-1", "descriptors": "lift|elevator", "area/point": "point", "core/prop": "prop",

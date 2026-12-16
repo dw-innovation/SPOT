@@ -1,20 +1,19 @@
 #!/usr/bin/env bash
-# Builds every image of the demo and its monitor from the `lodestar` checkouts, on this machine, for x86-64:
-#   deploy/build.sh [service ...]      services: tagsearch osmquery nlp chat frontend analytics monitor gate (default: all)
-# Each image is tagged spot-demo/<service>:<short sha of its repository's HEAD>; the tags are written to
+# Builds every image of the demo and its monitor from this repository's folders, on this machine, for x86-64:
+#   deploy/build.sh [service ...]      services: api frontend analytics monitor gate (default: all)
+# Each image is tagged spot-demo/<service>:<short sha of the repository's HEAD>; the tags are written to
 # deploy/images.env (git-ignored), which compose.yaml and the monitor's compose read as TAG_<SERVICE>. A checkout with
 # changes to tracked files is refused: an image is the commit it says. Then `deploy/save-images.sh` writes the tarballs.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BENCH="$(cd "$HERE/.." && pwd)"
-ROOT="${LODESTAR_ROOT:-$(cd "$BENCH/.." && pwd)}"
-CHAT="${SPOT_CHATBOT_DIR:-$(cd "$ROOT/../Spot-Chatbot" && pwd)}"
+ROOT="${LODESTAR_ROOT:-$(cd "$BENCH/.." && pwd)}"   # the repository's root
 export COMPOSE_BAKE=false DOCKER_BUILDKIT=1
 
-declare -A REPO=([tagsearch]="$ROOT/kid2-spot-osm-tag-search-api" [osmquery]="$ROOT/kid2-spot-osm-query-api"
-                 [nlp]="$ROOT/kid2-spot-central-nlp-api" [chat]="$CHAT" [frontend]="$ROOT/kid2-spot-frontend"
-                 [analytics]="$ROOT/kid2-spot-analytics" [monitor]="$BENCH" [gate]="$BENCH")
-ALL=(tagsearch osmquery nlp chat frontend analytics monitor gate)
+# the folder each image is built from (api/ has its own Dockerfile; the folders' own state decides the tag, the repository's HEAD)
+declare -A REPO=([api]="$ROOT/api" [frontend]="$ROOT/frontend"
+                 [analytics]="$ROOT/analytics" [monitor]="$BENCH" [gate]="$BENCH")
+ALL=(api frontend analytics monitor gate)
 WANT=("$@"); [[ ${#WANT[@]} -gt 0 ]] || WANT=("${ALL[@]}")
 
 # Where outbound IPv6 hangs, the package hosts are pinned to their IPv4 addresses for the builds (as e2e/stack.sh does).
@@ -36,7 +35,7 @@ for svc in "${WANT[@]}"; do
   case "$svc" in
     frontend)  docker build --network host "${ADD_HOSTS[@]}" -f "$HERE/demo/frontend.Dockerfile" -t "$tag" "$repo" ;;
     analytics) docker build --network host "${ADD_HOSTS[@]}" -f "$HERE/demo/analytics.Dockerfile" -t "$tag" "$repo" ;;
-    monitor)   docker build --network host "${ADD_HOSTS[@]}" -f "$HERE/monitor/Dockerfile" --build-context "frontend=$ROOT/kid2-spot-frontend" -t "$tag" "$repo" ;;
+    monitor)   docker build --network host "${ADD_HOSTS[@]}" -f "$HERE/monitor/Dockerfile" --build-context "frontend=$ROOT/frontend" -t "$tag" "$repo" ;;
     gate)      docker build --network host -t "$tag" "$HERE/gate" ;;
     *)         docker build --network host "${ADD_HOSTS[@]}" -t "$tag" "$repo" ;;
   esac

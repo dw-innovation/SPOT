@@ -115,7 +115,7 @@ def compose_config(folder, env_files, extra_env=None):
     import shutil
     if not shutil.which("docker"):
         pytest.skip("no docker")
-    env = {**os.environ, **{f"TAG_{n}": "x" for n in ("TAGSEARCH", "OSMQUERY", "NLP", "CHAT", "FRONTEND", "ANALYTICS", "MONITOR")}, **(extra_env or {})}
+    env = {**os.environ, **{f"TAG_{n}": "x" for n in ("API", "FRONTEND", "ANALYTICS", "MONITOR")}, **(extra_env or {})}
     command = ["docker", "compose"] + [a for f in env_files for a in ("--env-file", str(REPO / "deploy" / f))] + \
               ["-f", str(REPO / "deploy" / folder / "compose.yaml"), "config", "-q"]
     return subprocess.run(command, capture_output=True, text=True, env=env, cwd=REPO / "deploy" / folder)
@@ -148,7 +148,7 @@ def test_no_pipeline_service_publishes_a_port_and_every_one_has_a_memory_limit_i
     import shutil
     if not shutil.which("docker"):
         pytest.skip("no docker")
-    env = {**os.environ, **{f"TAG_{n}": "x" for n in ("TAGSEARCH", "OSMQUERY", "NLP", "CHAT", "FRONTEND", "ANALYTICS")},
+    env = {**os.environ, **{f"TAG_{n}": "x" for n in ("API", "FRONTEND", "ANALYTICS")},
            "PG_PASSWORD": "p", "ES_PASSWORD": "e", "SERVICE_TOKEN_SECRET": "s" * 32, "NEXTAUTH_SECRET": "n", "APP_SALT": "a",
            "HEALTH_TOKEN": "h", "LLM_BASE_URL": "http://hub.invalid", "LLM_API_KEY": "k", "LLM_MODEL": "m", "FRONT_NETWORK": "front-net",
            "ANALYTICS_INTERNAL_AUTH": "a:b", "NEXTAUTH_URL": "http://x"}
@@ -159,7 +159,7 @@ def test_no_pipeline_service_publishes_a_port_and_every_one_has_a_memory_limit_i
     for name, service in services.items():
         assert not service.get("ports"), f"{name} publishes a port"
         assert service.get("mem_limit"), f"{name} has no memory limit"
-        assert service.get("healthcheck") or name in ("tagsearch", "osmquery", "nlp", "chat", "spot-frontend"), f"{name} has no health check"
+        assert service.get("healthcheck") or name in ("api", "spot-frontend"), f"{name} has no health check"
         assert service.get("restart") == "unless-stopped", name
         total += int(service["mem_limit"])
     assert total <= 5.5 * 1024 ** 3, f"the limits add up to {total / 1024 ** 3:.2f} GB"

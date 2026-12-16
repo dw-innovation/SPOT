@@ -3,8 +3,8 @@
     python tests/legacy/run.py --list
     python tests/legacy/run.py <tagsearch|query|nlp|chat> [pytest arguments]
 
-It starts pytest in the service's folder (as its workflow does), with `api/` and this folder on PYTHONPATH and the
-service's aliases in SPOT_LEGACY_ALIASES (see `services.py`). Without arguments it runs the arguments of the
+It starts pytest in the suite's folder (`tests/legacy/<service>/`, which has its own pytest.ini, so that the API's own
+conftest does not apply), with `api/` and this folder on PYTHONPATH and the service's aliases in SPOT_LEGACY_ALIASES (see `services.py`). Without arguments it runs the arguments of the
 service's workflow. The exit code is pytest's.
 """
 
@@ -27,7 +27,8 @@ from legacy.services import SERVICES  # noqa: E402
 def command(service: str, extra: list[str], root: Path = ROOT) -> tuple[list[str], dict, Path]:
     spec = SERVICES[service]
     env = dict(os.environ)
-    env["PYTHONPATH"] = os.pathsep.join([str(API), str(API / "tools"), str(HERE)] + ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else []))
+    env["PYTHONPATH"] = os.pathsep.join([str(API), str(API / "tools"), str(HERE)] + [str(root / path) for path in spec.paths]
+                                        + ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else []))
     env["SPOT_LEGACY_ALIASES"] = json.dumps(spec.aliases)
     env["SPOT_LEGACY_COMPAT"] = spec.compat
     env["SPOT_LEGACY_FRESH"] = spec.fresh

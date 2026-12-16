@@ -1,6 +1,6 @@
 # Bundle lab
 
-Moved here from the chat repository (review split). It reads and writes the chat checkout's `data/work/` (`SPOT_CHATBOT_DIR`, default `../Spot-Chatbot`) and imports its `spot_chat`; run it from the benchmark's root with `PYTHONPATH=<chat checkout>:.`, and its tests with `SERVICE_AUTH=off SPOT_CHATBOT_DIR=<chat checkout> PYTHONPATH=<chat checkout>:. python -m pytest bundle_lab/tests` in the chat's environment (the chat's two requirements files, pytest, httpx, jsonschema). The official benchmark's chat run counts the hub spend with `bundle_lab.hub_usage` from here.
+Moved here from the chat repository (review split). It reads and writes the chat scripts' `data/work/` (`SPOT_CHATBOT_DIR`, default `api/tools/chat`) and imports the API's `spot_api.chat`; run it from the benchmark's root with `PYTHONPATH=<repository>/api:.`, and its tests with `SERVICE_AUTH=off PYTHONPATH=<repository>/api:. python -m pytest bundle_lab/tests` in the API's environment (`api/requirements.txt`, pytest, jsonschema). The official benchmark's chat run counts the hub spend with `bundle_lab.hub_usage` from here.
 
 `bundle_lab/` measures changes to SPOT's tag bundle sheet on a local copy of the tag search,
 before anything changes in the canonical sheet or the live service. It needs Docker and the

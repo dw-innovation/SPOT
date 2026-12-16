@@ -51,7 +51,7 @@ from . import hub_usage
 from .retrieval import TESTSET, canon_imr, load_testset, split_70_30, write_testset
 from .sheet import bundles, read_sheet, tags_to_imr
 
-ROOT = Path(os.environ.get("SPOT_CHATBOT_DIR") or Path(__file__).resolve().parents[2] / "Spot-Chatbot")   # the chat checkout (data/work, spot_chat)
+ROOT = Path(os.environ.get("SPOT_CHATBOT_DIR") or Path(__file__).resolve().parents[2] / "api" / "tools" / "chat")   # the chat scripts (data/work, spot_api.chat)
 LOGS = ROOT / "docs" / "results" / "prompt_logs"
 WORK = ROOT / "data" / "work"
 OUT = WORK / "session2"

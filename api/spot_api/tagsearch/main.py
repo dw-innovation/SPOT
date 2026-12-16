@@ -1,6 +1,6 @@
 """The tag search as a module of the API: `GET /search_osm_tag_v2`, `/bundles`, `/bundles/{id}` and `/color_mapping`.
 
-The paths, the parameters, the answers and the error bodies are the old service's (`apis/osmtagsearch/app/main.py`);
+The paths, the parameters, the answers and the error bodies are the old service's (`app/main.py` of the tag search service);
 what changed is where they live. The service token is the API's one middleware, `/health` is the API's (this module
 adds the checks `elasticsearch` and `model`), and the sentence transformer is loaded once, on the first search that
 needs it, instead of at start (the import and the start load nothing; the API's `/live` answers at once).

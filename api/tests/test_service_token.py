@@ -12,9 +12,9 @@ from spot_api.common import auth, service_auth
 from conftest import SECRET
 
 ROOT = Path(__file__).resolve().parents[2]
-COPIES = ["apis/osmquery/app/service_auth.py", "apis/osmtagsearch/app/service_auth.py",
-          "apis/kid2-spot-central-nlp-api/app/service_auth.py", "apis/chatapi/spot_chat/service_auth.py",
-          "benchmark/e2e/service_auth.py"]
+# the four services' own copies went with them (they were byte-equal to the one); the benchmark's copy is still here, and
+# TOKENS below are what the services' copies made, so the one check keeps accepting exactly that
+COPIES = ["benchmark/e2e/service_auth.py"]
 
 
 def old_copies():
@@ -26,6 +26,23 @@ def load(path):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+TOKENS_AT = 1_700_000_000
+TOKENS = {  # (sub, scope) -> the token the services' copy made with SECRET at TOKENS_AT for 60 seconds
+    ("frontend", "service"): "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzcG90Iiwic3ViIjoiZnJvbnRlbmQiLCJzY29wZSI6InNlcnZpY2UiLCJpYXQiOjE3MDAwMDAwMDAsImV4cCI6MTcwMDAwMDA2MH0.TMOG4Hx75Q1xPE7jB84na8tHz0vdYuyq0muerXB5UeE",
+    ("monitor", "monitor"): "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzcG90Iiwic3ViIjoibW9uaXRvciIsInNjb3BlIjoibW9uaXRvciIsImlhdCI6MTcwMDAwMDAwMCwiZXhwIjoxNzAwMDAwMDYwfQ.sc_wGkEfJlWOh1siLfjUXE8-SqLP2w5Z8fHRe40bTqU",
+    ("nlp", "service"): "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzcG90Iiwic3ViIjoibmxwIiwic2NvcGUiOiJzZXJ2aWNlIiwiaWF0IjoxNzAwMDAwMDAwLCJleHAiOjE3MDAwMDAwNjB9.7QbsvC0VykuBNScIC_DHPUN_IMG-iZ2x2pJBrui7RtA",
+}
+
+
+def test_the_tokens_the_services_copies_made_are_still_made_and_accepted():
+    for (sub, scope), token in TOKENS.items():
+        assert service_auth.mint(SECRET, sub, scope, 60, TOKENS_AT) == token
+        claims = service_auth.verify(token, SECRET, now=TOKENS_AT)
+        assert claims["sub"] == sub and claims["scope"] == scope
+        with pytest.raises(service_auth.ServiceTokenError):
+            service_auth.verify(token, SECRET, now=TOKENS_AT + 1000)
 
 
 def test_the_copies_that_are_still_in_the_repository_are_byte_equal_to_the_one():

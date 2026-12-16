@@ -61,7 +61,7 @@ and checked when the service starts, and a bad one stops the start with all of t
 | `SPOT_MONGO_TIMEOUT_MS` | `MONGODB_SERVER_SELECTION_TIMEOUT_MS` | 5000 |
 | `SPOT_HEALTH_TIMEOUT_SECONDS` | `HEALTH_TIMEOUT_SECONDS` | 5 |
 | `SPOT_LOG_LEVEL`, `SPOT_LOG_FILE` | `LOG_LEVEL`, `LOG_FILE` | INFO, standard error |
-| `DATABASE_NAME`, `DATABASE_USER`, `DATABASE_PASSWORD`, `DATABASE_HOST`, `DATABASE_PORT`, `TABLE_VIEW`, `TIMEOUT` (required; a start without them is refused, all named), and the old query's others (`MAX_AREA`, `AREA_COUNT*`, `TAG_TOKENS`, `NAME_MATCH`, `OPENING_HOURS*`, `TEMP_TABLES`, `TEMP_BUFFERS`, `RESPONSE_AREA`, `ENVIRONMENT`, ...) | unchanged (query); `JWT_SECRET` and `AUTH_ENABLED` are read as before; `SPOT_QUERY_ASSETS` names the folder with `schemas/` and `sql/` (the image sets it) | as the query's README |
+| `DATABASE_NAME`, `DATABASE_USER`, `DATABASE_PASSWORD`, `DATABASE_HOST`, `DATABASE_PORT`, `DATABASE_POOL_MAX` (default 20, the query's connection pool; a junk value stops the start), `TABLE_VIEW`, `TIMEOUT` (required; a start without them is refused, all named), and the old query's others (`MAX_AREA`, `AREA_COUNT*`, `TAG_TOKENS`, `NAME_MATCH`, `OPENING_HOURS*`, `TEMP_TABLES`, `TEMP_BUFFERS`, `RESPONSE_AREA`, `ENVIRONMENT`, ...) | unchanged (query); `JWT_SECRET` and `AUTH_ENABLED` are read as before; `SPOT_QUERY_ASSETS` names the folder with `schemas/` and `sql/` (the image sets it) | as the query's README |
 | `LLMHUB_ENDPOINT`, `LLMHUB_MODEL`, `LLMHUB_KEY` (required), `LLMHUB_TIMEOUT_SECONDS`, `LLMHUB_NO_CACHE`, `MAX_RETRIES`, `REQUEST_BUDGET_SECONDS`, `MAX_SENTENCE_CHARS`, `LOG_WAIT_SECONDS`, `LOG_DISK_LIMIT`, `LOG_PRUNE_INTERVAL_SECONDS`, `NLP_RECORD_TEXT`, `PROMPT_FILE`, `TAG_SEARCH_TIMEOUT_SECONDS` (the NLP; `SPOT_MONGO_URI`, `SPOT_MONGO_DB` and `SPOT_MONGO_COLLECTION` are required with it) | unchanged (NLP); `SPOT_NLP_ASSETS` names the folder with `schemas/` and `data/` (the image sets it); `SEARCH_ENDPOINT`, `COLOR_BUNDLE_SEARCH` and `TAG_SEARCH_VERIFY_TLS` are not read any more (the tag search is in the process) | as the NLP's README |
 | `SEARCH_ENGINE_HOST` (`ELASTICSEARCH_URL`), `SEARCH_ENGINE_USER`, `SEARCH_ENGINE_PASSWORD`, `MANUAL_MAPPING`, `COLOR_MAPPING`, `SEARCH_FUSION_WEIGHT`, `SEARCH_NO_MATCH`, `SENT_TRANSFORMER`, `BUNDLE_LIST` | unchanged (tag search) | as the tag search's README; `PORT` is the container's |
 
@@ -72,13 +72,25 @@ and checked when the service starts, and a bad one stops the start with all of t
 
 A module adds its own settings the same way (`config.read`), so that the aliases work alike everywhere.
 
+## Layout
+
+    spot_api/        the code (common, tagsearch, query, nlp, chat, web)
+    data/            what the modules read at run time, one folder per module (tagsearch, query, nlp, chat); the image copies it
+    tools/           the scripts: chat/ (evaluate.py, run_testsets.py, guard_eval.py, benchmark_report.py, release_gate.py,
+                     log_summary.py, the Gradio demo, the test sets), build_index/, nlp/, query/
+    docs/            the old services' READMEs and settings samples (chat, tagsearch, query, nlp) and their licences
+    tests/           the API's own tests; tests/legacy/ the four old suites
+
+The modules find their data in `data/<module>` unless a setting names another folder (`SPOT_QUERY_ASSETS`, `SPOT_NLP_ASSETS`,
+`SPOT_CHAT_ASSETS`, `SPOT_TAGSEARCH_DATA`; `SPOT_CHAT_ENV_FILE` for a developer's `.env`, default `tools/chat/.env`).
+
 ## Tests
 
     cd api
     pip install -r requirements-dev.txt
     python -m pytest -q
 
-Each old service's own tests run against the API, one pytest process per service (their module names clash):
+Each old service's own tests (in `tests/legacy/<service>/`, with their own `pytest.ini`) run against the API, one pytest process per service (their module names clash):
 
     python tests/legacy/run.py --list
     python tests/legacy/run.py nlp          # the NLP's suite, from its folder, with its module names pointed at spot_api
@@ -86,7 +98,7 @@ Each old service's own tests run against the API, one pytest process per service
 A service that has not moved in has no aliases yet, so its suite runs against its own code (the baseline). When a step
 moves a service in, it fills that service's `aliases` in `tests/legacy/services.py` and the same suite tests the API.
 The tag search's suite needs torch (CPU wheel first: `pip install --index-url https://download.pytorch.org/whl/cpu torch`) and runs
-against the API since step 94; the tag list check is `python -m spot_api.tagsearch.bundle_sheet --check` (from `api/`). The NLP's suite runs against the API since step 96 (`tests/legacy/nlp_compat.py` opens the debug log that the old module opened at import; `services.py` lists the 17 tests left out, each with its reason). The chat's suite runs against the API since step 97 (`tests/legacy/chat_compat.py` configures the module each time an old test imports `api`, as its import did; the `fresh` rule `spot_api.chat:api:alone` makes only that module again; `services.py` lists the 5 tests left out, each with its reason). The query's suite runs against the API since step 95 (its tests use Flask's test client and `flask.g`: `tests/legacy/query_compat.py` stands in for them); with `QUERY_API_TEST_DB` set (a PostGIS server, `apis/osmquery/scripts/test-db.sh`) its database tests run too.
+against the API since step 94; the tag list check is `python -m spot_api.tagsearch.bundle_sheet --check` (from `api/`). The NLP's suite runs against the API since step 96 (`tests/legacy/nlp_compat.py` opens the debug log that the old module opened at import; `services.py` lists the 17 tests left out, each with its reason). The chat's suite runs against the API since step 97 (`tests/legacy/chat_compat.py` configures the module each time an old test imports `api`, as its import did; the `fresh` rule `spot_api.chat:api:alone` makes only that module again; `services.py` lists the 5 tests left out, each with its reason). The query's suite runs against the API since step 95 (its tests use Flask's test client and `flask.g`: `tests/legacy/query_compat.py` stands in for them); with `QUERY_API_TEST_DB` set (a PostGIS server, `tools/query/test-db.sh`) its database tests run too.
 
 The sign-in check is tested with session cookies that next-auth itself made: `tests/fixtures/nextauth/tokens.json`, made by
 `tests/fixtures/nextauth/mint.mjs` with the website's own next-auth (and its verdict on each cookie). After a change of
@@ -97,7 +109,7 @@ next-auth or jose in `frontend/pnpm-lock.yaml` (a test says so), make it again, 
 
 ## Image
 
-    docker build -f api/Dockerfile -t spot-api .      # from the repository root
+    docker build -t spot-api api      # the image's context is api/ (its data folders: data/<module>/)
     docker run --rm -p 8080:8080 -e SERVICE_AUTH=off \
         -e DATABASE_NAME=osm -e DATABASE_USER=postgres -e DATABASE_PASSWORD=... -e DATABASE_HOST=... -e DATABASE_PORT=5432 \
         -e TABLE_VIEW=planet -e TIMEOUT=20000 spot-api     # the query module refuses to start without these

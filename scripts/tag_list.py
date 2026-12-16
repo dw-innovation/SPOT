@@ -1,17 +1,15 @@
 #!/usr/bin/env python3
 """The tag list copy of this repository (`SPOT_OSM-tag-bundles.csv`), made from the one list.
 
-The tag list of SPOT is kept in the tag search repository (`kid2-spot-osm-tag-search-api`,
-`datasets/SPOT_OSM-tag-bundles.csv`; the user's decision B) and edited there, through pull requests
-with checks. The file here is a generated copy, byte for byte, so links and tools that read it keep
+The tag list of SPOT is kept in the tag search's data (`api/data/tagsearch/datasets/SPOT_OSM-tag-bundles.csv`;
+the user's decision B) and edited there, through pull requests with checks. The file here is a generated copy, byte for byte, so links and tools that read it keep
 working; never edit it here.
 
     python3 scripts/tag_list.py            # copy the list here
     python3 scripts/tag_list.py --check    # exit 1 when the copy drifts from the list
 
-The list is read from (the first that exists): `--from <file>`, `$TAG_LIST_MASTER`, the submodule
-`apis/osmtagsearch/datasets/SPOT_OSM-tag-bundles.csv`, or a sibling checkout
-`../kid2-spot-osm-tag-search-api/datasets/SPOT_OSM-tag-bundles.csv`. Standard library only.
+The list is read from (the first that exists): `--from <file>`, `$TAG_LIST_MASTER`, or
+`api/data/tagsearch/datasets/SPOT_OSM-tag-bundles.csv`. Standard library only.
 """
 
 from __future__ import annotations
@@ -25,9 +23,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 COPY = ROOT / "SPOT_OSM-tag-bundles.csv"
-LIST_IN_REPO = Path("datasets") / "SPOT_OSM-tag-bundles.csv"
-CANDIDATES = (ROOT / "apis" / "osmtagsearch" / LIST_IN_REPO,
-              ROOT.parent / "kid2-spot-osm-tag-search-api" / LIST_IN_REPO)
+CANDIDATES = (ROOT / "api" / "data" / "tagsearch" / "datasets" / "SPOT_OSM-tag-bundles.csv",)
 
 
 def master(given: str | None = None) -> Path | None:
@@ -64,8 +60,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     source = master(args.source)
     if source is None:
-        print("error: the tag list is not here: git submodule update --init apis/osmtagsearch "
-              "(or --from <kid2-spot-osm-tag-search-api>/datasets/SPOT_OSM-tag-bundles.csv)", file=sys.stderr)
+        print("error: the tag list is not here: --from <the list> (or TAG_LIST_MASTER)", file=sys.stderr)
         return 2
     want = source.read_bytes()
     out = Path(args.out)
@@ -73,7 +68,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.check:
         if have != want:
             print(f"{out.name} drifts from the tag list ({source}): {drift(want, have)}. It is a generated "
-                  "copy: edit the list in kid2-spot-osm-tag-search-api, then python3 scripts/tag_list.py",
+                  "copy: edit the list in api/data/tagsearch/datasets, then python3 scripts/tag_list.py",
                   file=sys.stderr)
             return 1
         print(f"{out.name} is the tag list ({len(bundles(want))} bundles, from {source})")

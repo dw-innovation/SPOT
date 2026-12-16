@@ -1,7 +1,7 @@
 # The SPOT demo: build, test locally, deploy
 
-The demo is the whole SPOT pipeline (PostGIS with the small extracts, the tag search with Elasticsearch, MongoDB, the query
-API, the central NLP API, the chat API, the frontend), the analytics app with clearly labelled demo data, and a monitor with a
+The demo is the whole SPOT pipeline (PostGIS with the small extracts, Elasticsearch, MongoDB, the one API
+(the tag search, the query, the NLP, the chat and the website's `/api` routes as modules of one process), the frontend), the analytics app with clearly labelled demo data, and a monitor with a
 status page, as separate Compose projects on a small server next to other sites behind a shared Caddy (the "front door"). It is production code with settings only:
 nothing here changes a pushed branch. Nothing in this folder names a server, a domain or a secret: those are settings in
 git-ignored files (`.env`, `monitor.env`, `spot.caddy`). A server's own layout and notes go in a git-ignored
@@ -9,7 +9,7 @@ git-ignored files (`.env`, `monitor.env`, `spot.caddy`). A server's own layout a
 
 ```
 deploy/
-  build.sh                 builds every image from the `lodestar` checkouts, tags spot-demo/<service>:<sha>, writes images.env
+  build.sh                 builds every image from this repository's folders, tags spot-demo/<service>:<sha>, writes images.env
   save-images.sh           writes the images as .tar.gz files, with SHA256SUMS, for `docker load` on the server
   demo/                    Compose project spot-demo: compose.yaml, .env.example, data scripts, the two Dockerfiles
   monitor/                 Compose project spot-monitor: compose.yaml, monitor.env.example, the monitor's Dockerfile
@@ -24,9 +24,7 @@ deploy/
 | `db` | PostGIS 16, `osm_full` (all tags, speed, name and opening-hours objects), `shared_buffers` 256 MB | 1.0 GB | demo |
 | `es` | Elasticsearch 8.6.2, heap 512m, security on | 1.1 GB | demo |
 | `mongo` | MongoDB 7, WiredTiger cache 0.25 GB | 0.4 GB | demo |
-| `tagsearch` | tag search (sentence model, CPU) | 1.0 GB | demo |
-| `osmquery` | query API, 2 workers | 0.55 GB | demo |
-| `nlp`, `chat` | central NLP API, chat API | 0.3 GB each | demo |
+| `api` | the one API: tag search (sentence model, CPU), query, NLP, chat, the website's `/api` routes; one process | 1,300 MiB (the highest measured peak, 1,019 MB, plus 25 %; the four services it replaces had 1,024 + 560 + 307 + 307 = 2,198 MiB) | demo |
 | `spot-frontend` | the frontend, `next build` standalone | 0.5 GB | demo and front |
 | `spot-analytics` | the analytics app under `/analytics` | 0.25 GB | demo and front |
 | `spot-tiles` | the basemap (a PMTiles file), a static Caddy | 0.1 GB | demo and front |
@@ -56,7 +54,7 @@ status page at `/` and the analytics app at `/analytics`, two tabs linking to ea
 
 ```bash
 cd deploy
-./build.sh                                   # images; tags in images.env (the checkouts must be committed)
+./build.sh                                   # images; tags in images.env (the folders must be committed)
 demo/tiles.sh 20261128 data/                 # once: the basemap of the demo region (Protomaps' daily build, ~270 MB)
 demo/prepare-data.sh                         # once: the PostGIS and Elasticsearch data directories (needs ./bench stack up)
 ./save-images.sh                             # the images as files
@@ -154,6 +152,14 @@ gate's project can then stop (`docker compose down` in `<deploy-root>/spot-gate`
 `demo: true`, nothing else (`status` counts both). **Change a password.** Run `caddy/set-spot-password.sh` again (no restart: the gate reads its secrets file again when it
 changes; a new password ends that site's cookies). `--hashes-from <file>` keeps the passwords and only writes the files
 again, taking the hashes from the gate's secrets file or from an old `spot.caddy` with `basic_auth` (to move from Caddy's `basic_auth` to the gate).
+
+**Rolling back to the four services** (the one API replaced them in December 2026). The API's image is `spot-demo/api` (tag `TAG_API` in
+`images.env`); the old images were `spot-demo/tagsearch`, `osmquery`, `nlp` and `chat` (`TAG_TAGSEARCH`, `TAG_OSMQUERY`, `TAG_NLP`, `TAG_CHAT`).
+To go back, check out the commit before the API replaced them (its `benchmark/deploy/demo/compose.yaml` has the four services and `build.sh`
+builds them), load the old images (they stay on the server until the API has run for a while: do not prune them), put their tags in
+`images.env`, build the frontend with the old settings (no `SPOT_API_URL`: its routes were in the website then) and `up -d`; the data
+volumes are the same. The monitor's four addresses (`MONITOR_NLP_URL`, `_CHAT_URL`, `_TAGSEARCH_URL`, `_QUERY_URL`) are all
+`http://api:8080` now; the old ones were `http://nlp:8080`, `http://chat:8000`, `http://tagsearch:8080`, `http://osmquery:5000`.
 
 **Never on the shared server:** `docker system|image|builder|volume prune`, `down -v` of another project, a Caddy restart
 instead of a reload, publishing a port.

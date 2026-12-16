@@ -23,10 +23,10 @@ from pathlib import Path
 from dotenv import find_dotenv, load_dotenv
 from openai import OpenAI
 
-from .assets import project_root
+from .assets import env_file, project_root
 
 PROJECT_ROOT = project_root()
-ENV_FILE = PROJECT_ROOT / ".env"   # next to app.py and evaluate.py (a deployment has none: it sets the variables)
+ENV_FILE = env_file()   # next to evaluate.py in tools/chat (a deployment has none: it sets the variables)
 
 
 @dataclass

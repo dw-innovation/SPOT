@@ -53,7 +53,7 @@ import numpy as np
 from .retrieval import TESTSET, canon_imr, descriptor_rows, load_testset, norm, rank_of, summarise, write_testset
 from .sheet import bundles, index_rows, read_sheet, tags_to_imr
 
-ROOT = Path(os.environ.get("SPOT_CHATBOT_DIR") or Path(__file__).resolve().parents[2] / "Spot-Chatbot")   # the chat checkout (data/work, spot_chat)
+ROOT = Path(os.environ.get("SPOT_CHATBOT_DIR") or Path(__file__).resolve().parents[2] / "api" / "tools" / "chat")   # the chat scripts (data/work, spot_api.chat)
 WORK = ROOT / "data" / "work" / "bundles"
 SESSION = ROOT / "data" / "work" / "session8"
 TEAM = WORK / "team"

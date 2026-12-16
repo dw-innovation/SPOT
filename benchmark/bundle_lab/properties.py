@@ -14,7 +14,7 @@ the English translation).
 - every entry becomes a change row: `new_property` (a property bundle), `descriptor_add` (words for an
   existing property bundle), `fix` (tags or core/prop of a bundle). The evidence gives taginfo counts,
   the iD field, the user phrases with their prompt counts, the expected gain (prompt share x world
-  uses, as in `gaps`), the value type as the chat reads it (`spot_chat.descriptors`: ***any*** or a
+  uses, as in `gaps`), the value type as the chat reads it (`spot_api.chat.descriptors`: ***any*** or a
   fixed value = flag, ***numeric*** = number, ***example*** = exact value, ~***example*** = text
   search) and how the chat writes it in a query; `needs_import` comes from the import's key lists,
   `needs_query` from the entry (what the query API cannot do today);
@@ -71,7 +71,7 @@ JSONB_ENTRY_BYTES = 8          # jsonb: about 4 bytes per key and per value entr
 # ----- pure helpers ---------------------------------------------------------------- #
 
 def value_type(tags: str) -> str:
-    """The chat's reading of a property bundle's tags (spot_chat.descriptors._property_spec)."""
+    """The chat's reading of a property bundle's tags (spot_api.chat.descriptors._property_spec)."""
     tags = str(tags)
     if "~***" in tags:
         return "text search (~)"
@@ -83,7 +83,7 @@ def value_type(tags: str) -> str:
 
 
 def query_support(tags: str) -> str:
-    """What the query API does with the bundle's filters (kid2-spot apis/osmquery construct_where_clause.py)."""
+    """What the query API does with the bundle's filters (spot_api/query/lib/ctes/construct_where_clause.py)."""
     kinds = []
     for item in split_items(tags, "tags"):
         for _, op, v in parse_tag(item):

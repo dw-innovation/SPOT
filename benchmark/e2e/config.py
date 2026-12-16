@@ -19,7 +19,7 @@ def _root() -> Path:
 
 
 def _work() -> Path:
-    chatbot = Path(os.getenv("SPOT_CHATBOT_DIR", _root().parent / "Spot-Chatbot"))
+    chatbot = Path(os.getenv("SPOT_CHATBOT_DIR", _root() / "api" / "tools" / "chat"))
     return Path(os.getenv("LODESTAR_WORK", chatbot / "data" / "work"))
 
 

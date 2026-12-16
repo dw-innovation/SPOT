@@ -4,10 +4,12 @@
 #   docker compose --env-file .env --env-file ../images.env -f compose.yaml up -d
 #
 # Images are built on another machine (../build.sh), tagged spot-demo/<service>:<sha> and copied over
-# (`docker save | docker load`): pull_policy is "never", nothing here builds or pulls the pipeline's own code.
+# (`docker save | docker load`): pull_policy is "never", nothing here builds or pulls the pipeline's own code. The API, the
+# website, the analytics app and the tiles are the services of the pipeline; the tag search, the OSM query, the NLP and the chat
+# (images spot-demo/tagsearch, osmquery, nlp and chat) are modules of the API since December 2026 (see ../../README.md, "Rolling back").
 # The data (PostGIS, the tag search's Elasticsearch index, the model, the basemap) is unpacked into the named volumes by
 # ./load-data.sh. Only the services under the `front` network (spot-frontend, spot-analytics, spot-tiles) are reached by
-# the front door (Caddy); no port is published. The memory limits add up to 5.5 GB (5,622 MiB).
+# the front door (Caddy); no port is published. The memory limits add up to 4.6 GB (4,724 MiB).
 name: spot-demo
 
 x-common: &common
@@ -75,84 +77,76 @@ services:
       timeout: 10s
       retries: 20
 
-  tagsearch:
+  # The one API (api/): the tag search, the OSM query, the NLP, the chat and the website's /api routes are modules of
+  # one process, so there is one image, one container and one limit instead of four. Every setting the four services
+  # had is here under its old name (the API reads them as aliases); the website's routes read the website's names.
+  # The tag search, the NLP and the chat call each other in the process, so no URL of one is given to another.
+  api:
     <<: *common
-    image: spot-demo/tagsearch:${TAG_TAGSEARCH:?run build.sh}
-    mem_limit: 1024m
-    cpus: 2
-    environment:
-      SEARCH_ENGINE_HOST: http://es:9200
-      SEARCH_ENGINE_PASSWORD: ${ES_PASSWORD:?set ES_PASSWORD}
-      SERVICE_TOKEN_SECRET: ${SERVICE_TOKEN_SECRET:?set SERVICE_TOKEN_SECRET}
-      SENT_TRANSFORMER: /hfmodel/snapshots/${MPNET_SNAPSHOT:-e8c3b32edf5434bc2275fc9bab85f82640a19130}
-      MANUAL_MAPPING: manual_mapping_v5
-      COLOR_MAPPING: color_mappings
-      HF_HUB_OFFLINE: "1"
-      TRANSFORMERS_OFFLINE: "1"
-      PORT: "8080"
-    volumes:
-      - hfmodel:/hfmodel:ro
-    depends_on:
-      es: { condition: service_healthy }
-
-  osmquery:
-    <<: *common
-    image: spot-demo/osmquery:${TAG_OSMQUERY:?run build.sh}
-    mem_limit: 560m
+    image: spot-demo/api:${TAG_API:?run build.sh}
+    # 1300 MB: the highest peak measured (memory.peak, 1,019 MB after a walk of the app and the website's turns) plus 25 %;
+    # the speed benchmark, the load test and photo turns stayed below it. The four services it replaces had 1024 (tagsearch)
+    # + 560 (osmquery) + 307 (nlp) + 307 (chat) = 2198 MB.
+    mem_limit: ${API_MEM:-1300m}
     cpus: 4
-    # two workers, not the image's four: the demo has one or two users at a time
-    command: ["gunicorn", "-c", "gunicorn.conf.py", "-w", "${QUERY_WORKERS:-2}", "app:app"]
     environment:
+      SERVICE_TOKEN_SECRET: ${SERVICE_TOKEN_SECRET:?set SERVICE_TOKEN_SECRET}
+      # --- the OSM query (was osmquery) ---
       DATABASE_NAME: osm_full
       TABLE_VIEW: planet
       DATABASE_USER: postgres
       DATABASE_PASSWORD: ${PG_PASSWORD}
       DATABASE_HOST: db
       DATABASE_PORT: "5432"
-      SERVICE_TOKEN_SECRET: ${SERVICE_TOKEN_SECRET}
+      # the query's connection pool: the old service's 2 workers x 10 connections, now in one process
+      DATABASE_POOL_MAX: "20"
       TIMEOUT: "20000"
       ENVIRONMENT: production
       RESPONSE_AREA: summary
       AREA_COUNT: "on"
-    depends_on:
-      db: { condition: service_healthy }
-
-  nlp:
-    <<: *common
-    image: spot-demo/nlp:${TAG_NLP:?run build.sh}
-    mem_limit: 307m
-    cpus: 2
-    environment:
+      # --- the tag search (was tagsearch) ---
+      SEARCH_ENGINE_HOST: http://es:9200
+      SEARCH_ENGINE_PASSWORD: ${ES_PASSWORD:?set ES_PASSWORD}
+      SENT_TRANSFORMER: /hfmodel/snapshots/${MPNET_SNAPSHOT:-e8c3b32edf5434bc2275fc9bab85f82640a19130}
+      MANUAL_MAPPING: manual_mapping_v5
+      COLOR_MAPPING: color_mappings
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+      PORT: "8080"
+      # --- the NLP (was nlp); its tag search is a call in the process, so SEARCH_ENDPOINT and COLOR_BUNDLE_SEARCH are gone ---
       LLMHUB_ENDPOINT: ${LLM_BASE_URL:?set LLM_BASE_URL}
       LLMHUB_KEY: ${LLM_API_KEY:?set LLM_API_KEY}
       LLMHUB_MODEL: ${NLP_LLM_MODEL:-GPT-oss-120b}
       LLMHUB_NO_CACHE: "1"
-      SERVICE_TOKEN_SECRET: ${SERVICE_TOKEN_SECRET}
-      SEARCH_ENDPOINT: http://tagsearch:8080/search_osm_tag_v2
-      COLOR_BUNDLE_SEARCH: http://tagsearch:8080/color_mapping
-      MONGO_URI: mongodb://mongo:27017/
-      MONGO_DB_NAME: KID2OverpassQueries
-      MONGO_COLLECTION_NAME: nlpRequests
+      SPOT_MONGO_URI: mongodb://mongo:27017/
+      SPOT_MONGO_DB: KID2OverpassQueries
+      SPOT_MONGO_COLLECTION: nlpRequests
       LOG_DISK_LIMIT: ${LOG_DISK_LIMIT:-1GB}
-    depends_on:
-      mongo: { condition: service_healthy }
-      tagsearch: { condition: service_healthy }
-
-  chat:
-    <<: *common
-    image: spot-demo/chat:${TAG_CHAT:?run build.sh}
-    mem_limit: 307m
-    cpus: 2
-    environment:
+      # --- the chat (was chat); SPOT_TAG_SEARCH_URL is gone (a call in the process) and so is SPOT_CORS_ORIGINS (no browser calls it) ---
       LLM_API_KEY: ${LLM_API_KEY}
       LLM_BASE_URL: ${LLM_BASE_URL}
       LLM_MODEL: ${LLM_MODEL:?set LLM_MODEL}
       LLM_NO_CACHE: "1"
-      SPOT_TAG_SEARCH_URL: http://tagsearch:8080/search_osm_tag_v2
-      SERVICE_TOKEN_SECRET: ${SERVICE_TOKEN_SECRET}
-      SPOT_CORS_ORIGINS: ""
+      # --- the website's routes (were in the frontend; the same values, so its sign-ins, user ids and records stay) ---
+      NLP_MODEL: llmhub
+      NEXTAUTH_URL: ${NEXTAUTH_URL:?set NEXTAUTH_URL}
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:?set NEXTAUTH_SECRET}
+      APP_SALT: ${APP_SALT:?set APP_SALT}
+      TEST_ACCOUNTS: ${TEST_ACCOUNTS:-}
+      MONGODB_URI: mongodb://mongo:27017
+      MONGODB_DBNAME: KID2OverpassQueries
+      MONGODB_MAX_POOL_SIZE: "5"
+      REQUEST_LOG: consent
+      # the places come from the public Nominatim, paced to one call a second by the API (no MapTiler key)
+      GEOCODER: nominatim
+      NOMINATIM_API: https://nominatim.openstreetmap.org/search
+      HEALTH_TOKEN: ${HEALTH_TOKEN:?set HEALTH_TOKEN}
+    volumes:
+      - hfmodel:/hfmodel:ro
     depends_on:
-      tagsearch: { condition: service_healthy }
+      db: { condition: service_healthy }
+      es: { condition: service_healthy }
+      mongo: { condition: service_healthy }
 
   spot-frontend:
     <<: *common
@@ -161,22 +155,15 @@ services:
     cpus: 2
     environment:
       NODE_ENV: production
-      NLP_API: http://nlp:8080
-      NLP_MODEL: llmhub
-      SPOT_CHAT_API: http://chat:8000
-      SPOT_TAG_SEARCH_URL: http://tagsearch:8080/search_osm_tag_v2
-      OSM_API: http://osmquery:5000
       ENVIRONMENT: production
-      SERVICE_TOKEN_SECRET: ${SERVICE_TOKEN_SECRET}
       MONGODB_URI: mongodb://mongo:27017
       MONGODB_DBNAME: KID2OverpassQueries
       MONGODB_MAX_POOL_SIZE: "5"
       REQUEST_LOG: consent
       LOG_DISK_LIMIT: ${LOG_DISK_LIMIT:-1GB}
-      # the places come from the public Nominatim, paced to one call a second by the app (no MapTiler key)
-      GEOCODER: nominatim
-      NOMINATIM_API: https://nominatim.openstreetmap.org/search
-      HEALTH_TOKEN: ${HEALTH_TOKEN:?set HEALTH_TOKEN}
+      # no URL of the API here: it is fixed when the image is built (SPOT_API_URL=http://api:8080, frontend.Dockerfile), and the
+      # website sends every /api/* path but next-auth's /api/auth/* to it; the places, the health report and the other
+      # routes' settings (GEOCODER, HEALTH_TOKEN, NLP_MODEL...) are the API's above
       # the real sign-in: an email code, sent through the mail account named in .env
       NEXTAUTH_URL: ${NEXTAUTH_URL:?set NEXTAUTH_URL}
       NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:?set NEXTAUTH_SECRET}
@@ -194,9 +181,7 @@ services:
         aliases: [spot-frontend]
     depends_on:
       mongo: { condition: service_healthy }
-      nlp: { condition: service_healthy }
-      chat: { condition: service_healthy }
-      osmquery: { condition: service_healthy }
+      api: { condition: service_healthy }
 
   spot-analytics:
     <<: *common

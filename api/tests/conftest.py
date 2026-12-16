@@ -9,6 +9,9 @@ NAMES = ("SPOT_MONGO_URI", "MONGO_URI", "SPOT_MONGO_DB", "MONGO_DB_NAME", "SPOT_
          "SPOT_HEALTH_TIMEOUT_SECONDS", "HEALTH_TIMEOUT_SECONDS", "SPOT_LOG_LEVEL", "LOG_LEVEL", "SPOT_LOG_FILE",
          "LOG_FILE", "SERVICE_TOKEN_SECRET", "SERVICE_AUTH")
 
+# the old services' suites (legacy/<service>/) run on their own, by legacy/run.py: one pytest process each
+collect_ignore = ["legacy"]
+
 SECRET = "a-shared-secret-of-16+chars"
 
 

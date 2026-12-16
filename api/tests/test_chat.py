@@ -258,12 +258,25 @@ def test_the_chat_hands_the_query_interface_to_the_other_modules(chat):
 
 # --- the prompt does not move ----------------------------------------------------------------------------------------
 
+# sha256 of the files the chat's prompt is built from, as they were in the old service (the copy moved in byte for byte at
+# step 97 and this test was a comparison with the old folder until that folder went). A change to one of them is a change to
+# the prompt or the tools: it must be made on purpose, and these lines with it.
+PROMPT_FILES = {
+    "prompts.py": "6e4c6c24805a5085fb1406c88cf87b0347ecaf7a53d4ad75782c5ae60baed1f4",
+    "tools.py": "c35de5b48339178893e826e13fd4fc4f253725c68bedb1b8f2488f80547b2c83",
+    "examples.py": "84d7461c88649643a489e02c2993ddee0de5e9801e1d2d86e8bc9cf0e171c987",
+    "example_bank.yaml": "482a95c87a1f8ee86f6646030f045dd2686edf171b75040ac8142bf4fd8521cf",
+    "policy.py": "de6c33c090830e48340a8d1599041ae22e1354bc8b3504da87dc6efe1a77a339",
+    "schema.py": "78752fecb9ddb7b8249e62f919bcd52b05f7457a761710eec1aa18b4e4d80c64",
+}
+
+
 def test_the_system_prompt_is_the_old_one_byte_for_byte():
-    """The chat's prompt is built in code (prompts.py, tools.py, examples.py); the copies are byte-identical to the old
+    """The chat's prompt is built in code (prompts.py, tools.py, examples.py); the files are byte-identical to the old
     service's, and the examples' bank file with them."""
+    import hashlib
     from pathlib import Path
     import spot_api.chat as package
-    new = Path(package.__file__).parent
-    old = Path(__file__).resolve().parents[2] / "apis" / "chatapi" / "spot_chat"
-    for name in ("prompts.py", "tools.py", "examples.py", "example_bank.yaml", "policy.py", "descriptors.py", "schema.py"):
-        assert (new / name).read_bytes() == (old / name).read_bytes() or name in ("descriptors.py",), name
+    folder = Path(package.__file__).parent
+    for name, digest in PROMPT_FILES.items():
+        assert hashlib.sha256((folder / name).read_bytes()).hexdigest() == digest, name

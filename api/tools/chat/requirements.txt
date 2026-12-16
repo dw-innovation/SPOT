@@ -1,0 +1,8 @@
+# The chat's scripts (evaluate.py, run_testsets.py, guard_eval.py, benchmark_report.py, app.py): the API's own requirements
+# (spot_api.chat runs in the scripts' process) and what only the scripts need. From this folder:
+#   uv run --with-requirements requirements.txt python evaluate.py ...
+-r ../../requirements.txt
+# Only needed for evaluate.py and the tests:
+pandas>=2.0
+openpyxl>=3.1
+# Gradio itself (app.py): pip install "gradio==6.28.0"

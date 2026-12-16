@@ -1,6 +1,6 @@
-"""Fill the colour index from datasets/colour_bundles.csv (one document per colour descriptor).
+"""Fill the colour index from data/tagsearch/datasets/colour_bundles.csv (one document per colour descriptor).
 
-    python -m build_index.index_colors [--csv datasets/colour_bundles.csv] [--keep 2]
+    python -m build_index.index_colors [--csv data/tagsearch/datasets/colour_bundles.csv] [--keep 2]
 
 Each run fills a new version of the index and switches the alias COLOR_MAPPING to it
 (`reindex.rebuild`): running it again no longer appends a second copy of every colour.
@@ -41,7 +41,7 @@ def colour_documents(color_bundles):
             yield doc_id, {"name": color_descriptor, "color_values": color_values}
 
 
-def index_colours(es, index_name: str, csv_path: str = 'datasets/colour_bundles.csv', keep: int = 2) -> dict:
+def index_colours(es, index_name: str, csv_path: str = 'data/tagsearch/datasets/colour_bundles.csv', keep: int = 2) -> dict:
     color_bundles = pd.read_csv(csv_path).to_dict(orient='records')
     result = rebuild(es, index_name, colour_documents(color_bundles), mappings=COLOUR_MAPPINGS, keep=keep)
     logger.info(f"{result['count']} colours indexed in {result['index']}, now searched as {index_name}.")
@@ -50,7 +50,7 @@ def index_colours(es, index_name: str, csv_path: str = 'datasets/colour_bundles.
 
 if __name__ == '__main__':
     parser = ArgumentParser()
-    parser.add_argument("--csv", default='datasets/colour_bundles.csv')
+    parser.add_argument("--csv", default='data/tagsearch/datasets/colour_bundles.csv')
     parser.add_argument("--keep", type=int, default=2, help="versions to keep, the new one included")
     args = parser.parse_args()
 

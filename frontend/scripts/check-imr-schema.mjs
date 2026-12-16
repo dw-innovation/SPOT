@@ -1,5 +1,5 @@
 // Drift check for the IMR schema (imr.v2). The query API owns the schema
-// (apis/osmquery/app/schemas/imr.v2.json); the frontend keeps a
+// (api/data/query/schemas/imr.v2.json); the frontend keeps a
 // byte-identical copy in schemas/imr.v2.json. The check fails when
 //   - the copy differs from the query API's file, read from IMR_SCHEMA_SOURCE or
 //     from a checkout next to this one (skipped when neither exists, unless --strict), or
@@ -14,7 +14,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const copyPath = join(root, "schemas", "imr.v2.json");
 const sourcePath =
   process.env.IMR_SCHEMA_SOURCE ||
-  resolve(root, "..", "apis", "osmquery", "app", "schemas", "imr.v2.json");
+  resolve(root, "..", "api", "data", "query", "schemas", "imr.v2.json");
 const strict = process.argv.includes("--strict");
 const problems = [];
 

@@ -31,7 +31,7 @@ import pandas as pd
 
 from .changes import BASE_SHEET, CHANGES_XLSX, COLUMN_HELP, new_id, read_changes, split_items
 
-ROOT = Path(os.environ.get("SPOT_CHATBOT_DIR") or Path(__file__).resolve().parents[2] / "Spot-Chatbot")   # the chat checkout (data/work, spot_chat)
+ROOT = Path(os.environ.get("SPOT_CHATBOT_DIR") or Path(__file__).resolve().parents[2] / "api" / "tools" / "chat")   # the chat scripts (data/work, spot_api.chat)
 BUNDLES = ROOT / "data" / "work" / "bundles"
 TEAM = BUNDLES / "team"
 SESSION8 = ROOT / "data" / "work" / "session8"

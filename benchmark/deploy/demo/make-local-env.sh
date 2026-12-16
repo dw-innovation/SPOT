@@ -31,7 +31,7 @@ MAIL_PASSWORD=
 EMAIL_ALLOWED_DOMAINS=*
 LOG_DISK_LIMIT=1GB
 ES_HEAP=512m
-QUERY_WORKERS=2
+API_MEM=1300m
 ANALYTICS_DB=SPOTDemoAnalytics
 EOT
 cp -n "$HERE/../monitor/monitor.env.example" "$HERE/../monitor/monitor.env"

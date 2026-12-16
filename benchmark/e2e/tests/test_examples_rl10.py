@@ -24,7 +24,7 @@ def test_the_stack_chat_takes_the_examples_setting_from_the_shell():
 def _bank():
     cv.chat_modules()
     try:
-        from spot_chat.examples import bank_texts
+        from spot_api.chat.examples import bank_texts
     except ImportError:
         pytest.skip("the chat's checkout has no example bank")
     return bank_texts()

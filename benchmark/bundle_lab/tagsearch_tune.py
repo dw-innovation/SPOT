@@ -50,7 +50,7 @@ import numpy as np
 from .retrieval import TESTSET, canon_imr, descriptor_rows, load_testset, norm, rank_of, split_70_30, summarise, write_testset
 from .sheet import bundles, read_sheet, tags_to_imr
 
-ROOT = Path(os.environ.get("SPOT_CHATBOT_DIR") or Path(__file__).resolve().parents[2] / "Spot-Chatbot")   # the chat checkout (data/work, spot_chat)
+ROOT = Path(os.environ.get("SPOT_CHATBOT_DIR") or Path(__file__).resolve().parents[2] / "api" / "tools" / "chat")   # the chat scripts (data/work, spot_api.chat)
 WORK = ROOT / "data" / "work" / "bundles"
 SESSION = ROOT / "data" / "work" / "session26"
 TAG_LIST = Path(os.environ.get("SPOT_TAG_LIST_CSV", Path(os.environ.get("LODESTAR_ROOT", ROOT.parent / "lodestar")) / "kid2-spot-osm-tag-search-api/datasets/SPOT_OSM-tag-bundles.csv"))
@@ -330,7 +330,8 @@ def api(url: str, name: str, sheet=TAG_LIST, workers: int = 4) -> dict:
     import os
     import sys
     sys.path.insert(0, str(ROOT))
-    from spot_chat import service_auth
+    import _path  # noqa: F401  (the chat scripts' own: puts api/ on the import path)
+    from spot_api.common import service_auth
 
     os.environ.setdefault("SERVICE_TOKEN_SECRET", "lodestar-local-only")
     sheet_bundles = bundles(read_sheet(sheet))

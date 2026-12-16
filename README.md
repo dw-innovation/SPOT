@@ -25,9 +25,9 @@ SPOT is an open-source tool that lets you search the world using natural languag
 
 SPOT relies on a curated list of OSM tag bundles to interpret user queries correctly. If you notice a query doesn’t work as expected, it might be due to a missing or mismatched tag.
 
-[📄 View the tag bundles list (CSV)](./apis/osmtagsearch/datasets/SPOT_OSM-tag-bundles.csv)
-(kept in the tag search folder, `apis/osmtagsearch`, and edited there through pull requests: its README
-says how; [`SPOT_OSM-tag-bundles.csv`](./SPOT_OSM-tag-bundles.csv) here is a generated copy, `python3 scripts/tag_list.py`)  
+[📄 View the tag bundles list (CSV)](./api/data/tagsearch/datasets/SPOT_OSM-tag-bundles.csv)
+(kept in the API's tag search data, `api/data/tagsearch`, and edited there through pull requests: its README
+([`api/docs/tagsearch`](./api/docs/tagsearch/README.md)) says how; [`SPOT_OSM-tag-bundles.csv`](./SPOT_OSM-tag-bundles.csv) here is a generated copy, `python3 scripts/tag_list.py`)  
 [💬 Submit a suggestion or correction → Pinned Issue](https://github.com/dw-innovation/kid2-spot/issues/12#issue-3606799099)
 
 ┈┈┈┈┈┈┈┈┈┈┈
@@ -44,11 +44,8 @@ was a repository of its own until December 2026).
 ```
 SPOT/
 ├── frontend/                          # Map-based UI (Next.js), and the website's server routes
-├── apis/
-│   ├── chatapi/                       # Chat-style query building (multi-turn, tool-based)
-│   ├── kid2-spot-central-nlp-api/     # Orchestrates inference & pipeline (one-shot path)
-│   ├── osmquery/                      # Queries the local OSM database
-│   └── osmtagsearch/                  # Maps phrases to OSM tag bundles
+├── api/                               # The one API (FastAPI, package spot_api): chat, NLP, OSM query, tag search
+│                                      #   and the website's /api routes, as modules of one service
 ├── data_and_training/
 │   ├── datageneration/                # Synthetic data generation, the official benchmark
 │   └── unsloth-training/              # LLM training pipeline
@@ -57,7 +54,7 @@ SPOT/
 ├── benchmark/                         # End-to-end benchmark, the monitor and the demo deployment
 ├── infra/osm2pgsql/                   # Imports OSM data into PostgreSQL
 ├── tools/monorepo/                    # The import of the old repositories (and their sync until archived)
-└── docker-compose.yml                 # Orchestrates all services
+└── docker-compose.yml                 # Runs the API and Elasticsearch
 ```
 
 ---
@@ -95,10 +92,7 @@ docker compose up
 | Folder                              | What it is                                      | Run it (in the folder; details in its README)                   |
 |-------------------------------------|-------------------------------------------------|-----------------------------------------------------------------|
 | `frontend`                          | Map UI (Next.js) and the website's API routes   | `pnpm install && pnpm dev` (Node from `.nvmrc`)                  |
-| `apis/chatapi`                      | Multi-turn chat that builds the query           | `docker compose up --build`, or `uvicorn api:app --reload`       |
-| `apis/kid2-spot-central-nlp-api`    | Converts NL → YAML → OSM tags                   | `docker build -t spot_central_api .` then `docker run --env-file .env -p 80:8080 spot_central_api` |
-| `apis/osmtagsearch`                 | Maps phrases to OSM tag bundles (Elasticsearch) | `docker build -t op_semantic_engine .` then `docker run -v $(pwd)/model:/app/model --env-file .env -p 80:8080 op_semantic_engine` |
-| `apis/osmquery`                     | Executes the spatial query on the OSM database  | `docker build -t osmapi .` then `docker run --env-file .env -p 5000:5000 osmapi` |
+| `api`                               | The one API: the multi-turn chat, NL → YAML → OSM tags, the spatial query on the OSM database, the tag bundle search | `docker build -t spot-api api`, or `uvicorn spot_api.main:app` (see its README) |
 | `data_and_training/datageneration`  | Synthetic YAML/sentence generator, benchmarking | the shell scripts in `scripts/`                                  |
 | `data_and_training/unsloth-training`| Training script for open LLMs                   | `scripts/train_unsloth.sh`                                       |
 | `analytics`                         | Analytics board (Next.js, reads MongoDB)        | `pnpm install && pnpm dev`                                       |
@@ -144,10 +138,11 @@ Please see [CONTRIBUTING.md](../shared_docs/CONTRIBUTING.md) to get started.
 ## 🔗 Related Docs
 
 - [Frontend UI](./frontend/README.md)
-- [Chat API](./apis/chatapi/README.md)
-- [Central NLP API](./apis/kid2-spot-central-nlp-api/README.md)
-- [OSM Tag Search API](./apis/osmtagsearch/README.md)
-- [OSM Query API](./apis/osmquery/README.md)
+- [The one API](./api/README.md)
+- [Chat module (the old Chat API's README and API reference)](./api/docs/chat/README.md)
+- [NLP module (the old Central NLP API's README)](./api/docs/nlp/README.md)
+- [Tag search module (the old OSM Tag Search API's README)](./api/docs/tagsearch/README.md)
+- [Query module (the old OSM Query API's README)](./api/docs/query/README.md)
 - [SPOT Datageneration](./data_and_training/datageneration/README.md)
 - [Unsloth Training Script](./data_and_training/unsloth-training/README.md)
 - [Benchmark](./benchmark/README.md)

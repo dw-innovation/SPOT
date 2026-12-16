@@ -1,5 +1,4 @@
-# The one SPOT API. Build from the repository root (the tag list is read from the old tag search folder until that
-# folder goes): docker build -f api/Dockerfile -t spot-api .
+# The one SPOT API. Build from this folder: docker build -t spot-api api   (from the repository root)
 FROM python:3.12-slim-bookworm
 
 ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
@@ -12,28 +11,25 @@ RUN useradd --system --uid 10001 --create-home --shell /usr/sbin/nologin app && 
 # libraries, several gigabytes the service never uses, since it runs on CPU.
 RUN pip install --index-url https://download.pytorch.org/whl/cpu torch
 
-COPY api/requirements.txt ./
+COPY requirements.txt ./
 RUN pip install -r requirements.txt
 
-COPY api/spot_api/ ./spot_api/
+COPY spot_api/ ./spot_api/
 
 # The tag list, served read-only at GET /bundles.
-COPY apis/osmtagsearch/datasets/SPOT_OSM-tag-bundles.csv /app/datasets/SPOT_OSM-tag-bundles.csv
+COPY data/tagsearch/datasets/SPOT_OSM-tag-bundles.csv /app/datasets/SPOT_OSM-tag-bundles.csv
 ENV BUNDLE_LIST=/app/datasets/SPOT_OSM-tag-bundles.csv
 
-# The query's two files (the IMR schema and the opening hours function), read from the old service's folder until it goes.
-COPY apis/osmquery/app/schemas/ /app/query/schemas/
-COPY apis/osmquery/app/sql/ /app/query/sql/
+# The query's two files (the IMR schema and the opening hours function).
+COPY data/query/ /app/query/
 ENV SPOT_QUERY_ASSETS=/app/query
 
-# The NLP's two files (the IMR schema and the prompt), read from the old service's folder until it goes. The prompt is copied
-# as it is: /health reports its hash.
-COPY apis/kid2-spot-central-nlp-api/app/schemas/ /app/nlp/schemas/
-COPY apis/kid2-spot-central-nlp-api/data/ /app/nlp/data/
+# The NLP's two files (the IMR schema and the prompt). The prompt is copied as it is: /health reports its hash.
+COPY data/nlp/ /app/nlp/
 ENV SPOT_NLP_ASSETS=/app/nlp
 
-# The chat's data (the tag list and the colour table), read from the old service's folder until it goes.
-COPY apis/chatapi/data/SPOT_OSM-tag-bundles.csv apis/chatapi/data/spot_colours.csv /app/chat/data/
+# The chat's data (the tag list and the colour table).
+COPY data/chat/data/SPOT_OSM-tag-bundles.csv data/chat/data/spot_colours.csv /app/chat/data/
 ENV SPOT_CHAT_ASSETS=/app/chat
 
 EXPOSE 8080

@@ -1,11 +1,10 @@
-"""The old services' own tests, to run against the API (while the services move in).
+"""The old services' own tests, run against the API.
 
-Each of the four services has a folder with a test suite that imports the service's modules by their old, clashing
-names (`main`, `app`, `service_auth`, `health`, `lib`, `spot_chat`...). They cannot share one pytest process, so each
-suite runs on its own (`python tests/legacy/run.py <service>`), from the service's folder, with a plugin
-(`legacy_shim`) that points the old names at the API's modules. A service that has not moved in yet has no aliases:
-its suite runs against its own code, which is the baseline the move is compared with. When a step moves a service in,
-it fills the service's `ALIASES` (old module name -> `spot_api` module) and the same suite then tests the API.
+Each of the four services had a test suite that imports the service's modules by their old, clashing names (`main`,
+`app`, `service_auth`, `health`, `lib`, `spot_chat`...). The suites live in `tests/legacy/<service>/` (the old services'
+code is gone). They cannot share one pytest process, so each runs on its own (`python tests/legacy/run.py <service>`),
+from its folder, with a plugin (`legacy_shim`) that points the old names at the API's modules (`aliases`: old module name
+-> `spot_api` module).
 
 `pytest_args` are what the root workflow of the service runs; `python` is the version of that workflow.
 """
@@ -17,17 +16,18 @@ from dataclasses import dataclass, field
 
 @dataclass(frozen=True)
 class Legacy:
-    folder: str                       # relative to the repository root: the working directory of the old workflow
+    folder: str                       # relative to the repository root: the suite's folder (its tests, its conftest, its pytest.ini)
     pytest_args: tuple[str, ...]
     python: str
     aliases: dict[str, str] = field(default_factory=dict)  # old module name -> spot_api module
     deselect: tuple[str, ...] = ()  # tests that cannot run against the API, each with its reason where it is listed
     compat: str = ""              # a module of this folder that makes the API's application look like the old one (see shim)
     fresh: str = ""               # the package whose modules are made again when the old tests import a service anew (see shim)
+    paths: tuple[str, ...] = ()   # folders (relative to the repository root) put on the import path: the scripts the suite tests
 
 
 SERVICES: dict[str, Legacy] = {
-    "tagsearch": Legacy("apis/osmtagsearch", ("-q",), "3.11", {
+    "tagsearch": Legacy("api/tests/legacy/tagsearch", ("-q",), "3.11", {
         # the service's modules, under the names its tests import them by (the order matters: the first match wins)
         "main": "spot_api.tagsearch.main",
         "service_auth": "spot_api.common.service_auth",
@@ -36,8 +36,10 @@ SERVICES: dict[str, Legacy] = {
         "app.search_engine.reindex": "build_index.reindex",
         "app.search_engine": "spot_api.tagsearch",
         "search_engine": "spot_api.tagsearch",
+        "bundle_sheet_cli": "spot_api.tagsearch.bundle_sheet_cli",
+        "app": "spot_api.tagsearch",
     }),
-    "query": Legacy("apis/osmquery/app", ("-q", "tests"), "3.11", {
+    "query": Legacy("api/tests/legacy/query", ("-q", "tests"), "3.11", {
         # the order matters: the first match wins. The old tests use Flask's `g` and application context: `flask`
         # is a stand-in made of the API's request state (query_compat)
         "app": "spot_api.query.main",
@@ -49,7 +51,7 @@ SERVICES: dict[str, Legacy] = {
         # its lifespan, and its own test (tests/test_query.py) says so
         "tests/test_service_auth_fe1.py::test_the_service_does_not_start_without_a_secret",
     )),
-    "nlp": Legacy("apis/kid2-spot-central-nlp-api", ("-q", "tests"), "3.12", {
+    "nlp": Legacy("api/tests/legacy/nlp", ("-q", "tests"), "3.12", {
         # the order matters: the first match wins. `app.x` (the tests' `from app import adopt_generation`) is the package
         "main": "spot_api.nlp.main",
         "service_auth": "spot_api.common.service_auth",
@@ -83,14 +85,14 @@ SERVICES: dict[str, Legacy] = {
         # `assets.prompt_file()` and checks its hash)
         "tests/test_opening_hours_capc4.py::test_the_prompt_teaches_the_need_and_no_longer_refuses_open_right_now",
     )),
-    "chat": Legacy("apis/chatapi", ("-q",), "3.12", {
+    "chat": Legacy("api/tests/legacy/chat", ("-q",), "3.12", {
         # the order matters: the first match wins. The tests import `api` (the module with the routes) and the package
         # `spot_chat`; its `service_auth` and the tag search's client are the API's
         "spot_chat.service_auth": "spot_api.common.service_auth",
         "service_auth": "spot_api.common.service_auth",
         "spot_chat": "spot_api.chat",
         "api": "spot_api.chat.main",
-    }, compat="chat_compat", fresh="spot_api.chat:api:alone", deselect=(
+    }, compat="chat_compat", fresh="spot_api.chat:api:alone", paths=("api/tools/chat",), deselect=(
         # the old module's own /health route and its body ({"status", "chat", "model"} and, in debug mode, more); in the API
         # /health is the one route that adds the modules up, with the chat's keys beside the others (`chat`, `model`, `chatModel` and,
         # with SPOT_DEBUG in the environment at start, `chatDebug`; tests/test_chat.py says so)

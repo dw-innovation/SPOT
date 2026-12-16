@@ -1,3 +1,0 @@
-# On top of requirements.txt, for the HTTP API (api.py / Docker):
-fastapi>=0.115
-uvicorn[standard]>=0.30

@@ -50,8 +50,7 @@ def predict_chat(settings: BenchSettings, folder: Path, index: int) -> Path:
     if out.exists():
         return out
     tmp = out.with_suffix(".partial.jsonl")
-    cmd = ["uv", "run", "--no-project", "--python", "3.13", "--with-requirements", "requirements.txt",
-           "--with-requirements", "requirements-api.txt", "python", "-m", "bundle_lab.hub_usage",
+    cmd = ["uv", "run", "--no-project", "--python", "3.13", "--with-requirements", "requirements.txt", "python", "-m", "bundle_lab.hub_usage",
            "--out", str(folder / f"usage_chat{index}.json"), "evaluate.py", str(settings.gold),
            "--sheet", settings.gold_sheet, "--no-cache", "--workers", str(settings.workers),
            "--jsonl", str(tmp), "--out", str(folder / f"chat{index}_chat.xlsx")]

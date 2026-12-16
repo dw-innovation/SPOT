@@ -1,17 +1,20 @@
 # Images are built by GitHub Actions and pulled from ghcr.io, not built here.
 # Deploying is `docker compose pull && docker compose up -d`.
 #
-# Pin each service in .env to the exact image you want running, e.g.
-#   OSMQUERY_TAG=sha-9964804
-# Leave a tag unset to follow the branch (`main`, or `staging` on that stack).
+# Pin the API in .env to the exact image you want running, e.g.
+#   API_TAG=sha-9964804
+# Leave the tag unset to follow the branch (`main`, or `staging` on that stack).
 # `docker ps` then shows which commit a container came from, which was
 # impossible while images were built on the server without a version.
 #
-# Secrets (INF22): each service reads only its own file, env/<service>.env (samples in
-# env/*.env.example), so a bug or a leak in one container does not hand over the others'
-# keys: the LLM hub key is in the NLP's and the chat's file only, the database password in the
-# query API's only, the service token secret (FE1) in every service's. The root `.env` is for this
-# file only (image tags, proxies, ELASTIC_PASSWORD); no container reads it.
+# One service, the one API (api/): the chat, the NLP, the OSM query and the tag search are modules of
+# one process. Before December 2026 they were four containers (osmquery, central_nlp, chat_api and
+# osmtagsearch, images spot-osm-query-api, spot-central-nlp-api, spot-chat-api and spot-osm-tag-search-api);
+# to go back to them, check out the commit before the API replaced them.
+#
+# Secrets (INF22): the API reads its settings from env/api.env (sample: env/api.env.example): the LLM hub
+# keys, the database password and the service token secret (FE1). The root `.env` is for this
+# file only (image tag, proxies, ELASTIC_PASSWORD); no container reads it.
 # Ports are bound to 127.0.0.1 (QA5/INF9): put a reverse proxy with TLS in front, or a private
 # network, to reach them from other machines (docs: the server runbook in the Lodestar plan).
 #
@@ -31,76 +34,25 @@ x-logging: &logging
 # Health checks (INF21) are in the images' Dockerfiles; `docker ps` shows (healthy).
 
 services:
-  osmquery:
-    image: ghcr.io/dw-innovation/spot-osm-query-api:${OSMQUERY_TAG:-main}
+  api:
+    image: ghcr.io/dw-innovation/spot-api:${API_TAG:-main}
     ports:
-      - "127.0.0.1:3000:5000"
+      - "127.0.0.1:8080:8080"
     restart: "always"
     logging: *logging
-    mem_limit: ${SPOT_OSMQUERY_MEM:-1g}
+    # The old tag search's limit (3g), which held the sentence model: the four old containers had 6g together.
+    # The demo (benchmark/deploy/demo/compose.yaml) sets the value measured for the one process.
+    mem_limit: ${SPOT_API_MEM:-3g}
     pids_limit: 512
     env_file:
-      - ./env/osmquery.env
-    environment:
-      no_proxy: "${SPOT_NO_PROXY:-}"
-
-  central_nlp:
-    image: ghcr.io/dw-innovation/spot-central-nlp-api:${CENTRAL_NLP_TAG:-main}
-    ports:
-      - "127.0.0.1:4000:8080"
-    restart: "always"
-    logging: *logging
-    mem_limit: ${SPOT_NLP_MEM:-1g}
-    pids_limit: 512
-    env_file:
-      - ./env/central_nlp.env
-    # No host folder over /app/data: the system prompt is the image's, so a prompt change in
-    # git deploys with the image (INF6). /health shows the prompt's sha256. To try another
-    # prompt, mount one file read-only and point PROMPT_FILE at it, e.g.
-    #   volumes: ["./prompt.txt:/app/prompt-override.txt:ro"]
-    #   environment: PROMPT_FILE: /app/prompt-override.txt
-    # The AWS config mount went with the SageMaker path (NLP25).
-    environment:
-      SEARCH_ENDPOINT: "http://osmtagsearch:8080/search_osm_tag_v2"
-      http_proxy: "${SPOT_HTTP_PROXY:-}"
-      https_proxy: "${SPOT_HTTPS_PROXY:-}"
-      no_proxy: "${SPOT_NO_PROXY:-}"
-
-  chat_api:
-    image: ghcr.io/dw-innovation/spot-chat-api:${CHAT_API_TAG:-main}
-    ports:
-      - "127.0.0.1:8000:8000"
-    restart: "always"
-    logging: *logging
-    mem_limit: ${SPOT_CHAT_MEM:-1g}
-    pids_limit: 512
-    env_file:
-      - ./env/chat_api.env
-    environment:
-      # Only a browser calling the API directly needs the frontend's origin here, never "*" (RM hand.13).
-      # Empty (the default) allows no website: the frontend calls from its server, which CORS does not touch.
-      SPOT_CORS_ORIGINS: "${SPOT_CORS_ORIGINS:-}"
-      http_proxy: "${SPOT_HTTP_PROXY:-}"
-      https_proxy: "${SPOT_HTTPS_PROXY:-}"
-      no_proxy: "${SPOT_NO_PROXY:-}"
-
-  osmtagsearch:
-    image: ghcr.io/dw-innovation/spot-osm-tag-search-api:${OSMTAGSEARCH_TAG:-main}
-    ports:
-      - "127.0.0.1:5000:8080"
-    restart: "always"
-    logging: *logging
-    mem_limit: ${SPOT_TAGSEARCH_MEM:-3g}
-    pids_limit: 512
-    env_file:
-      - ./env/osmtagsearch.env
+      - ./env/api.env
     volumes:
       - ./volumes/osmtagsearch/model:/app/model
     environment:
-      SEARCH_ENDPOINT: "http://osmtagsearch:8080/search_osm_tag_v2"
       http_proxy: "${SPOT_HTTP_PROXY:-}"
       https_proxy: "${SPOT_HTTPS_PROXY:-}"
       no_proxy: "${SPOT_NO_PROXY:-}"
+    # The tag search's index is in Elasticsearch: the API starts without it and /health says so.
 
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:8.6.2
@@ -128,7 +80,7 @@ services:
       retries: 5
       start_period: 60s
     networks:
-      # Also on the default network so osmtagsearch can reach it as
+      # Also on the default network so the API can reach it as
       # http://elasticsearch:9200.
       - elastic
       - default

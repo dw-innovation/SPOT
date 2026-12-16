@@ -14,13 +14,12 @@ WORK="${LODESTAR_WORK:-$(cd "$ROOT/../Spot-Chatbot" && pwd)/data/work}"
 OUT="${DEMO_DATA_OUT:-$WORK/session36a}"
 PREP_PASSWORD="${PREP_PASSWORD:-spot-demo-prep-only}"
 SOURCE_DB="${SOURCE_DB:-spot-lodestar-db}"                 # the container that holds osm_full
-. "$HERE/../images.env"
 PG=$(grep -o 'postgis/postgis:[^ ]*' "$HERE/compose.yaml" | head -1)
 ES=$(grep -o 'docker.elastic.co/elasticsearch/elasticsearch:[^ ]*' "$HERE/compose.yaml" | head -1)
-TAGS="spot-demo/tagsearch:$TAG_TAGSEARCH"
+INDEXER=python:3.12-slim-bookworm   # runs the index tools of the API (api/tools/build_index, their own requirements)
 NET=spot-demo-prep
 HF="${LODESTAR_HF_HUB:-$HOME/.cache/huggingface/hub}/models--sentence-transformers--all-mpnet-base-v2"
-INDEX_FILE="${LODESTAR_TAG_INDEX:-$ROOT/kid2-spot-osm-tag-search-api/datasets/imr-tag-search-indices.jsonl}"
+INDEX_FILE="${LODESTAR_TAG_INDEX:-$ROOT/api/data/tagsearch/datasets/imr-tag-search-indices.jsonl}"
 log() { printf '[prepare-data] %s\n' "$*" >&2; }
 mkdir -p "$OUT"
 
@@ -57,12 +56,12 @@ docker run -d --name spot-demo-prep-es --network "$NET" --network-alias es --use
   -v spot-demo-prep-es:/usr/share/elasticsearch/data "$ES" >/dev/null
 until docker exec spot-demo-prep-es curl -sf -o /dev/null -u "elastic:$PREP_PASSWORD" "http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow&timeout=2s" 2>/dev/null; do sleep 3; done
 start=$(date +%s)
-docker run --rm --network "$NET" -w /src \
+docker run --rm --network "$NET" -w /api -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONPATH=.:tools \
   -e SEARCH_ENGINE_HOST=http://es:9200 -e SEARCH_ENGINE_PASSWORD="$PREP_PASSWORD" -e SERVICE_TOKEN_SECRET=prep-only-not-used-anywhere \
   -e SENT_TRANSFORMER=/hfmodel/snapshots/e8c3b32edf5434bc2275fc9bab85f82640a19130 -e MANUAL_MAPPING=manual_mapping_v5 -e COLOR_MAPPING=color_mappings \
   -e HF_HUB_OFFLINE=1 -e TRANSFORMERS_OFFLINE=1 \
-  -v "$HF":/hfmodel:ro -v "$ROOT/kid2-spot-osm-tag-search-api":/src:ro -v "$INDEX_FILE":/e2e/manual_mapping.jsonl:ro \
-  --entrypoint sh "$TAGS" -c 'python -m app.search_engine.index --index_manual_mappings --index_name manual_mapping_v5 --fpath /e2e/manual_mapping.jsonl --config_settings es_configs/manual_mapping/settings.json --config_mappings es_configs/manual_mapping/mappings.json && python -m app.search_engine.index_colors' > "$OUT/index.log" 2>&1 \
+  -v "$HF":/hfmodel:ro -v "$ROOT/api":/api:ro -v "$INDEX_FILE":/e2e/manual_mapping.jsonl:ro \
+  --entrypoint sh "$INDEXER" -c 'pip install -q --index-url https://download.pytorch.org/whl/cpu torch && pip install -q -r tools/build_index/requirements.txt && python -m build_index.index --index_manual_mappings --index_name manual_mapping_v5 --fpath /e2e/manual_mapping.jsonl --config_settings data/tagsearch/es_configs/manual_mapping/settings.json --config_mappings data/tagsearch/es_configs/manual_mapping/mappings.json && python -m build_index.index_colors' > "$OUT/index.log" 2>&1 \
   || { tail -20 "$OUT/index.log" >&2; exit 1; }
 log "indexed in $(( $(date +%s) - start )) s"
 docker exec spot-demo-prep-es curl -sf -u "elastic:$PREP_PASSWORD" -X POST "http://127.0.0.1:9200/_refresh" >/dev/null

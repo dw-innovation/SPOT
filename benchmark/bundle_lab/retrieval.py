@@ -11,7 +11,7 @@ the tag search's own hybrid query (BM25 on the name + kNN on the embedding, scor
 Sources:
 - `gold`: entity and property names of the official gold set (benchmarking/data/
   descriptor_updates_13052026.xlsx), each mapped to the bundles whose descriptor it is, as
-  `spot_chat/compare.py` maps them (core bundles for entities, property bundles for properties).
+  `spot_api/chat/compare.py` maps them (core bundles for entities, property bundles for properties).
   A name is held-out when it occurs only in held-out sentences (`benchmark_report.is_holdout`).
   Names that are no descriptor of the base sheet have no expected bundle; those labelled by hand in
   `bundle_lab/gold_hand_labels.json` form the source `gold_hand`, the rest are left out (listed in
@@ -50,7 +50,7 @@ from pathlib import Path
 
 from .sheet import bundles, read_sheet, tags_to_imr
 
-ROOT = Path(os.environ.get("SPOT_CHATBOT_DIR") or Path(__file__).resolve().parents[2] / "Spot-Chatbot")   # the chat checkout (data/work, spot_chat)
+ROOT = Path(os.environ.get("SPOT_CHATBOT_DIR") or Path(__file__).resolve().parents[2] / "api" / "tools" / "chat")   # the chat scripts (data/work, spot_api.chat)
 WORK = ROOT / "data" / "work" / "bundles"
 TESTSET = WORK / "retrieval" / "testset.jsonl"
 GOLD_FILE = Path(os.environ.get("SPOT_DESCRIPTOR_GOLD", ROOT.parent / "kid2-spot-datageneration/benchmarking/data/descriptor_updates_13052026.xlsx"))

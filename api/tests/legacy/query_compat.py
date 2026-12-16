@@ -1,6 +1,6 @@
 """What the old query tests use of Flask, made of the API's own parts (test-only; nothing here is in the API).
 
-The old suite (`apis/osmquery/app/tests`) was written for a Flask application: it imports `flask.g` and
+The old suite (the query service's own suite, `tests/legacy/query/tests`) was written for a Flask application: it imports `flask.g` and
 `Flask(...).app_context()` to put a search area in the request state, and it takes `app.test_client()` of the
 application, whose answers have `get_json()` and `get_data()`. The alias `flask` points here (`g`, `Flask`) and
 `install()` gives the API's application for this module alone (`spot_api.query.main.app`) the rest (`config`,

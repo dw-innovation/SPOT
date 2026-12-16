@@ -37,11 +37,11 @@ jobs:
 
       - run: pnpm test
 
-      # The query API (apis/osmquery) owns the IMR schema; the frontend keeps a copy.
+      # The one API (api/data/query) owns the IMR schema; the frontend keeps a copy.
       # Not --strict: the check is skipped (with a note) when the file is missing.
       - run: pnpm check:imr-schema
         env:
-          IMR_SCHEMA_SOURCE: ${{ github.workspace }}/apis/osmquery/app/schemas/imr.v2.json
+          IMR_SCHEMA_SOURCE: ${{ github.workspace }}/api/data/query/schemas/imr.v2.json
 
       - run: pnpm build
         env:

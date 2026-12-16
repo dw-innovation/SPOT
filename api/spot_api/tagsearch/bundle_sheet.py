@@ -46,9 +46,8 @@ from dataclasses import dataclass, field
 from itertools import product
 from pathlib import Path
 
-# The tag list and its index file stay in the old tag search folder until that folder goes (when the API replaces the services);
-# SPOT_TAGSEARCH_DATA names another folder holding `datasets/`.
-ROOT = Path(os.environ.get("SPOT_TAGSEARCH_DATA") or Path(__file__).resolve().parents[3] / "apis" / "osmtagsearch")
+# The tag list and its index file are in api/data/tagsearch/datasets; SPOT_TAGSEARCH_DATA names another folder holding `datasets/`.
+ROOT = Path(os.environ.get("SPOT_TAGSEARCH_DATA") or Path(__file__).resolve().parents[2] / "data" / "tagsearch")
 SHEET = ROOT / "datasets" / "SPOT_OSM-tag-bundles.csv"
 INDEX_FILE = ROOT / "datasets" / "imr-tag-search-indices.jsonl"
 COLUMNS = ("index", "descriptors", "area/point", "core/prop", "tags")

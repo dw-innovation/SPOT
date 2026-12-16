@@ -8,12 +8,13 @@ from legacy import run, services
 
 def test_the_four_services_are_listed_with_the_workflows_arguments():
     assert set(services.SERVICES) == {"tagsearch", "query", "nlp", "chat"}
-    for spec in services.SERVICES.values():
-        assert (run.ROOT / spec.folder).is_dir() or True  # the folders go away when the API replaces the services
-    assert services.SERVICES["query"].folder == "apis/osmquery/app"
+    for name, spec in services.SERVICES.items():
+        assert (run.ROOT / spec.folder).is_dir() and spec.folder == f"api/tests/legacy/{name}"
+        assert (run.ROOT / spec.folder / "pytest.ini").is_file()   # each suite is its own pytest root, so the API's conftest does not apply
+    assert services.SERVICES["query"].pytest_args == ("-q", "tests")
 
 
-def test_the_command_runs_in_the_services_folder_with_its_aliases(monkeypatch):
+def test_the_command_runs_in_the_suites_folder_with_its_aliases(monkeypatch):
     spec = services.SERVICES["nlp"]
     monkeypatch.setitem(services.SERVICES, "nlp", services.Legacy(spec.folder, spec.pytest_args, spec.python,
                                                                   {"health": "spot_api.common.health"}))

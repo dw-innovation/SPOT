@@ -16,6 +16,26 @@ This module provides functions to:
 
 db_pool = None
 
+POOL_MAX_DEFAULT = 20   # the old service ran 2 workers with a pool of 10 each
+
+
+def pool_maximum(environ=None) -> int:
+    """The most connections the pool holds: `DATABASE_POOL_MAX` (default 20), a whole number of 1 or more.
+
+    Raises:
+        ValueError: If the setting is not one (the service refuses to start, see `QueryModule.startup_problems`).
+    """
+    raw = (environ if environ is not None else os.environ).get("DATABASE_POOL_MAX", "").strip()
+    if not raw:
+        return POOL_MAX_DEFAULT
+    try:
+        value = int(raw)
+    except ValueError:
+        value = 0
+    if value < 1:
+        raise ValueError(f"DATABASE_POOL_MAX={raw!r} is not a whole number of 1 or more")
+    return value
+
 
 def initialize_connection_pool(database_config):
     """Initialize a PostgreSQL connection pool using the provided config.
@@ -30,7 +50,8 @@ def initialize_connection_pool(database_config):
 
     Side Effects:
         Initializes a global `db_pool` with a `ThreadedConnectionPool`
-        (minconn=1, maxconn=10). A connection attempt gives up after
+        (minconn=1, maxconn=`DATABASE_POOL_MAX`, default 20: the old service's two workers
+        of 10 each, now in one process). A connection attempt gives up after
         `DATABASE_CONNECT_TIMEOUT` seconds (default 10; it used to wait for the operating
         system, minutes when the database host is gone), and TCP keepalives notice a database
         that went away while a connection was idle.
@@ -41,7 +62,7 @@ def initialize_connection_pool(database_config):
     global db_pool
     db_pool = psycopg2.pool.ThreadedConnectionPool(
         minconn=1,
-        maxconn=10,
+        maxconn=pool_maximum(),
         user=database_config["user"],
         password=database_config["password"],
         host=database_config["host"],

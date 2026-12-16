@@ -41,7 +41,7 @@ from pathlib import Path
 from .retrieval import TESTSET, canon_imr, load_testset, norm, split_70_30, write_testset
 from .sheet import Bundle, bundles, read_sheet, tags_to_imr
 
-ROOT = Path(os.environ.get("SPOT_CHATBOT_DIR") or Path(__file__).resolve().parents[2] / "Spot-Chatbot")   # the chat checkout (data/work, spot_chat)
+ROOT = Path(os.environ.get("SPOT_CHATBOT_DIR") or Path(__file__).resolve().parents[2] / "api" / "tools" / "chat")   # the chat scripts (data/work, spot_api.chat)
 WORK = ROOT / "data" / "work"
 TAGINFO_CACHE = WORK / "taginfo"
 WORLD_CACHE = WORK / "world"

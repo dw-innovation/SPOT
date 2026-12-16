@@ -205,3 +205,29 @@ def test_the_query_paths_answer_compressed_when_asked_and_no_other_path_does():
     assert encoding == b"gzip" and gzip.decompress(body) == b"[" + b"1," * 600 + b"1]"
     assert call("/run-spot-query", accept="identity")[0] is None
     assert call("/search_osm_tag_v2")[0] is None and call("/chat")[0] is None
+
+
+def test_the_pool_maximum_comes_from_the_setting_default_20_and_a_junk_value_stops_the_start(monkeypatch):
+    from spot_api.query.lib import database
+    monkeypatch.delenv("DATABASE_POOL_MAX", raising=False)
+    assert database.pool_maximum() == 20
+    monkeypatch.setenv("DATABASE_POOL_MAX", " 32 ")
+    assert database.pool_maximum() == 32
+    seen = {}
+
+    def fake(**kwargs):
+        seen.update(kwargs)
+        return object()
+
+    for config in ({"user": "u", "password": "p", "host": "h", "port": "1", "name": "n"},):
+        monkeypatch.setattr(database.psycopg2.pool, "ThreadedConnectionPool", fake)
+        monkeypatch.setattr(database, "db_pool", None)
+        database.initialize_connection_pool(config)
+    assert seen["maxconn"] == 32
+    for junk in ("many", "0", "-3", "2.5"):
+        monkeypatch.setenv("DATABASE_POOL_MAX", junk)
+        with pytest.raises(ValueError):
+            database.pool_maximum()
+        for name, value in DATABASE.items():
+            monkeypatch.setenv(name, value)
+        assert any("DATABASE_POOL_MAX" in problem for problem in QueryModule().startup_problems(None))

@@ -69,10 +69,10 @@ class TestScorerParity(unittest.TestCase):
         self.assertEqual(result, 'entities: [')
 
 
-CHATBOT = Path(os.getenv('SPOT_CHATBOT_DIR', Path(__file__).resolve().parents[4] / 'Spot-Chatbot'))
+CHATBOT = Path(os.getenv('SPOT_CHATBOT_DIR', Path(__file__).resolve().parents[3] / 'api' / 'tools' / 'chat'))
 
 
-@unittest.skipUnless((CHATBOT / 'evaluate.py').exists(), 'no Spot-Chatbot checkout (SPOT_CHATBOT_DIR)')
+@unittest.skipUnless((CHATBOT / 'evaluate.py').exists(), 'no chat scripts (SPOT_CHATBOT_DIR, default api/tools/chat)')
 class TestSameRuleAsTheChat(unittest.TestCase):
     def test_the_chats_benchmark_yaml_drops_the_same_fields(self):
         import re

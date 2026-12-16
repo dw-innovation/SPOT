@@ -1,6 +1,6 @@
 """The chat as a module of the API (`create_app([ChatModule()])`): `POST /chat` and `POST /validate`, with the old bodies.
 
-This is the old `apis/chatapi/api.py`, with its routes in a router and its settings read when the service starts instead
+This is the old `api.py` of the chat service, with its routes in a router and its settings read when the service starts instead
 of when the file is imported (`configure()`, called by `ChatModule.startup`, or by the first request). The names the old
 tests and the benchmark use (`settings`, `client`, `API_KEY`, `RATE_LIMIT`, `rate_limiter`, `check_key`, ...) are the same
 module attributes, set by `configure()`.

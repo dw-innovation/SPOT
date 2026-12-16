@@ -18,14 +18,14 @@
 #
 # Paths (defaults assume the checkouts sit side by side, see README.md):
 #   LODESTAR_ROOT     folder with the service repositories       (default: two levels up)
-#   SPOT_CHATBOT_DIR  the chat repository; its .env gives LLM_*  (default: $LODESTAR_ROOT/../Spot-Chatbot)
+#   SPOT_CHATBOT_DIR  the chat's scripts, api/tools/chat; its .env gives LLM_*  (default: $LODESTAR_ROOT/api/tools/chat)
 #   LODESTAR_WORK     data, downloads, outputs                   (default: $SPOT_CHATBOT_DIR/data/work)
 #   LODESTAR_DB       database the query API reads               (default: osm_full)
 set -euo pipefail
 
 E2E_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export LODESTAR_ROOT="${LODESTAR_ROOT:-$(cd "$E2E_DIR/../.." && pwd)}"
-export SPOT_CHATBOT_DIR="${SPOT_CHATBOT_DIR:-$(cd "$LODESTAR_ROOT/../Spot-Chatbot" 2>/dev/null && pwd || echo "$LODESTAR_ROOT/../Spot-Chatbot")}"
+export SPOT_CHATBOT_DIR="${SPOT_CHATBOT_DIR:-$LODESTAR_ROOT/api/tools/chat}"
 export LODESTAR_WORK="${LODESTAR_WORK:-$SPOT_CHATBOT_DIR/data/work}"
 export LODESTAR_OSM="${LODESTAR_OSM:-$LODESTAR_WORK/osm/download}"
 export LODESTAR_TAG_INDEX="${LODESTAR_TAG_INDEX:-$LODESTAR_ROOT/kid2-spot-osm-tag-search-api/datasets/imr-tag-search-indices.jsonl}"

@@ -1,16 +1,22 @@
 name: Build image (api)
 
-# Pull requests build the one API's image without publishing it, so a change that does not build is caught before
-# merging. Nothing is published yet: the image gets its name and its push when the demo switches to it.
+# Pull requests build the one API's image without publishing it, so a change that does
+# not build is caught before merging. Pushes to main and staging publish, tagged with the
+# branch and with the commit they were built from, so a running container can be traced
+# back to a commit. This one image replaces the four of the chat, the NLP, the OSM query
+# and the tag search.
 
 on:
+  push:
+    paths: ['api/**', '.github/workflows/api-build-image.yml']
+    branches: [main, staging]
+    tags: ["v*"]
   pull_request:
-    paths: ['api/**', 'apis/osmtagsearch/datasets/SPOT_OSM-tag-bundles.csv', 'apis/osmquery/app/schemas/**',
-            'apis/osmquery/app/sql/**', 'apis/kid2-spot-central-nlp-api/app/schemas/**', 'apis/kid2-spot-central-nlp-api/data/**', 'apis/chatapi/data/**',
-            '.github/workflows/api-build-image.yml']
+    paths: ['api/**', '.github/workflows/api-build-image.yml']
 
 permissions:
   contents: read
+  packages: write
 
 jobs:
   image:
@@ -20,11 +26,41 @@ jobs:
 
       - uses: docker/setup-buildx-action@v3
 
+      - name: Log in to the container registry
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/dw-innovation/spot-api
+          # sha-<short> is the immutable one to pin a deployment to;
+          # main and staging move with their branch.
+          tags: |
+            type=sha,format=short
+            type=ref,event=branch
+            type=ref,event=tag
+
       - uses: docker/build-push-action@v6
         with:
-          context: .
-          file: api/Dockerfile
-          push: false
-          tags: spot-api:check
+          context: api
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          # Keeps the layer cache in Actions rather than on the server.
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Summary
+        if: github.event_name != 'pull_request'
+        run: |
+          {
+            echo "### Published"
+            echo '```'
+            echo "${{ steps.meta.outputs.tags }}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
