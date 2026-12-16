@@ -1,0 +1,38 @@
+name: Tests (api)
+
+# The one API's own tests. They need no network, model or database. Each old service's suite is run against the
+# API by api/tests/legacy/run.py (one pytest process per service), as the services move in.
+
+on:
+  push:
+    paths: ['api/**', '.github/workflows/api-tests.yml']
+    branches: [main, staging]
+  pull_request:
+    paths: ['api/**', '.github/workflows/api-tests.yml']
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: api
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: api/requirements-dev.txt
+
+      - name: Install
+        run: |
+          pip install -r requirements-dev.txt
+
+      - name: Test
+        run: |
+          python -m pytest -q

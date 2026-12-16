@@ -1,0 +1,54 @@
+# SPOT API
+
+The one service that is to replace the four (chat, NLP, OSM query, tag search) and, later, the website's API routes.
+One FastAPI application, one package `spot_api`, Python 3.12, pydantic 2. This first step holds only what every
+module shares; the modules move in one by one, each in its own step.
+
+    spot_api/app.py          create_app(modules): the application; /health (the modules added up) and /live
+    spot_api/main.py         uvicorn spot_api.main:app (the modules are listed here as they move in)
+    spot_api/common/
+        config.py            settings, read when the service starts; the old names are aliases for one release
+        service_auth.py      the service token (HS256 JWT, standard library); the one copy of the check
+        auth.py              the token as one middleware (the 401 body the three services gave)
+        health.py            health checks per module, bounded, never raising
+        mongo.py             the Mongo client, made on first use
+        logs.py              logging, set up at start; bearer tokens and keys never reach a line
+
+Nothing loads, connects or raises when the package is imported (`tests/test_import_free.py`). The settings are read
+and checked when the service starts, and a bad one stops the start with all of them named.
+
+## Settings
+
+| Name | Old name (still read) | Default |
+| --- | --- | --- |
+| `SERVICE_TOKEN_SECRET`, `SERVICE_AUTH` | the same | the check is on; at least 16 characters |
+| `SPOT_MONGO_URI` | `MONGO_URI` | none |
+| `SPOT_MONGO_DB` | `MONGO_DB_NAME` | none |
+| `SPOT_MONGO_COLLECTION` | `MONGO_COLLECTION_NAME` | none |
+| `SPOT_MONGO_TIMEOUT_MS` | `MONGODB_SERVER_SELECTION_TIMEOUT_MS` | 5000 |
+| `SPOT_HEALTH_TIMEOUT_SECONDS` | `HEALTH_TIMEOUT_SECONDS` | 5 |
+| `SPOT_LOG_LEVEL`, `SPOT_LOG_FILE` | `LOG_LEVEL`, `LOG_FILE` | INFO, standard error |
+
+A module adds its own settings the same way (`config.read`), so that the aliases work alike everywhere.
+
+## Tests
+
+    cd api
+    pip install -r requirements-dev.txt
+    python -m pytest -q
+
+Each old service's own tests run against the API, one pytest process per service (their module names clash):
+
+    python tests/legacy/run.py --list
+    python tests/legacy/run.py nlp          # the NLP's suite, from its folder, with its module names pointed at spot_api
+
+A service that has not moved in has no aliases yet, so its suite runs against its own code (the baseline). When a step
+moves a service in, it fills that service's `aliases` in `tests/legacy/services.py` and the same suite tests the API.
+The tag search's suite needs torch (see its workflow); the query's needs `psycopg2-binary`.
+
+## Image
+
+    docker build -t spot-api api
+    docker run --rm -p 8080:8080 -e SERVICE_AUTH=off spot-api
+
+The image runs as a fixed non-root user, answers `/live` for its health check, and writes no access log.

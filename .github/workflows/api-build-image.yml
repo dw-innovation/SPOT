@@ -1,0 +1,27 @@
+name: Build image (api)
+
+# Pull requests build the one API's image without publishing it, so a change that does not build is caught before
+# merging. Nothing is published yet: the image gets its name and its push when the demo switches to it.
+
+on:
+  pull_request:
+    paths: ['api/**', '.github/workflows/api-build-image.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: api
+          push: false
+          tags: spot-api:check
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

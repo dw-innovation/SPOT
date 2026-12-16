@@ -1,0 +1,9 @@
+[project]
+name = "spot-api"
+version = "0.1.0"
+description = "The one SPOT API"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
