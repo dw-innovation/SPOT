@@ -24,7 +24,6 @@ import { STRINGS } from "@/lib/const/strings/info";
 import { selfHarmRecord } from "@/lib/requestLog.server";
 import useChatStore from "@/stores/useChatStore";
 
-import { POST as reportFlag } from "../../src/app/api/reportFlag/route";
 import { POST as transform } from "../../src/app/api/transformSentence/route";
 
 const source = (file: string) => readFileSync(path.join(__dirname, "..", "..", "src", file), "utf8");
@@ -198,26 +197,8 @@ describe("35a: the minimal record of a self-harm message", () => {
 });
 
 describe("35a: the button 'flagged by mistake?'", () => {
-  beforeEach(() => {
-    mongo.current = fakeMongo();
-    user.session = { user: { name: "Ann", email: "ann@example.org" } };
-  });
-
-  it("stores that one message only when the request is made; an empty or unsigned one stores nothing", async () => {
-    expect(mongo.current.docs("flag_reports")).toHaveLength(0);
-    const sent = await reportFlag(
-      post("http://spot.example/api/reportFlag", { message: " an invented message ", rule: "code", matched: ["bridge", 3], language: "en" })
-    );
-    expect(sent.status).toBe(200);
-    const [doc] = mongo.current.docs("flag_reports");
-    expect(doc).toMatchObject({ message: "an invented message", rule: "code", matched: ["bridge"], language: "en" });
-    expect(doc.userId).toBeTruthy();
-
-    expect((await reportFlag(post("http://spot.example/api/reportFlag", { message: "  " }))).status).toBe(400);
-    user.session = null;
-    expect((await reportFlag(post("http://spot.example/api/reportFlag", { message: "x" }))).status).toBe(401);
-    expect(mongo.current.docs("flag_reports")).toHaveLength(1);
-  });
+  // The route (/api/reportFlag: the one message stored only when it is sent; an empty or unsigned one stores
+  // nothing) is in the one API now: api/tests/test_web.py runs this case against it.
 
   it("the card sends nothing until the second click, and the first click only shows the question", () => {
     const panel = source("components/QueryPanel/ChatPanel.tsx");

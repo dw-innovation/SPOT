@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import type { FeatureCollection } from "geojson";
-import { NextRequest } from "next/server";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -37,17 +36,8 @@ import useMapStore from "@/stores/useMapStore";
 import useResultsStore from "@/stores/useResultsStore";
 
 import { GET as chatModel, modelFromHealth } from "../../src/app/api/chatModel/route";
-import { feedbackRecord } from "../../src/app/api/saveFeedback/route";
-import { POST as signal } from "../../src/app/api/signal/route";
 
 const source = (file: string) => readFileSync(path.join(__dirname, "..", "..", "src", file), "utf8");
-const post = (url: string, body: unknown) =>
-  new NextRequest(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Request-ID": "req-12345678" },
-    body: JSON.stringify(body),
-  });
-
 const results = (): FeatureCollection => ({
   type: "FeatureCollection",
   features: [
@@ -206,9 +196,7 @@ describe("reasons of a thumbs-down, undo and hand edits", () => {
 
   it("keeps the reasons from the fixed list, with or without the agreement, and drops the rest", () => {
     expect(cleanReasons(["place", "x", "distance", 5])).toEqual(["place", "distance"]);
-    const payload = { data: { feedback: false, text: "a comment", reasons: ["place", "nonsense"] } };
-    expect(feedbackRecord(payload, false)).toEqual({ data: { feedback: false, reasons: ["place"] } });
-    expect(feedbackRecord(payload, true)).toEqual({ data: { feedback: false, text: "a comment", reasons: ["place"] } });
+    // What the feedback record keeps of them (/api/saveFeedback) is in the one API now (api/tests/test_web.py).
   });
 
   it("shows the reasons after a thumbs-down, and a report link only where one is set", () => {
@@ -218,28 +206,8 @@ describe("reasons of a thumbs-down, undo and hand edits", () => {
     expect(panel).toMatch(/thumbs !== undefined && setThumbsFeedback\(thumbs\)/);
   });
 
-  it("stores the two known signals as a name and a time, nothing else", async () => {
-    const stored = await signal(post("http://spot.example/api/signal", { name: "undo", text: "my private words" }));
-    expect(stored.status).toBe(200);
-    const [doc] = mongo.current.docs("signals");
-    expect(Object.keys(doc).sort()).toEqual(["date", "name", "userId"]);
-    expect(doc.name).toBe("undo");
-    expect((await signal(post("http://spot.example/api/signal", { name: "anything" }))).status).toBe(400);
-    expect((await signal(post("http://spot.example/api/signal", {}))).status).toBe(400);
-    user.session = null;
-    expect((await signal(post("http://spot.example/api/signal", { name: "handEdit" }))).status).toBe(401);
-    expect(mongo.current.docs("signals")).toHaveLength(1);
-  });
-
-  it("stores at most one signal per user and name in a window, also when the route is called directly", async () => {
-    expect((await signal(post("http://spot.example/api/signal", { name: "undo" }))).status).toBe(200);
-    expect((await signal(post("http://spot.example/api/signal", { name: "undo" }))).status).toBe(429);
-    expect((await signal(post("http://spot.example/api/signal", { name: "handEdit" }))).status).toBe(200);
-    expect(mongo.current.docs("signals")).toHaveLength(2);
-    mongo.current.docs("signals")[0].date = new Date(Date.now() - 6_000);
-    expect((await signal(post("http://spot.example/api/signal", { name: "undo" }))).status).toBe(200);
-    expect(mongo.current.docs("signals")).toHaveLength(3);
-  });
+  // The route (/api/signal: the two known names and a time, at most once per user and name in a window, also when it
+  // is called directly) is in the one API now: api/tests/test_web.py runs these cases against it.
 
   it("sends a signal at most once per window and never any text", () => {
     const fetchMock = vi.fn(async () => Response.json({}));

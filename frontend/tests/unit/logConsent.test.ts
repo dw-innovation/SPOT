@@ -14,11 +14,14 @@ const user = vi.hoisted(() => ({ session: { user: { name: "Ann", email: "ann@exa
 vi.mock("next-auth", () => ({ getServerSession: vi.fn(async () => user.session) }));
 vi.mock("next-auth/jwt", () => ({ getToken: vi.fn(async () => "session-token") }));
 
+import type { Session } from "next-auth";
+
+import { anonymizeUser } from "@/lib/anonymizeUser";
 import { CONSENT_HEADER, CONSENT_VERSION, consentHeaderValue } from "@/lib/consent";
+import { writeConsent } from "@/lib/consent.server";
 import { persistErrorReport } from "@/lib/errorReporting.server";
 import { storesText } from "@/lib/requestLog.server";
 
-import { GET as getConsent, POST as postConsent } from "../../src/app/api/consent/route";
 import { POST as transform } from "../../src/app/api/transformSentence/route";
 
 const SENTENCE = "a cafe next to a park in Bonn";
@@ -62,7 +65,8 @@ const post = (url: string, body: unknown) =>
     body: JSON.stringify(body),
   });
 
-const answer = (agreed: boolean) => postConsent(post("http://spot.example/api/consent", { agreed }));
+// The answer as /api/consent stores it (that route is in the one API now: api/tests/test_web.py).
+const answer = (agreed: boolean) => writeConsent(anonymizeUser(user.session as Session)!, agreed);
 const send = (body: Record<string, unknown> = { sentence: SENTENCE }) =>
   transform(post("http://spot.example/api/transformSentence", body));
 const lastRecord = () => mongo.current.docs("requests").at(-1)!;
@@ -100,20 +104,8 @@ describe("what users type is stored only with their agreement", () => {
     expect(storesText({ consent: true, selfHarm: true }, { LOG_SELF_HARM_TEXT: "on" })).toBe(false); // the setting is gone (Q)
   });
 
-  it("keeps the answer per user, with its time and version, and refuses without a session", async () => {
-    expect(await (await getConsent()).json()).toMatchObject({ agreed: null });
-    expect((await answer(true)).status).toBe(200);
-    expect(await (await getConsent()).json()).toMatchObject({ agreed: true, version: CONSENT_VERSION });
-    const [stored] = mongo.current.docs("consents");
-    expect(stored).toMatchObject({ agreed: true, version: CONSENT_VERSION });
-    expect(stored.date).toBeInstanceOf(Date);
-    // a pseudonymous id, never the account name
-    expect(JSON.stringify(stored)).not.toContain("ann@example.org");
-    expect((await postConsent(post("http://spot.example/api/consent", { agreed: "yes" }))).status).toBe(400);
-    user.session = null;
-    expect((await getConsent()).status).toBe(401);
-    expect((await answer(true)).status).toBe(401);
-  });
+  // The route's own cases (the answer kept per user with its time and version, a pseudonymous id, a 400 for a
+  // non-boolean, a 401 without a session) are in the one API now: api/tests/test_web.py.
 
   it("one-shot: agree, decline, withdraw and give again", async () => {
     const calls = stubServices();

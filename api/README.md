@@ -34,6 +34,16 @@ module shares; the modules move in one by one, each in its own step.
                              read when the service starts (`main.configure()`), never at import. **The rate limit (`SPOT_RATE_LIMIT`,
                              30 chat calls a minute and user) is counted in the memory of the one process**: the API runs as one
                              process, so it is the API's limit; with more workers or containers each counts alone
+    spot_api/web/            the website's routes that read and write its MongoDB (step 98): `/api/consent` (GET, POST),
+                             `/api/saveSession`, `/api/getSession`, `/api/saveFeedback`, `/api/signal`, `/api/reportFlag`,
+                             `/api/trackError`, at their old paths with their old answers, records, TTL indexes and disk limit.
+                             The website forwards `/api/*` except next-auth's `/api/auth/*` here (a fallback rewrite in
+                             `frontend/next.config.js`, `SPOT_API_URL`). Who is signed in comes from next-auth's session cookie
+                             (`session.py`: next-auth 4's JWE, `dir` + `A256GCM`, its HKDF key from `NEXTAUTH_SECRET`, the cookie
+                             name by `NEXTAUTH_URL`, chunks `.0`, `.1`, 15 s of clock skew); these paths never take a service
+                             token (the module claims `/api/` from the shared check, an unknown path there is a 404). `jsjson.py`
+                             reads and writes JSON as the website's JavaScript did (number types, key order, lone surrogates).
+                             **The `trackError` limit (30 a minute and user) is counted in the one process, as the chat's**
     tools/build_index/       fills the Elasticsearch indices (not part of the service or its image); its own
                              requirements, the only place that needs docarray
 
@@ -57,6 +67,8 @@ and checked when the service starts, and a bad one stops the start with all of t
 
 | `SPOT_API_KEY`, `SPOT_HISTORY_SECRET`, `SPOT_DEBUG`, `SPOT_RATE_LIMIT`, `SPOT_CHAT_ENABLED`, `SPOT_GUARD_MODEL`, `SPOT_GUARD_MODE`, `SPOT_GUARD_TIMEOUT`, `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, `LLM_MODELS`, `LLM_TEMPERATURE`, `LLM_REASONING_EFFORT`, `LLM_MAX_TOOL_ROUNDS`, `LLM_TIMEOUT`, `LLM_TURN_TIMEOUT`, `LLM_NO_CACHE`, `SPOT_TAG_CANDIDATES`, `SPOT_EXAMPLES`, `SPOT_MAX_ENTITIES`, `SPOT_MAX_PROPERTIES`, `SPOT_BUNDLES_PATH`, `SPOT_COLOURS_PATH` (the chat) | unchanged (chat); `SPOT_CHAT_ASSETS` names the folder with `data/` (the image sets it); `SPOT_TAG_SEARCH_URL`: only the empty value means something now (it switches the tag search off), an address is ignored; `SPOT_TAG_SEARCH_TIMEOUT` (4) and `SPOT_TAG_SEARCH_COLD_TIMEOUT` (60, for the call that loads the model); `SPOT_CORS_ORIGINS` is not read any more (no CORS) | as the chat's README |
 
+| `NEXTAUTH_SECRET` (else `AUTH_SECRET`), `NEXTAUTH_URL` (`VERCEL`, `AUTH_TRUST_HOST`), `APP_SALT`, `TEST_ACCOUNTS`, `MONGODB_URI`, `MONGODB_DBNAME`, `MONGODB_MAX_POOL_SIZE`, `MONGODB_SERVER_SELECTION_TIMEOUT_MS`, `SESSION_TTL_DAYS`, `ERROR_RECORD_TTL_DAYS`, `REQUEST_LOG_TTL_DAYS`, `REQUEST_LOG`, `LOG_DISK_LIMIT`, `LOG_PRUNE_INTERVAL_SECONDS`, `VERCEL_GIT_COMMIT_SHA` (the website's routes) | the website's names, unchanged; **each must have the website's value** (another secret or URL signs no one in, another salt gives other user ids, an unset retention day setting drops the expiry index the website made). `LOG_DISK_LIMIT` and `LOG_PRUNE_INTERVAL_SECONDS` are the NLP's too (the demo gives both the same). Without a secret the routes that read the session answer 500, as the website's did; a junk disk limit, retention or Mongo number stops the start | as the website's README |
+
 A module adds its own settings the same way (`config.read`), so that the aliases work alike everywhere.
 
 ## Tests
@@ -74,6 +86,13 @@ A service that has not moved in has no aliases yet, so its suite runs against it
 moves a service in, it fills that service's `aliases` in `tests/legacy/services.py` and the same suite tests the API.
 The tag search's suite needs torch (CPU wheel first: `pip install --index-url https://download.pytorch.org/whl/cpu torch`) and runs
 against the API since step 94; the tag list check is `python -m spot_api.tagsearch.bundle_sheet --check` (from `api/`). The NLP's suite runs against the API since step 96 (`tests/legacy/nlp_compat.py` opens the debug log that the old module opened at import; `services.py` lists the 17 tests left out, each with its reason). The chat's suite runs against the API since step 97 (`tests/legacy/chat_compat.py` configures the module each time an old test imports `api`, as its import did; the `fresh` rule `spot_api.chat:api:alone` makes only that module again; `services.py` lists the 5 tests left out, each with its reason). The query's suite runs against the API since step 95 (its tests use Flask's test client and `flask.g`: `tests/legacy/query_compat.py` stands in for them); with `QUERY_API_TEST_DB` set (a PostGIS server, `apis/osmquery/scripts/test-db.sh`) its database tests run too.
+
+The sign-in check is tested with session cookies that next-auth itself made: `tests/fixtures/nextauth/tokens.json`, made by
+`tests/fixtures/nextauth/mint.mjs` with the website's own next-auth (and its verdict on each cookie). After a change of
+next-auth or jose in `frontend/pnpm-lock.yaml` (a test says so), make it again, from `frontend/` after `pnpm install`:
+
+    docker run --rm --network host -u $(id -u):$(id -g) -v "$PWD/..:/repo" -w /repo/frontend node:22.21.1 \
+        sh -c 'node ../api/tests/fixtures/nextauth/mint.mjs > ../api/tests/fixtures/nextauth/tokens.json'
 
 ## Image
 

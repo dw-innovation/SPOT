@@ -1,31 +1,5 @@
-import { NextRequest } from "next/server";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-const inserted: { collection: string; doc: Record<string, unknown> }[] = [];
-const ttl: { collection: string; options?: Record<string, unknown> }[] = [];
-vi.mock("@/lib/mongoClient", () => ({
-  default: async () => ({
-    db: () => ({
-      collection: (collection: string) => ({
-        createIndexes: async () => [],
-        createIndex: async (_key: unknown, options?: Record<string, unknown>) => {
-          ttl.push({ collection, options });
-          return "ok";
-        },
-        insertOne: async (doc: Record<string, unknown>) => {
-          inserted.push({ collection, doc });
-          return { acknowledged: true };
-        },
-      }),
-    }),
-  }),
-}));
-vi.mock("@/lib/auth", () => ({ authOptions: {} }));
-vi.mock("next-auth", () => ({
-  getServerSession: vi.fn(async () => ({ user: { name: "Ann", email: "ann@example.org" } })),
-}));
-
-import { resetIndexesForTests } from "@/lib/db";
 import useGlobalStore from "@/stores/useGlobalStore";
 import useSpotQueryStore from "@/stores/useSpotQueryStore";
 
@@ -64,38 +38,5 @@ describe("an error with a large area still reaches the error records", () => {
   });
 });
 
-const save = (body: string) =>
-  new NextRequest("http://spot.example/api/saveSession", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body,
-  });
-
-describe("sessions have a size limit and can expire", () => {
-  beforeEach(() => {
-    inserted.length = 0;
-    ttl.length = 0;
-    resetIndexesForTests();
-  });
-  afterEach(() => vi.unstubAllEnvs());
-
-  it("refuses a session body over 1 MB with a 413 and stores nothing", async () => {
-    const { POST } = await import("../../src/app/api/saveSession/route");
-    const response = await POST(save(JSON.stringify({ data: { big: "x".repeat(1_100_000) } })));
-    expect(response.status).toBe(413);
-    expect((await response.json()).errorType).toBe("payloadTooLarge");
-    expect(inserted).toHaveLength(0);
-  });
-
-  it("stores a normal session, with a TTL index on sessions.date when SESSION_TTL_DAYS is set", async () => {
-    vi.stubEnv("SESSION_TTL_DAYS", "180");
-    const { POST } = await import("../../src/app/api/saveSession/route");
-    const response = await POST(save(JSON.stringify({ data: { useSpotQueryStore: {} } })));
-    expect(response.status).toBe(200);
-    expect(inserted.map((i) => i.collection)).toEqual(["sessions"]);
-    expect(ttl).toContainEqual({
-      collection: "sessions",
-      options: { name: "date_ttl", expireAfterSeconds: 180 * 86_400 },
-    });
-  });
-});
+// The route's own limit (/api/saveSession refuses a body over 1 MB with a 413 and stores nothing; a normal session gets
+// the TTL index of SESSION_TTL_DAYS) is in the one API now: api/tests/test_web.py runs these cases against it.

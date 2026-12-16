@@ -1,4 +1,3 @@
-import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { compactSpotQuery, MAX_QUERY_CHARS, summariseOutline } from "@/lib/errorRecord";
@@ -93,23 +92,12 @@ vi.mock("@/lib/db", () => ({
   }),
   ensureIndexes: async () => undefined,
 }));
-vi.mock("@/lib/auth", () => ({ authOptions: {} }));
-const session = vi.fn();
-vi.mock("next-auth", () => ({ getServerSession: () => session() }));
 
-const report = (body: string) =>
-  new NextRequest("http://spot.example/api/trackError", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "user-agent": "test" },
-    body,
-  });
-
-describe("error records are capped and written by signed-in users only", () => {
+describe("error records are capped", () => {
   beforeEach(() => {
     inserted.length = 0;
     counted.length = 0;
     recentCount = 0;
-    session.mockReset();
   });
   afterEach(() => vi.unstubAllEnvs());
 
@@ -128,49 +116,6 @@ describe("error records are capped and written by signed-in users only", () => {
     expect(inserted[0].spotQuery).toMatchObject({ area: { value: "Bonn", geometry: { points: 20_000 } } });
   });
 
-  it("refuses a report without a session and stores nothing", async () => {
-    session.mockResolvedValue(null);
-    const { POST } = await import("../../src/app/api/trackError/route");
-    const response = await POST(report(JSON.stringify({ errorType: "x" })));
-    expect(response.status).toBe(401);
-    expect(inserted).toHaveLength(0);
-  });
-
-  it("refuses a body over 16 KB", async () => {
-    session.mockResolvedValue({ user: { name: "Ann", email: "ann@example.org" } });
-    const { POST } = await import("../../src/app/api/trackError/route");
-    const response = await POST(report(JSON.stringify({ errorType: "x", message: "m".repeat(17_000) })));
-    expect(response.status).toBe(413);
-    expect(inserted).toHaveLength(0);
-  });
-
-  it("counts the 16 KB in bytes, not characters", async () => {
-    session.mockResolvedValue({ user: { name: "Dee", email: "dee@example.org" } });
-    const { POST } = await import("../../src/app/api/trackError/route");
-    const response = await POST(report(JSON.stringify({ errorType: "x", message: "\u00fc".repeat(9_000) })));
-    expect(response.status).toBe(413);
-    expect(inserted).toHaveLength(0);
-  });
-
-  it("stores a signed-in user's report, its query summarised, under the user's id", async () => {
-    session.mockResolvedValue({ user: { name: "Bob", email: "bob@example.org" } });
-    const { POST } = await import("../../src/app/api/trackError/route");
-    const small = { ...AREA_QUERY, area: { ...AREA_QUERY.area, geometry: { type: "Polygon", coordinates: [ring(200)] } } };
-    const response = await POST(report(JSON.stringify({ errorType: "noResults", spotQuery: small })));
-    expect(response.status).toBe(200);
-    expect(inserted).toHaveLength(1);
-    expect(inserted[0].userId).toMatch(/^[0-9a-f]{16}$/);
-    expect(inserted[0].spotQuery).toMatchObject({ area: { geometry: { summarised: true, points: 200 } } });
-  });
-
-  it("counts the user's recent reports in the database and refuses at the limit", async () => {
-    session.mockResolvedValue({ user: { name: "Cid", email: "cid@example.org" } });
-    recentCount = 30;
-    const { POST } = await import("../../src/app/api/trackError/route");
-    const response = await POST(report(JSON.stringify({ errorType: "x" })));
-    expect(response.status).toBe(429);
-    expect(inserted).toHaveLength(0);
-    expect(counted[0]).toMatchObject({ source: "client" });
-    expect(counted[0].userId).toMatch(/^[0-9a-f]{16}$/);
-  });
+  // The route (/api/trackError: only signed-in users, at most 16 KB counted in bytes, the query summarised under the
+  // user's id, 30 a minute counted in the database) is in the one API now: api/tests/test_web.py runs these cases.
 });

@@ -5,10 +5,18 @@ name: Tests (api)
 
 on:
   push:
-    paths: ['api/**', 'apis/osmtagsearch/**', 'apis/osmquery/**', 'apis/kid2-spot-central-nlp-api/**', 'apis/chatapi/**', '.github/workflows/api-tests.yml']
+    paths: ['api/**', 'apis/osmtagsearch/**', 'apis/osmquery/**', 'apis/kid2-spot-central-nlp-api/**', 'apis/chatapi/**', '.github/workflows/api-tests.yml',
+            # what the website's routes in the API must match (spot_api.web's tests read them)
+            'frontend/package.json', 'frontend/pnpm-lock.yaml', 'frontend/next.config.js', 'frontend/src/app/api/**',
+            'frontend/src/lib/auth.ts', 'frontend/src/lib/consent.ts', 'frontend/src/lib/interface36.ts',
+            'frontend/src/lib/diskLimit.ts', 'frontend/src/lib/db.ts']
     branches: [main, staging]
   pull_request:
-    paths: ['api/**', 'apis/osmtagsearch/**', 'apis/osmquery/**', 'apis/kid2-spot-central-nlp-api/**', 'apis/chatapi/**', '.github/workflows/api-tests.yml']
+    paths: ['api/**', 'apis/osmtagsearch/**', 'apis/osmquery/**', 'apis/kid2-spot-central-nlp-api/**', 'apis/chatapi/**', '.github/workflows/api-tests.yml',
+            # what the website's routes in the API must match (spot_api.web's tests read them)
+            'frontend/package.json', 'frontend/pnpm-lock.yaml', 'frontend/next.config.js', 'frontend/src/app/api/**',
+            'frontend/src/lib/auth.ts', 'frontend/src/lib/consent.ts', 'frontend/src/lib/interface36.ts',
+            'frontend/src/lib/diskLimit.ts', 'frontend/src/lib/db.ts']
 
 permissions:
   contents: read

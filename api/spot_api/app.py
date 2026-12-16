@@ -69,8 +69,10 @@ def create_app(modules: Iterable[Module] = (), settings: Callable[[], Settings] 
     ctx = Context(settings=settings, mongo=MongoStore(settings), health=HealthRegistry())
     modules = list(modules)
     own = {path for module in modules for path in getattr(module, "own_auth_paths", ())}  # routes with a check of their own
-    if guarded is None and own:
-        guarded = lambda path: path not in own  # noqa: E731
+    # whole trees with a check of their own (the website's /api/: the sign-in session, never a service token)
+    own_prefixes = tuple(p for module in modules for p in getattr(module, "own_auth_prefixes", ()))
+    if guarded is None and (own or own_prefixes):
+        guarded = lambda path: path not in own and not path.startswith(own_prefixes)  # noqa: E731
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):

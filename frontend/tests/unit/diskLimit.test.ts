@@ -1,14 +1,9 @@
-import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fakeMongo } from "./helpers/fakeMongo";
 
 const mongo = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof fakeMongo> }));
 vi.mock("@/lib/mongoClient", () => ({ default: async () => mongo.current.client }));
-vi.mock("@/lib/auth", () => ({ authOptions: {} }));
-vi.mock("next-auth", () => ({
-  getServerSession: vi.fn(async () => ({ user: { name: "Ann", email: "ann@example.org" } })),
-}));
 
 import { writeConsent } from "@/lib/consent.server";
 import { resetIndexesForTests } from "@/lib/db";
@@ -24,9 +19,6 @@ import {
 import { persistErrorReport } from "@/lib/errorReporting.server";
 import { logRequest } from "@/lib/requestLog.server";
 import { overSignInLimit } from "@/lib/signInLimit.server";
-
-import { POST as saveFeedback } from "../../src/app/api/saveFeedback/route";
-import { POST as saveSession } from "../../src/app/api/saveSession/route";
 
 const T0 = Date.parse("2026-01-01T00:00:00Z");
 const fill = (docs: Record<string, unknown>[], n: number, field = "date") => {
@@ -201,28 +193,5 @@ describe("every write path keeps its store under the limit and stores the new re
     expect(mongo.current.docs("signin_attempts").some((d) => d._id === "credentials:new")).toBe(true);
   });
 
-  it("sessions and feedback", async () => {
-    fill(mongo.current.docs("sessions"), 100);
-    const saved = await saveSession(
-      new NextRequest("http://spot.example/api/saveSession", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ data: {} }),
-      })
-    );
-    const { id } = await saved.json();
-    await settle("sessions");
-    expect(mongo.current.docs("sessions").some((d) => d.id === id)).toBe(true);
-
-    fill(mongo.current.docs("feedback"), 100);
-    const feedback = await saveFeedback(
-      new NextRequest("http://spot.example/api/saveFeedback", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rating: "up" }),
-      })
-    );
-    expect(feedback.status).toBe(200);
-    await settle("feedback");
-  });
+  // sessions and feedback: their routes are in the one API now (api/tests/test_web.py, the same case).
 });

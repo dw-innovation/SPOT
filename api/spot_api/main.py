@@ -5,7 +5,8 @@ from .chat import ChatModule
 from .nlp import NlpModule
 from .query import QueryModule
 from .tagsearch import TagSearchModule
+from .web import WebModule
 
-MODULES: list = [TagSearchModule(), QueryModule(), NlpModule(), ChatModule()]
+MODULES: list = [TagSearchModule(), QueryModule(), NlpModule(), ChatModule(), WebModule()]
 
 app = create_app(MODULES)

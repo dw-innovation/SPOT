@@ -14,17 +14,17 @@ const user = vi.hoisted(() => ({ session: { user: { name: "Ann", email: "ann@exa
 vi.mock("next-auth", () => ({ getServerSession: vi.fn(async () => user.session) }));
 vi.mock("next-auth/jwt", () => ({ getToken: vi.fn(async () => "session-token") }));
 
+import type { Session } from "next-auth";
+
+import { anonymizeUser } from "@/lib/anonymizeUser";
 import { browserConsentHeaders } from "@/lib/apiServices";
 import { CONSENT_HEADER, CONSENT_VERSION } from "@/lib/consent";
-import { answerToShow, hasAgreed, requestConsent } from "@/lib/consent.server";
+import { answerToShow, hasAgreed, requestConsent, StoredConsent, writeConsent } from "@/lib/consent.server";
 import useConsentStore, { WITHDRAWAL_NOT_SAVED } from "@/stores/useConsentStore";
 
-import { GET as getConsent, POST as postConsent } from "../../src/app/api/consent/route";
-import { POST as saveFeedback } from "../../src/app/api/saveFeedback/route";
 import { POST as transform } from "../../src/app/api/transformSentence/route";
 
 const SENTENCE = "a cafe next to a park in Bonn";
-const COMMENT = "the map was slow near the river";
 const IMR = {
   area: { type: "area", value: "Bonn" },
   edges: [],
@@ -38,19 +38,12 @@ const post = (url: string, body: unknown, headers: Record<string, string> = {}) 
     body: JSON.stringify(body),
   });
 
-const answer = (agreed: boolean) => postConsent(post("http://spot.example/api/consent", { agreed }));
+// The answer as /api/consent stores it (that route and /api/saveFeedback are in the one API now: api/tests/test_web.py
+// runs their cases, the feedback with and without the agreement and the consent's wordingChanged among them).
+const answer = (agreed: boolean) => writeConsent(anonymizeUser(user.session as Session)!, agreed);
 const send = (headers: Record<string, string> = {}) =>
   transform(post("http://spot.example/api/transformSentence", { sentence: SENTENCE }, headers));
 const lastRecord = () => mongo.current.docs("requests").at(-1)!;
-const feedback = (headers: Record<string, string> = {}) =>
-  saveFeedback(
-    post(
-      "http://spot.example/api/saveFeedback",
-      { data: { sessionLink: "abc123", feedback: false, text: COMMENT, feedbackId: "f1" } },
-      headers
-    )
-  );
-
 describe("the consent's loose ends", () => {
   beforeEach(() => {
     mongo.current = fakeMongo();
@@ -68,29 +61,6 @@ describe("the consent's loose ends", () => {
     useConsentStore.setState({ agreed: null, status: "idle", pending: null, error: null, wordingChanged: false });
   });
 
-  it("feedback without the agreement keeps the thumbs only: no share link, no comment", async () => {
-    await answer(false);
-    expect((await feedback()).status).toBe(200);
-    const [record] = mongo.current.docs("feedback");
-    expect(record).toMatchObject({ consent: false, feedback: { data: { feedback: false, feedbackId: "f1" } } });
-    expect(JSON.stringify(record)).not.toContain(COMMENT);
-    expect(JSON.stringify(record)).not.toContain("abc123");
-  });
-
-  it("feedback with the agreement keeps the share link and the comment, and says so", async () => {
-    await answer(true);
-    await feedback();
-    const [record] = mongo.current.docs("feedback");
-    expect(record).toMatchObject({
-      consent: true,
-      consentVersion: CONSENT_VERSION,
-      feedback: { data: { sessionLink: "abc123", text: COMMENT } },
-    });
-    // ... but not while the page says "no" (a withdrawal being saved)
-    await feedback({ [CONSENT_HEADER]: "no" });
-    expect(JSON.stringify(mongo.current.docs("feedback").at(-1))).not.toContain(COMMENT);
-  });
-
   it("an agreement to an older wording does not count and is asked again", async () => {
     const stored = { _id: "x", agreed: true, version: "older", date: new Date() };
     expect(hasAgreed(stored)).toBe(false);
@@ -101,12 +71,12 @@ describe("the consent's loose ends", () => {
     await answer(true);
     const doc = mongo.current.docs("consents").find((d) => d._id !== "x")!;
     doc.version = "draft-older";
-    expect(await (await getConsent()).json()).toMatchObject({ agreed: null, wordingChanged: true });
+    expect(answerToShow(doc as StoredConsent)).toBeNull();
     await send();
     expect(lastRecord()).toMatchObject({ consent: false });
     expect(lastRecord().prompt).toBeUndefined();
     await answer(true); // answered again, to the current wording
-    expect(await (await getConsent()).json()).toMatchObject({ agreed: true, wordingChanged: false });
+    expect(answerToShow(mongo.current.docs("consents").find((d) => d._id !== "x") as StoredConsent)).toBe(true);
     await send();
     expect(lastRecord()).toMatchObject({ consent: true, prompt: SENTENCE });
   });

@@ -77,6 +77,7 @@ Copy `.env.example` to `.env.local` and fill it in, or pull the real values with
 |----------|-------------|
 | `NLP_API` | Base URL of the [Central NLP API](https://github.com/dw-innovation/kid2-spot-central-nlp-api) (sentence → IMR). |
 | `NLP_MODEL` | Model key sent to the NLP API (default `llmhub`, the only one it has; `t5` is gone and answered with a 400). |
+| `SPOT_API_URL` | Base URL of the one SPOT API (`api/`), **read when the site is built** (`next build`, and when `next dev` starts): every `/api/*` path except next-auth's `/api/auth/*` that the website has no route for goes there (a fallback rewrite in `next.config.js`). The consent, saved sessions, feedback, signals, flag reports and error records are answered by the API now (it reads the same session cookie, so it needs this site's `NEXTAUTH_SECRET`, `NEXTAUTH_URL`, `APP_SALT` and `MONGODB_*`). Default `http://127.0.0.1:8080`. |
 | `SPOT_CHAT_API` | Optional base URL of the [SPOT Chat API](https://github.com/dw-innovation/kid2-spot-chat). When set, it replaces `NLP_API` for sentence → query. |
 | `SERVICE_TOKEN_SECRET` | **Secret**, 16 characters or more, the same as the NLP, chat, tag search and query APIs have. Every call from this app's server to them carries a short-lived token signed with it (`src/lib/serviceToken.server.ts`); the user's session token is no longer forwarded. |
 | `SERVICE_AUTH` | `on` (default) or `off`: send no token (local development against services that run with `SERVICE_AUTH=off`). |
@@ -84,7 +85,7 @@ Copy `.env.example` to `.env.local` and fill it in, or pull the real values with
 | `SPOT_TAG_SEARCH_URL` | Tag search used to turn the chat API's entity names into OSM filters (default `https://tags.findthatspot.io/api/search`). |
 | `OSM_API` | Base URL of the [OSM Query API](https://github.com/dw-innovation/kid2-spot-osm-query-api) (run/validate a Spot query). |
 | `ENVIRONMENT` | Runtime environment forwarded to the NLP API (`development`, `production`). |
-| `MONGODB_URI` | MongoDB connection string for saved sessions and error reports. |
+| `MONGODB_URI` | MongoDB connection string for saved sessions and error reports (the API writes those now; the website still uses it for sign-in, the request records and the error records of its own routes). |
 | `MONGODB_DBNAME` | MongoDB database name. |
 | `MONGODB_MAX_POOL_SIZE` | Connections of the one shared MongoDB client per server instance (default 10). |
 | `ERROR_RECORD_TTL_DAYS` | Days an error record (`errors`) is kept; MongoDB deletes it after that (a TTL index on `date`). Unset = kept, as before (a decision for the team). A changed value is applied at the next start. |
