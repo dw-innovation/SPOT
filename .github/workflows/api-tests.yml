@@ -5,10 +5,10 @@ name: Tests (api)
 
 on:
   push:
-    paths: ['api/**', '.github/workflows/api-tests.yml']
+    paths: ['api/**', 'apis/osmtagsearch/**', '.github/workflows/api-tests.yml']
     branches: [main, staging]
   pull_request:
-    paths: ['api/**', '.github/workflows/api-tests.yml']
+    paths: ['api/**', 'apis/osmtagsearch/**', '.github/workflows/api-tests.yml']
 
 permissions:
   contents: read
@@ -31,8 +31,15 @@ jobs:
 
       - name: Install
         run: |
+          pip install --index-url https://download.pytorch.org/whl/cpu torch
           pip install -r requirements-dev.txt
+
+      - name: The tag list passes its checks and the index file is not stale
+        run: python -m spot_api.tagsearch.bundle_sheet --check
 
       - name: Test
         run: |
           python -m pytest -q
+
+      - name: The tag search's own tests, against the API
+        run: python tests/legacy/run.py tagsearch

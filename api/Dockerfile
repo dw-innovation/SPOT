@@ -1,4 +1,5 @@
-# The one SPOT API. Build from the repository root or from api/: the context is this folder.
+# The one SPOT API. Build from the repository root (the tag list is read from the old tag search folder until that
+# folder goes): docker build -f api/Dockerfile -t spot-api .
 FROM python:3.12-slim-bookworm
 
 ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
@@ -7,10 +8,18 @@ WORKDIR /app
 # Not root (INF26): a fixed user, the same as the services it replaces.
 RUN useradd --system --uid 10001 --create-home --shell /usr/sbin/nologin app
 
-COPY requirements.txt ./
+# CPU-only PyTorch first, so that pip does not pull the default Linux wheel: that one bundles the NVIDIA CUDA
+# libraries, several gigabytes the service never uses, since it runs on CPU.
+RUN pip install --index-url https://download.pytorch.org/whl/cpu torch
+
+COPY api/requirements.txt ./
 RUN pip install -r requirements.txt
 
-COPY spot_api/ ./spot_api/
+COPY api/spot_api/ ./spot_api/
+
+# The tag list, served read-only at GET /bundles.
+COPY apis/osmtagsearch/datasets/SPOT_OSM-tag-bundles.csv /app/datasets/SPOT_OSM-tag-bundles.csv
+ENV BUNDLE_LIST=/app/datasets/SPOT_OSM-tag-bundles.csv
 
 EXPOSE 8080
 USER app

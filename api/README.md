@@ -14,6 +14,12 @@ module shares; the modules move in one by one, each in its own step.
         mongo.py             the Mongo client, made on first use
         logs.py              logging, set up at start; bearer tokens and keys never reach a line
 
+    spot_api/tagsearch/      the tag search (step 94): `search_osm_tag_v2`, `bundles`, `bundles/{id}`, `color_mapping`; the
+                             health checks `elasticsearch` and `model`; `from spot_api.tagsearch import search` for the
+                             other modules (a plain call). The sentence transformer loads once, on the first search.
+    tools/build_index/       fills the Elasticsearch indices (not part of the service or its image); its own
+                             requirements, the only place that needs docarray
+
 Nothing loads, connects or raises when the package is imported (`tests/test_import_free.py`). The settings are read
 and checked when the service starts, and a bad one stops the start with all of them named.
 
@@ -28,6 +34,7 @@ and checked when the service starts, and a bad one stops the start with all of t
 | `SPOT_MONGO_TIMEOUT_MS` | `MONGODB_SERVER_SELECTION_TIMEOUT_MS` | 5000 |
 | `SPOT_HEALTH_TIMEOUT_SECONDS` | `HEALTH_TIMEOUT_SECONDS` | 5 |
 | `SPOT_LOG_LEVEL`, `SPOT_LOG_FILE` | `LOG_LEVEL`, `LOG_FILE` | INFO, standard error |
+| `SEARCH_ENGINE_HOST` (`ELASTICSEARCH_URL`), `SEARCH_ENGINE_USER`, `SEARCH_ENGINE_PASSWORD`, `MANUAL_MAPPING`, `COLOR_MAPPING`, `SEARCH_FUSION_WEIGHT`, `SEARCH_NO_MATCH`, `SENT_TRANSFORMER`, `BUNDLE_LIST` | unchanged (tag search) | as the tag search's README; `PORT` is the container's |
 
 A module adds its own settings the same way (`config.read`), so that the aliases work alike everywhere.
 
@@ -44,11 +51,13 @@ Each old service's own tests run against the API, one pytest process per service
 
 A service that has not moved in has no aliases yet, so its suite runs against its own code (the baseline). When a step
 moves a service in, it fills that service's `aliases` in `tests/legacy/services.py` and the same suite tests the API.
-The tag search's suite needs torch (see its workflow); the query's needs `psycopg2-binary`.
+The tag search's suite needs torch (CPU wheel first: `pip install --index-url https://download.pytorch.org/whl/cpu torch`) and runs
+against the API since step 94; the tag list check is `python -m spot_api.tagsearch.bundle_sheet --check` (from `api/`). The query's suite
+needs `psycopg2-binary`.
 
 ## Image
 
-    docker build -t spot-api api
+    docker build -f api/Dockerfile -t spot-api .      # from the repository root
     docker run --rm -p 8080:8080 -e SERVICE_AUTH=off spot-api
 
 The image runs as a fixed non-root user, answers `/live` for its health check, and writes no access log.

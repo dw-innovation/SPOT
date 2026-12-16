@@ -5,7 +5,7 @@ name: Build image (api)
 
 on:
   pull_request:
-    paths: ['api/**', '.github/workflows/api-build-image.yml']
+    paths: ['api/**', 'apis/osmtagsearch/datasets/SPOT_OSM-tag-bundles.csv', '.github/workflows/api-build-image.yml']
 
 permissions:
   contents: read
@@ -20,7 +20,8 @@ jobs:
 
       - uses: docker/build-push-action@v6
         with:
-          context: api
+          context: .
+          file: api/Dockerfile
           push: false
           tags: spot-api:check
           cache-from: type=gha

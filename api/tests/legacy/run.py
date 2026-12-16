@@ -27,7 +27,7 @@ from legacy.services import SERVICES  # noqa: E402
 def command(service: str, extra: list[str], root: Path = ROOT) -> tuple[list[str], dict, Path]:
     spec = SERVICES[service]
     env = dict(os.environ)
-    env["PYTHONPATH"] = os.pathsep.join([str(API), str(HERE)] + ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else []))
+    env["PYTHONPATH"] = os.pathsep.join([str(API), str(API / "tools"), str(HERE)] + ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else []))
     env["SPOT_LEGACY_ALIASES"] = json.dumps(spec.aliases)
     args = list(extra) if extra else list(spec.pytest_args)
     return [sys.executable, "-m", "pytest", "-p", "legacy_shim", *args], env, root / spec.folder

@@ -24,7 +24,16 @@ class Legacy:
 
 
 SERVICES: dict[str, Legacy] = {
-    "tagsearch": Legacy("apis/osmtagsearch", ("-q",), "3.11"),
+    "tagsearch": Legacy("apis/osmtagsearch", ("-q",), "3.11", {
+        # the service's modules, under the names its tests import them by (the order matters: the first match wins)
+        "main": "spot_api.tagsearch.main",
+        "service_auth": "spot_api.common.service_auth",
+        "app.search_engine.index": "build_index.index",
+        "app.search_engine.index_colors": "build_index.index_colors",
+        "app.search_engine.reindex": "build_index.reindex",
+        "app.search_engine": "spot_api.tagsearch",
+        "search_engine": "spot_api.tagsearch",
+    }),
     "query": Legacy("apis/osmquery/app", ("-q", "tests"), "3.11"),
     "nlp": Legacy("apis/kid2-spot-central-nlp-api", ("-q", "tests"), "3.12"),
     "chat": Legacy("apis/chatapi", ("-q",), "3.12"),

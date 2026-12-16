@@ -86,6 +86,9 @@ def test_the_meta_is_read_once_in_30_seconds():
 
 def test_the_index_script_writes_the_model_into_the_mapping():
     from pathlib import Path
-    source = (Path(main.__file__).parent / "search_engine" / "index.py").read_text()
+    # the script is beside main.py in the old service, and in tools/build_index of the API
+    here = Path(main.__file__)
+    source = next(p for p in (here.parent / "search_engine" / "index.py",
+                              here.parents[2] / "tools" / "build_index" / "index.py") if p.exists()).read_text()
     assert '"_meta": meta_for(model, SETTINGS.sent_transformer)' in source
     assert index_meta.model_problem(index_meta.meta_for(Model(0.2), "m"), Model(0.2)) is None

@@ -7,7 +7,7 @@ health route that can hang is worse than none (the lesson of the Elasticsearch o
 
 The report keeps the NLP's shape for one check (`ok`, `latencyMs`, `detail`, `critical`) and groups them by module:
 
-    {"status": "ok" | "degraded", "timestamp": ..., "durationMs": ...,
+    {"status": "ok" | "degraded", "timestamp": ..., "durationMs": ..., "checks": {"elasticsearch": {...}},
      "modules": {"tagsearch": {"status": "ok", "checks": {"elasticsearch": {...}}}}, "warnings": [...]}
 
 Only a failed critical check makes the status "degraded" (and the route 503); a failed other check is a warning
@@ -86,10 +86,17 @@ class HealthRegistry:
                     entry["status"] = "degraded"
                 else:
                     warnings.append(f"{check.module}.{check.name}")
+        # The old services' body had one flat `checks` (the NLP's and the tag search's); it stays, so a reader of
+        # `checks.model` or `checks.elasticsearch` still finds them. A name two modules both have is told apart as
+        # "module.name".
+        names = [c.name for c in self._checks]
+        flat = {(c.name if names.count(c.name) == 1 else f"{c.module}.{c.name}"): modules[c.module]["checks"][c.name]
+                for c in self._checks}
         report: dict[str, Any] = {
             "status": "ok" if healthy else "degraded",
             "timestamp": f"{datetime.now().astimezone():%Y-%m-%dT%H:%M:%S%z}",
             "durationMs": int((time.monotonic() - started) * 1000),
+            "checks": flat,
             "modules": modules,
         }
         if warnings:

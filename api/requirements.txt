@@ -3,3 +3,10 @@ uvicorn==0.34.3
 pydantic==2.12.5
 pymongo==4.18.3
 httpx==0.26.0
+# Tag search (spot_api.tagsearch). torch comes from the CPU wheel index and is installed first (see the Dockerfile and
+# the workflow): the default Linux wheel bundles several gigabytes of CUDA libraries the service never uses.
+sentence_transformers==5.7.0
+huggingface_hub==0.24.7
+elasticsearch==8.9.0
+loguru==0.7.2
+numpy<2

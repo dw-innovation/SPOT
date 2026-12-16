@@ -45,6 +45,8 @@ class Module(Protocol):
 
     def health_checks(self, ctx: Context) -> Iterable[tuple[str, Callable[[], Any], bool]]: ...
 
+    # optional: def startup_problems(self, ctx: Context) -> list[str]   (what stops the start, all named)
+
 
 def startup_problems(settings: Settings) -> list[str]:
     problems = list(settings.problems)
@@ -54,15 +56,24 @@ def startup_problems(settings: Settings) -> list[str]:
     return problems
 
 
+def module_problems(modules: Iterable[Module], ctx: "Context") -> list[str]:
+    """What the modules refuse to start with (a setting of their own that cannot be read), all of them named."""
+    found: list[str] = []
+    for module in modules:
+        found.extend(getattr(module, "startup_problems", lambda c: [])(ctx))
+    return found
+
+
 def create_app(modules: Iterable[Module] = (), settings: Callable[[], Settings] = get_settings,
                guarded: Callable[[str], bool] | None = None) -> FastAPI:
     ctx = Context(settings=settings, mongo=MongoStore(settings), health=HealthRegistry())
+    modules = list(modules)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         s = settings()
         setup_logging(s.log_level, s.log_file)
-        problems = startup_problems(s)
+        problems = startup_problems(s) + module_problems(modules, ctx)
         if problems:
             raise RuntimeError("the API does not start: " + "; ".join(problems))
         for old in s.aliases_used:

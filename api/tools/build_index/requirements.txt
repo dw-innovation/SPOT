@@ -1,0 +1,15 @@
+# The index tools' own environment (not the API's: docarray needs pydantic 1, the API runs pydantic 2).
+# The tools import spot_api.tagsearch's settings, model loader and index meta, which need only these:
+#   pip install --index-url https://download.pytorch.org/whl/cpu torch
+#   pip install -r tools/build_index/requirements.txt
+#   PYTHONPATH=.:tools python -m build_index.index ...        (run from api/)
+sentence_transformers==5.7.0
+huggingface_hub==0.24.7
+elasticsearch==8.9.0
+loguru==0.7.2
+numpy<2
+docarray[elasticsearch]==0.37.1
+pydantic<2
+pandas==2.3.3
+python-dotenv==1.2.2
+tqdm==4.67.1
