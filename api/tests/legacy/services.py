@@ -90,6 +90,7 @@ SERVICES: dict[str, Legacy] = {
         # `spot_chat`; its `service_auth` and the tag search's client are the API's
         "spot_chat.service_auth": "spot_api.common.service_auth",
         "service_auth": "spot_api.common.service_auth",
+        "image_lab": "spot_api.chat.image_lab",
         "spot_chat": "spot_api.chat",
         "api": "spot_api.chat.main",
     }, compat="chat_compat", fresh="spot_api.chat:api:alone", paths=("api/tools/chat",), deselect=(

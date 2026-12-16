@@ -181,16 +181,106 @@ def test_health_is_the_websites_own_and_answers_as_before(web):
     assert r.status_code == 503
 
 
-def test_chat_model_says_the_name_or_null(web, monkeypatch):
+def test_chat_model_says_the_name_and_whether_photos_are_on(web, monkeypatch):
     from spot_api.chat import main as chat_main
 
     c = web()
     monkeypatch.setattr(chat_main, "health", lambda: {"model": "gpt-x:1"})
     r = c.get("/api/chatModel")
-    assert r.json() == {"model": "gpt-x:1"} and r.headers["cache-control"] == "public, max-age=300"
+    assert r.json() == {"model": "gpt-x:1", "imageUpload": False} and r.headers["cache-control"] == "public, max-age=300"
+    monkeypatch.setattr(chat_main, "health", lambda: {"model": "gpt-x:1", "image_upload": "on"})
+    assert c.get("/api/chatModel").json() == {"model": "gpt-x:1", "imageUpload": True}
+    monkeypatch.setattr(chat_main, "health", lambda: {"model": "gpt-x:1", "image_upload": "off"})
+    assert c.get("/api/chatModel").json() == {"model": "gpt-x:1", "imageUpload": False}
     monkeypatch.setattr(chat_main, "health", lambda: {"model": "bad name"})
-    assert c.get("/api/chatModel").json() == {"model": None}
-    assert web(SPOT_TRANSFORM_PATH="oneshot").get("/api/chatModel").json() == {"model": None}
+    assert c.get("/api/chatModel").json() == {"model": None, "imageUpload": False}
+    one = web(SPOT_TRANSFORM_PATH="oneshot").get("/api/chatModel")
+    assert one.json() == {"model": None, "imageUpload": False} and one.headers["cache-control"] == "no-store"
+
+    def down():
+        raise RuntimeError("down")
+
+    monkeypatch.setattr(chat_main, "health", down)
+    r = c.get("/api/chatModel")
+    assert r.json() == {"model": None, "imageUpload": False} and r.headers["cache-control"] == "no-store"
+
+
+PHOTO = {"image": "aGVsbG8=", "imageObjects": [{"name": "church", "bundle": "church", "key": True, "in_search": False}],
+         "mapView": [50.6, 7.0, 50.8, 7.2]}
+
+
+def test_the_photo_fields_go_to_the_chat_as_image_image_objects_and_map_view(web):
+    c = web()
+    c.stand.answers["/chat"] = (200, {**CHAT, "image_objects": [{"name": "church", "bundle": "church", "key": True,
+                                                                  "in_search": True}], "image_status": "ok"})
+    r = c.post("/api/transformSentence", json={"sentence": "a photo from Cologne", **PHOTO}, headers=ANN)
+    assert r.status_code == 200
+    sent = c.stand.calls[0]["body"]
+    assert sent["image"] == "aGVsbG8=" and sent["map_view"] == [50.6, 7.0, 50.8, 7.2]
+    assert sent["image_objects"] == [{"name": "church", "bundle": "church", "key": True, "in_search": False}]
+    assert "imageObjects" not in sent and "mapView" not in sent
+    answer = r.json()
+    assert answer["image_objects"][0]["in_search"] is True and answer["image_status"] == "ok"
+
+
+def test_a_request_without_photo_fields_sends_none_and_odd_ones_are_cleaned(web):
+    c = web()
+    c.stand.answers["/chat"] = (200, CHAT)
+    c.post("/api/transformSentence", json={"sentence": SENTENCE}, headers=ANN)
+    c.post("/api/transformSentence", json={"sentence": SENTENCE, "image": 7, "mapView": [1, 2, 3], "imageObjects": "x"},
+           headers=ANN)
+    c.post("/api/transformSentence", json={"sentence": SENTENCE, "imageObjects": [{"name": "church"}, {"x": 1}, None,
+                                                                                    {"name": "bar", "in_search": True}]}, headers=ANN)
+    first, odd, cleaned = (call["body"] for call in c.stand.calls)
+    assert not {"image", "image_objects", "map_view"} & first.keys() and not {"image", "image_objects", "map_view"} & odd.keys()
+    assert cleaned["image_objects"] == [{"name": "church", "bundle": "", "key": False, "in_search": False},
+                                        {"name": "bar", "bundle": "", "key": False, "in_search": True}]
+
+
+def test_the_photo_never_reaches_the_nlp_or_the_log(web, caplog):
+    import logging
+
+    c = web(SPOT_TRANSFORM_PATH="oneshot")
+    consent(c, True)
+    with caplog.at_level(logging.INFO):
+        r = c.post("/api/transformSentence", json={"sentence": "cafes in Bonn", "country": "de", **PHOTO}, headers=ANN)
+    assert r.status_code == 200
+    sent = c.stand.calls[0]["body"]
+    assert not {"image", "imageObjects", "mapView", "country"} & sent.keys() and sent["sentence"] == "cafes in Bonn"
+    assert "aGVsbG8=" not in caplog.text and "aGVsbG8=" not in json.dumps(c.mongo.docs("requests"), default=str)
+
+
+def test_a_photo_turn_logs_the_object_names_only_with_the_agreement(web, caplog):
+    c = web()
+    c.stand.answers["/chat"] = (200, {**CHAT, "image_objects": [
+        {"name": "church tower", "bundle": "church", "key": True, "in_search": True},
+        {"name": "x" * 200, "in_search": False}, {"not": "an object"}], "image_status": "ok"})
+    consent(c, True)
+    import logging
+
+    with caplog.at_level(logging.INFO):
+        c.post("/api/transformSentence", json={"sentence": "a photo from Cologne", **PHOTO}, headers=ANN)
+    record = c.mongo.docs("requests")[-1]
+    assert record["imageObjects"] == [{"name": "church tower", "inSearch": True}, {"name": "x" * 120, "inSearch": False}]
+    assert "aGVsbG8=" not in caplog.text and "aGVsbG8=" not in json.dumps(record, default=str)
+    consent(c, False)
+    c.post("/api/transformSentence", json={"sentence": "a photo from Cologne", **PHOTO}, headers=ANN)
+    assert "imageObjects" not in c.mongo.docs("requests")[-1]
+    c.stand.answers["/chat"] = (200, CHAT)
+    consent(c, True)
+    c.post("/api/transformSentence", json={"sentence": SENTENCE}, headers=ANN)
+    assert "imageObjects" not in c.mongo.docs("requests")[-1]
+
+
+def test_the_chat_path_takes_a_body_of_a_photo_and_refuses_a_flood(web):
+    c = web()
+    c.stand.answers["/chat"] = (200, CHAT)
+    photo = "A" * 8_000_000
+    assert c.post("/api/transformSentence", json={"sentence": SENTENCE, "image": photo}, headers=ANN).status_code == 200
+    r = c.post("/api/transformSentence", json={"sentence": SENTENCE, "image": "A" * 9_000_000}, headers=ANN)
+    assert r.status_code == 413 and r.json() == {
+        "status": "error", "errorType": "payloadTooLarge",
+        "message": "payloadTooLarge: the request body is larger than 9000000 bytes"}
 
 
 def test_areas_and_geocode_answer_as_before_without_a_session_or_an_address(web):

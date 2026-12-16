@@ -1,4 +1,5 @@
 -r requirements.txt
+-r requirements-image.txt
 pytest==8.4.2
 openpyxl
 # what the tag search's old suite needs to import the index tools (tools/build_index); docarray is not among them

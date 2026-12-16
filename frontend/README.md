@@ -176,6 +176,19 @@ Copy `.env.example` to `.env.local` and fill it in, or pull the real values with
 - **Replies are plain text** (no Markdown, links or images), in a polite live region a screen reader reads out.
 - Map attribution on every base map; Google Street View loads only when it is opened; a sentence is at most 2,000
   characters.
+- **Photo search**, shown only once `/api/chatModel`'s `imageUpload` says the
+  chat server has `SPOT_IMAGE_UPLOAD=on`: an attach button (and drag-and-drop) in the chat input and the start
+  panel, a small thumbnail of the picked file before sending. The photo is downscaled in the browser to 1,024 px
+  JPEG (`lib/photoUpload.ts`, `createImageBitmap`/canvas, never written to disk) before it reaches the server as
+  `image`, alongside `mapView` (the map's current view, for a photo with no place named); neither is ever logged by
+  the API's request log or prompt log (`/api/transformSentence` in `api/spot_api/web/upstream.py` takes them off before
+  the one-shot path's body is made and logged). The chat's answer carries `image_objects` (the recognised objects) and `image_status`
+  back; the objects show as chips under the reply (`components/QueryPanel/ImageChips.tsx`) to tap on or off, which
+  sends a normal chat turn with the changed picks (the chat API rebuilds the search from them). A pasted image link
+  is never fetched or unfurled by this app either (the chat API answers it with an upload hint). Under the existing
+  consent, the request log keeps the mapped object names and the user's picks
+  (never the photo, the scene sentence or any text read off it); the consent wording has one more clause for it and
+  `CONSENT_VERSION` was bumped, so users who agreed before are asked again.
 
 ---
 

@@ -37,16 +37,17 @@ from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from ..common import service_auth
+from . import images
 from .agent import ErrorEvent, ReplyEvent, ToolEvent, run_turn
 from .config import load_settings, make_client, number_setting
 from .descriptors import get_descriptors, tag_candidates
 from .focus import focus_place
 from .guard import classify
-from .policy import (REFUSAL_CATEGORIES, for_country, guess_language, lock_in, refusal_for,
+from .policy import (REFUSAL_CATEGORIES, for_country, guess_language, harmful_target, lock_in, refusal_for,
                      self_harm_words)
 from .query import QueryError, build_query, empty_query, from_yaml, normalize_area, to_export, to_yaml
-from .models import (MAX_BODY_BYTES, MAX_HISTORY_CHARS, MAX_HISTORY_MESSAGES, MAX_MESSAGE_CHARS, MAX_USER_CHARS,  # noqa: F401
-                     ChatRequest, ChatResponse, EntityCandidates, Helpline, Limitation, Message, Refusal, TagCandidate,
+from .models import (MAX_BODY_BYTES, MAX_IMAGE_CHARS, MAX_HISTORY_CHARS, MAX_HISTORY_MESSAGES, MAX_MESSAGE_CHARS, MAX_USER_CHARS,  # noqa: F401
+                     ChatRequest, ChatResponse, EntityCandidates, Helpline, ImageObject, Limitation, Message, Refusal, TagCandidate,
                      ToolCall, ValidateRequest, ValidateResponse)
 from .tag_search import get_tag_search
 
@@ -74,6 +75,10 @@ guard_pool = None
 GUARD_MODE = "log"                # "block" lets the guard decline a turn the chat model answered, before the response is sent
 GUARD_TIMEOUT = 10.0
 GUARD_BLOCKS: set = set()         # the categories a blocking guard may decline with: a harmful purpose or self-harm, never off_topic
+IMAGE_UPLOAD = False              # the photo path (SPOT_IMAGE_UPLOAD=on, off by default): a request may carry one photo
+image_limits = None               # the photo path's limits (images.ImageLimits), made when it is on
+# a /chat body may be that much larger with a photo in it (a constant: the limit applies only while the path is on)
+IMAGE_BODY_BYTES = MAX_BODY_BYTES + MAX_IMAGE_CHARS + 2_000
 HISTORY_KEY = b""                 # signs the assistant turns in the history, so a client cannot invent them or remove a lock marker
 _configured = False
 _configure_lock = threading.RLock()
@@ -83,7 +88,7 @@ def configure() -> None:
     """Read the settings, make the model client and the history key. Raises what the old import raised (a junk number or
     SPOT_GUARD_MODE: ValueError, RuntimeError), so a start with a bad setting is refused."""
     global settings, client, API_KEY, DEBUG, RATE_LIMIT, CHAT_ENABLED, GUARD_MODEL, guard_pool, GUARD_MODE
-    global GUARD_TIMEOUT, GUARD_BLOCKS, HISTORY_KEY, _configured
+    global GUARD_TIMEOUT, GUARD_BLOCKS, HISTORY_KEY, IMAGE_UPLOAD, image_limits, _configured
     with _configure_lock:
         settings = load_settings()
         if not os.getenv("LLM_TURN_TIMEOUT", "").strip():
@@ -105,6 +110,12 @@ def configure() -> None:
             raise RuntimeError(f"SPOT_GUARD_MODE must be 'log' or 'block', not '{GUARD_MODE}'")
         GUARD_TIMEOUT = number_setting("SPOT_GUARD_TIMEOUT", "10", float, 0)
         GUARD_BLOCKS = {name for name, entry in REFUSAL_CATEGORIES.items() if entry.locks}
+        IMAGE_UPLOAD = images.enabled()
+        if IMAGE_UPLOAD:
+            images.configure()
+            image_limits = images.ImageLimits()
+        else:
+            image_limits = None
         # Without its own secret the history key is derived from SPOT_API_KEY; with neither, histories are not signed.
         secret = (os.getenv("SPOT_HISTORY_SECRET", "").strip() or (f"history:{API_KEY}" if API_KEY else "")
                   or (f"history:{service_auth.secret()}" if service_auth.enabled() and service_auth.secret() else ""))
@@ -155,6 +166,14 @@ async def validation_error(request: Request, exc: RequestValidationError) -> JSO
         except HTTPException as denied:
             return error_response(denied.status_code, str(denied.detail), headers=denied.headers)
     errors = exc.errors()
+    # A photo never comes back in an error: pydantic's `input` (the value it refused) is dropped when it is the
+    # `image` field or a body that holds one (a missing `message` echoes the whole body), and on /chat with
+    # photos on for a body that is a list. Every other error is as before.
+    for error in errors:
+        value = error.get("input")
+        if ("image" in (error.get("loc") or ()) or (isinstance(value, dict) and "image" in value)
+                or (IMAGE_UPLOAD and request.url.path == "/chat" and isinstance(value, list))):
+            error.pop("input", None)
     message = "; ".join(
         f"{'.'.join(str(part) for part in error['loc'][1:]) or 'body'}: {error['msg']}" for error in errors)
     return error_response(422, message, detail=jsonable_encoder(errors))
@@ -168,8 +187,9 @@ async def limit_body_size(request: Request, call_next):
         length = request.headers.get("content-length", "")
         if not length.isdigit():
             return error_response(411, "A Content-Length header is required.")
-        if int(length) > MAX_BODY_BYTES:
-            return error_response(413, f"The request is larger than {MAX_BODY_BYTES} bytes.")
+        limit = IMAGE_BODY_BYTES if IMAGE_UPLOAD and request.url.path == "/chat" else MAX_BODY_BYTES
+        if int(length) > limit:
+            return error_response(413, f"The request is larger than {limit} bytes.")
     return await call_next(request)
 
 
@@ -297,7 +317,10 @@ def health() -> dict:
     if not DEBUG:
         # the model's name is shown next to every answer, so it is no secret (the note above the chat shows it
         # before the first answer too)
-        return {"status": "ok", "chat": "on" if CHAT_ENABLED else "off", "model": settings.model}
+        body = {"status": "ok", "chat": "on" if CHAT_ENABLED else "off", "model": settings.model}
+        if IMAGE_UPLOAD:
+            body["image_upload"] = "on"      # the client shows the attach button
+        return body
     descriptors = get_descriptors()
     tag_search = get_tag_search()
     return {
@@ -311,6 +334,7 @@ def health() -> dict:
         "llm_api_key_configured": bool(settings.api_key),
         "descriptors_loaded": len(descriptors.entities) if descriptors else 0,
         "tag_search_url": tag_search.url if tag_search else None,
+        "image_upload": "on" if IMAGE_UPLOAD else "off",
     }
 
 
@@ -323,6 +347,68 @@ def self_harm_record(refusal, request, conversation: list[dict], query: dict) ->
     places = [e.get("name", "") for e in query.get("entities", [])]
     return {"rule": refusal.rule or "model", "language": guess_language(request.message),
             "matched": self_harm_words(request.message, earlier, places)}
+
+
+def signed_answer(reply: str, refusal=None) -> Message:
+    answer = Message(role="assistant", content=reply[:MAX_HISTORY_CHARS], refusal=refusal)
+    if HISTORY_KEY:
+        answer.signature = sign(answer)
+    return answer
+
+
+def image_response(request: ChatRequest, turn, query_before: dict, started: float) -> ChatResponse:
+    """The answer of a turn the image path handled (no tool calls: the model built nothing from the
+    words). The log gets counts only, as for every turn; the objects and the search are in the answer,
+    and the website's request log keeps them with the user's consent (never the photo)."""
+    objects = turn.objects
+    log.info("chat outcome=ok locked=False limitations=- tools=0 history=%d chars=%d seconds=%.1f repair=0/0 "
+             "image=%s objects=%d in_search=%d how=%s cost=%.6f", len(request.history), len(request.message),
+             time.monotonic() - started, turn.status, len(objects), sum(1 for o in objects if o.get("in_search")),
+             turn.how or "-", turn.cost_usd)
+    query = turn.query
+    content = (request.message + turn.note)[:MAX_HISTORY_CHARS]
+    answer = signed_answer(turn.reply)
+    return ChatResponse(
+        reply=answer.content, query=to_export(query), query_yaml=to_yaml(query),
+        changed=to_export(query) != query_before,
+        history=request.history + [Message(role="user", content=content), answer],
+        tool_calls=[], model=request.model or settings.model, refusal=None, limitations=[],
+        tag_candidates=tag_candidates(query) if query.get("entities") else [], focus=None,
+        image_objects=[ImageObject(**o) for o in objects], image_status=turn.status)
+
+
+def image_turn(request: ChatRequest, query: dict, conversation: list[dict], user: str | None):
+    """The image path's part of a turn, or None when the turn is a normal chat turn. Never fetches
+    anything a message links to: a pasted image link gets a hint, the photo must be uploaded."""
+    message = request.message
+    # A closed chat, or a message whose words state harm, goes the normal way (run_turn declines it).
+    if lock_in(conversation) or harmful_target(message, [t["content"] for t in conversation if t.get("role") == "user"][-3:],
+                                               [e.get("name", "") for e in query.get("entities", [])]):
+        return None
+    if not request.image and images.has_image_link(message):
+        return images.ImageTurn(images.LINK_HINT, query, status="link", how="none")
+    descriptors, tag_search = get_descriptors(), get_tag_search()
+    if request.image:
+        try:
+            return images.photo_turn(client, client, request.model or settings.model, message, query, conversation,
+                                     request.image, request.map_view, (user or "anonymous").strip()[:MAX_USER_CHARS],
+                                     image_limits, descriptors, tag_search)
+        except images.ImageError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+    objects = images.clean_objects([o.model_dump() for o in request.image_objects or []], descriptors)
+    if not objects:
+        return None
+    picks = images.picks_turn(client, request.model or settings.model, message, query, objects)
+    if picks is not None:
+        picks.status = "picks"
+        return picks
+    if not query.get("entities"):
+        # the answer to the area question ("Cologne"): the search from the objects already seen
+        area = images.find_area(message, query, request.map_view, bare_ok=True)
+        if area is not None:
+            return images.search_turn(client, request.model or settings.model, message, query, objects,
+                                      request.map_view, descriptors, tag_search, area=area)
+    return None
 
 
 def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(default=None),
@@ -340,6 +426,8 @@ def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(def
     if request.model and request.model not in settings.models:
         raise HTTPException(status_code=400, detail="This model is not available.")
     check_history(request.history)
+    if not IMAGE_UPLOAD and request.image:
+        raise HTTPException(status_code=400, detail="Photo search is switched off on this server.")
     started = time.monotonic()
 
     query = read_query(request.query, request.query_yaml)
@@ -347,6 +435,12 @@ def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(def
     incoming = query
     before = to_export(query)
     conversation = [m.model_dump() for m in request.history]
+    if IMAGE_UPLOAD:
+        user = x_spot_user if caller["sub"] != "anonymous" and x_spot_user else (
+            http.client.host if http.client else "unknown")
+        turn = image_turn(request, query, conversation, user)
+        if turn is not None:
+            return image_response(request, turn, before, started)
     reply, tool_calls, refusal, limitations, shown = "", [], None, [], None
     repair = (0, 0)     # RL6-repair: the coverage check's notes shown to the model, and those left
 
@@ -422,6 +516,10 @@ def chat(request: ChatRequest, http: Request, x_api_key: str | None = Header(def
         # The map moves only if the turn left the query as it was; the place read from the
         # message wins over the one the model chose with show_on_map.
         focus=None if refusal or to_export(query) != before else (focus_place(request.message) or shown),
+        # the chips travel with the chat: marked against the search this turn made
+        image_objects=[ImageObject(**o) for o in images.mark_in_search(
+            images.clean_objects([o.model_dump() for o in request.image_objects or []], get_descriptors()), query)]
+        if IMAGE_UPLOAD and request.image_objects and not refusal else [],
     )
 
 

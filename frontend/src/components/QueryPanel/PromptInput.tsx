@@ -7,11 +7,16 @@ import ConsentGate, { useConsentAnswer } from "@/components/Consent";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { CANT_DO_LINE } from "@/lib/interface36";
+import { chatMapView } from "@/lib/mapBounds";
+import { setPendingPhoto } from "@/lib/pendingPhoto";
 import { searchDisabled, transformQueryKey } from "@/lib/promptInput";
 import { cn, trackAction } from "@/lib/utils";
+import useChatStore from "@/stores/useChatStore";
 import useGlobalStore from "@/stores/useGlobalStore";
+import useMapStore from "@/stores/useMapStore";
 import useSpotQueryStore from "@/stores/useSpotQueryStore";
 
+import PhotoAttach, { AttachedPhoto } from "./PhotoAttach";
 import SearchFlow from "./SearchFlow";
 import SearchStatusBar from "./SearchStatusBar";
 
@@ -22,6 +27,10 @@ const EXAMPLES = [
   "a playground within 200 m of a school in Heidelberg",
   "a pharmacy next to a supermarket in Leiden",
 ];
+
+// A photo with no typed message (the message is optional): the chat still needs
+// some text, so this fills in for it; the photo and the objects it finds carry the real content.
+const PHOTO_ONLY_MESSAGE = "I'm attaching a photo.";
 
 const PromptInput = () => {
   const naturalLanguageSentence = useSpotQueryStore(
@@ -34,9 +43,11 @@ const PromptInput = () => {
   const nextStep = useGlobalStore((state) => state.nextStep);
   const setSearchActive = useGlobalStore((state) => state.setSearchActive);
   const searchActive = useGlobalStore((state) => state.searchActive);
+  const imageUploadEnabled = useChatStore((state) => state.imageUploadEnabled);
   const queryClient = useQueryClient();
 
   const [inputValue, setInputValue] = useState(naturalLanguageSentence);
+  const [photo, setPhoto] = useState<AttachedPhoto | null>(null);
   // No message before the user has answered whether what they type is stored.
   const { agreed, ready } = useConsentAnswer();
   const unanswered = agreed === null;
@@ -46,15 +57,21 @@ const PromptInput = () => {
   }, [naturalLanguageSentence]);
 
   const search = (sentence: string) => {
-    if (unanswered || searchDisabled(sentence, searchActive)) return;
+    if (unanswered) return;
+    const text = sentence.trim() || (photo ? PHOTO_ONLY_MESSAGE : "");
+    if (searchDisabled(text, searchActive)) return;
+    if (photo) {
+      setPendingPhoto(photo.image, chatMapView(useMapStore.getState().bounds));
+      setPhoto(null);
+    }
     // The same sentence again is a new search, not the cached answer.
-    queryClient.removeQueries({ queryKey: transformQueryKey(sentence) });
+    queryClient.removeQueries({ queryKey: transformQueryKey(text) });
     resetSteps();
     nextStep();
     setSearchActive(true);
     // Never the sentence itself: Matomo gets no free text.
     trackAction("promptInput", "search");
-    setNaturaLanguageSentence(sentence);
+    setNaturaLanguageSentence(text);
   };
 
   const handleKeyPress = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -64,7 +81,7 @@ const PromptInput = () => {
     }
   };
 
-  const isDisabled = unanswered || searchDisabled(inputValue, searchActive);
+  const isDisabled = unanswered || searchActive || (inputValue.trim() === "" && !photo);
 
   return (
     <div className="flex flex-col flex-1 min-h-0 gap-3">
@@ -107,6 +124,13 @@ const PromptInput = () => {
           rows={3}
           maxLength={2000}
           aria-label="Describe your search"
+        />
+        <PhotoAttach
+          imageUploadEnabled={imageUploadEnabled}
+          disabled={unanswered}
+          photo={photo}
+          onPhoto={setPhoto}
+          onClear={() => setPhoto(null)}
         />
         <Button
           onClick={() => search(inputValue)}

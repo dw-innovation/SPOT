@@ -54,6 +54,14 @@ PATHS = ("/api/transformSentence", "/api/queryOSM", "/api/validateQuery", "/api/
 ROUTE = "/api/transformSentence"
 MAX_SENTENCE_CHARS = 2_000
 MAX_PROMPT_CHARS = 2_000
+# The chat's own body cap grows to MAX_BODY_BYTES + 8,000,000 (base64) + 2,000 when photo search is on (spot_api.chat.main,
+# IMAGE_BODY_BYTES); the route's own limit mirrors that so a downscaled photo is never refused here before it reaches the
+# chat, while an unrelated flood of bytes still is.
+MAX_CHAT_BODY_BYTES = 9_000_000
+# The chat's photo-search fields in the website's request body: the NLP has no such path, so they never reach it (nor the
+# platform log of its body).
+PHOTO_FIELDS = ("image", "imageObjects", "mapView")
+MAX_LOGGED_OBJECT_NAME = 120
 LOG_WAIT_SECONDS = 0.25
 CONSENT_HEADER = "X-Spot-Log-Consent"
 CONSENT_VERSION_HEADER = "X-Spot-Log-Consent-Version"
@@ -166,6 +174,27 @@ def self_harm_record(prompt: str, consent: bool | None, info: Mapping[str, Any] 
             "length": utf16_length(prompt), **({"matched": matched} if consent is True else {})}
 
 
+def clean_image_objects_request(raw: Any) -> list[dict] | None:
+    """A request body's `imageObjects`: a list of plausibly shaped objects, else None (the chat checks the rest)
+    (`cleanImageObjectsRequest`)."""
+    if not isinstance(raw, list):
+        return None
+    out = [{"name": o["name"], "bundle": o["bundle"] if isinstance(o.get("bundle"), str) else "",
+            "key": o.get("key") is True, "in_search": o.get("in_search") is True}
+           for o in raw if isinstance(o, dict) and isinstance(o.get("name"), str)]
+    return out or None
+
+
+def clean_image_objects_for_log(raw: Any) -> list[dict] | None:
+    """What the request log keeps of a photo turn's objects under consent: the mapped names and whether the search used
+    them, never the photo, the scene sentence or any other text (`cleanImageObjectsForLog`)."""
+    if not isinstance(raw, list):
+        return None
+    out = [{"name": utf16_slice(o["name"], MAX_LOGGED_OBJECT_NAME), "inSearch": o.get("in_search") is True}
+           for o in raw if isinstance(o, dict) and isinstance(o.get("name"), str) and trim(o["name"])]
+    return out or None
+
+
 def query_request(data: Mapping[str, Any]) -> tuple[Any, str | None]:
     """The query and the prompt of a call to /api/queryOSM or /api/validateQuery: the client sends `{ spotQuery, prompt }`; a
     bare query (older clients) is the query alone."""
@@ -248,6 +277,8 @@ class Upstream:
             doc["prompt"] = utf16_slice(prompt, MAX_PROMPT_CHARS) + "…" if utf16_length(prompt) > MAX_PROMPT_CHARS else prompt
             if entry.get("query") is not None:
                 doc["query"] = R.compact_spot_query(entry["query"])
+            if entry.get("imageObjects"):
+                doc["imageObjects"] = entry["imageObjects"]
         return doc
 
     def write_log(self, doc: dict) -> None:
@@ -380,7 +411,7 @@ class Upstream:
         if refusal:
             return refusal
         user_id = self.web.user_id(session)
-        body = {**{k: v for k, v in data.items() if k != "country"},
+        body = {**{k: v for k, v in data.items() if k != "country" and k not in PHOTO_FIELDS},
                 "environment": (self.env.get("ENVIRONMENT") or "production"),
                 "username": user_id if user_id is not None else UNDEFINED,
                 "model": (self.env.get("NLP_MODEL") or "").strip() or DEFAULT_NLP_MODEL}
@@ -441,7 +472,7 @@ class Upstream:
         if not session or not truthy((session.get("user") or {}).get("name")):
             return error_response("unauthenticated", 401)
         request_id = request_id_from(headers)
-        body, refusal = read_json_object(raw)
+        body, refusal = read_json_object(raw, MAX_CHAT_BODY_BYTES)
         if refusal:
             return refusal
         sentence = body.get("sentence")
@@ -453,6 +484,11 @@ class Upstream:
             return error_response("promptTooLong", 400, request_id)
         country = clean_country(body.get("country"))
         search_result = clean_search_result(body.get("searchResult"))
+        # SPOT_IMAGE_UPLOAD=on only: the chat ignores these when it is off. The photo itself is never logged, here or in the
+        # request log (never printed, never stored); only the mapped object names end up in the request log, under consent.
+        image = body.get("image") if isinstance(body.get("image"), str) else None
+        image_objects = clean_image_objects_request(body.get("imageObjects"))
+        map_view = body.get("mapView") if isinstance(body.get("mapView"), list) and len(body["mapView"]) == 4 else None
         user_id = self.web.user_id(session)
         consent = await self.request_consent(user_id, headers)
         started = time.monotonic()
@@ -460,7 +496,8 @@ class Upstream:
         deadline = started_ms + ROUTE_BUDGET_MS
 
         async def done(response: Response, error_type: str | None = None, spot_query: Any = None,
-                       refusal_category: str | None = None, self_harm_info: Mapping[str, Any] | None = None) -> Response:
+                       refusal_category: str | None = None, self_harm_info: Mapping[str, Any] | None = None,
+                       objects: Any = None) -> Response:
             if R.stores_text(consent["agreed"], self.env, self_harm=refusal_category == "self_harm"):
                 prompts.info("%s", stringify({"sentence": sentence, "username": user_id if user_id is not None else UNDEFINED}))
             await self.log_request({
@@ -469,7 +506,8 @@ class Upstream:
                 "durationMs": (time.monotonic() - started) * 1000, "prompt": sentence, "query": spot_query,
                 "consent": consent["agreed"], "consentVersion": consent["version"],
                 "refusal": refusal_category if refusal_category is not None else UNDEFINED,
-                "selfHarm": refusal_category == "self_harm", "selfHarmInfo": self_harm_info})
+                "selfHarm": refusal_category == "self_harm", "selfHarmInfo": self_harm_info,
+                "imageObjects": clean_image_objects_for_log(objects)})
             return response
 
         async def report(error_type: str, message: str, status: int) -> None:
@@ -484,7 +522,11 @@ class Upstream:
                 headers_out["X-Spot-User"] = user_id
             payload = {"message": sentence, "query": query, "history": history,
                        **({"country": country} if country else {}),
-                       **({"search_result": search_result} if search_result else {})}
+                       **({"search_result": search_result} if search_result else {}),
+                       # SPOT_IMAGE_UPLOAD=on only; the chat ignores these (or refuses `image` alone) when off
+                       **({"image": image} if image else {}),
+                       **({"image_objects": image_objects} if image_objects else {}),
+                       **({"map_view": map_view} if map_view else {})}
             limit = min(upstream_timeout_ms(self.env), ms_left(deadline)) / 1000
             status, data = await self.call("POST", "/chat", headers_out, (stringify(payload) or "").encode("utf-8"), limit)
             if not 200 <= status < 300:
@@ -505,7 +547,8 @@ class Upstream:
                                   refused if isinstance(refused, dict) else None)
             searcher = self.searcher()
             imr = await run_in_threadpool(chat_query_to_spot_query, data["query"], searcher, deadline)
-            return await done(answer({**data, "imr": imr, "inputSentence": sentence}), None, imr)
+            return await done(answer({**data, "imr": imr, "inputSentence": sentence}), None, imr, None, None,
+                              data.get("image_objects"))
         except ChatQueryConversionError as exc:
             return await done(error_response(str(exc), 400, request_id), "chatQueryConversion")
         except Timeout:
@@ -614,19 +657,24 @@ class Upstream:
 
     # --- the chat's model name and the health report ------------------------------------------------------------------
     def chat_model(self) -> Response:
-        """The language model's name for the note above the chat, before the first answer: no sign-in needed, nothing but
-        the name is passed on, and nothing when the chat is not the transform path or cannot say."""
+        """The language model's name for the note above the chat, before the first answer, and whether photo search is on
+        (the attach button shows only when this says `imageUpload: true`): no sign-in needed, nothing else is passed on, and
+        nothing (no model, no photo search: the button stays hidden, the safer default) when the chat is not the transform path
+        or cannot say."""
+        nothing = Response(content=b'{"model":null,"imageUpload":false}', media_type="application/json",
+                           headers={"Cache-Control": "no-store"})
         if not self.chat_path():
-            return Response(content=b'{"model":null}', media_type="application/json", headers={"Cache-Control": "no-store"})
+            return nothing
         try:
             from ..chat import main as chat_main
 
-            model = chat_main.health().get("model")
+            body = chat_main.health()
         except Exception:  # noqa: BLE001
-            return Response(content=b'{"model":null}', media_type="application/json", headers={"Cache-Control": "no-store"})
+            return nothing
+        model = body.get("model")
         model = model if isinstance(model, str) and MODEL_NAME.match(model) else None
-        return Response(content=(stringify({"model": model}) or "").encode(), media_type="application/json",
-                        headers={"Cache-Control": "public, max-age=300"})
+        return Response(content=(stringify({"model": model, "imageUpload": body.get("image_upload") == "on"}) or "").encode(),
+                        media_type="application/json", headers={"Cache-Control": "public, max-age=300"})
 
     async def health(self, headers: Mapping[str, str], query: str) -> Response:
         deep = _param(query, "deep") == "1"

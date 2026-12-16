@@ -19,8 +19,9 @@ import { clearLastSearch, mergeChatTurn, needsAreaLookup, syncChatQuery } from "
 import { FLAG_TEXT } from "@/lib/consent";
 import { panToPlace } from "@/lib/focus";
 import { helpCardFor } from "@/lib/helpCard";
+import { IMAGE_PICK_MESSAGE, toggleInSearch } from "@/lib/imageObjects";
 import { candidateOptions, pickMessage } from "@/lib/interface36";
-import { searchBox } from "@/lib/mapBounds";
+import { chatMapView, searchBox } from "@/lib/mapBounds";
 import { chatTurnSignal, currentRun, isCurrentRun, isStopped, startNewChat } from "@/lib/searchControl";
 import { sendSignal } from "@/lib/signals";
 import { trackAction } from "@/lib/utils";
@@ -30,6 +31,8 @@ import useMapStore from "@/stores/useMapStore";
 import useSpotQueryStore from "@/stores/useSpotQueryStore";
 import { ChatMessage, ChatRefusal } from "@/types/chatQuery";
 
+import ImageChips from "./ImageChips";
+import PhotoAttach, { AttachedPhoto } from "./PhotoAttach";
 import SearchFlow from "./SearchFlow";
 import SearchStatusBar from "./SearchStatusBar";
 import SearchSummary from "./SearchSummary";
@@ -159,6 +162,9 @@ const HelpCardView = ({
 // Refines the current search in a conversation with the SPOT Chat API. The
 // first message comes from the input stepper; every later one edits the
 // query, and the map is updated through the stepper's last steps.
+// A photo with no typed follow-up: the chat still needs some text (see PromptInput's own copy).
+const PHOTO_ONLY_MESSAGE = "I'm attaching a photo.";
+
 const ChatPanel = () => {
   const history = useChatStore((state) => state.history);
   const chatQuery = useChatStore((state) => state.chatQuery);
@@ -168,11 +174,14 @@ const ChatPanel = () => {
   const setSpotQuery = useSpotQueryStore((state) => state.setSpotQuery);
   const goToStep = useGlobalStore((state) => state.goToStep);
   const setSearchActive = useGlobalStore((state) => state.setSearchActive);
+  const imageUploadEnabled = useChatStore((state) => state.imageUploadEnabled);
+  const imageObjects = useChatStore((state) => state.imageObjects);
 
   // The message the card is about: the user's last one (kept in the history, never stored by SPOT).
   const lastUserMessage = [...history].reverse().find((m) => m.role === "user")?.content ?? "";
 
   const [inputValue, setInputValue] = useState("");
+  const [photo, setPhoto] = useState<AttachedPhoto | null>(null);
   const [error, setError] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const [confirmingNewChat, setConfirmingNewChat] = useState(false);
@@ -191,7 +200,7 @@ const ChatPanel = () => {
       useChatStore.getState().setCandidates(data.refusal ? [] : candidateOptions(data.tag_candidates));
       // Nothing to run: only the reply and chat state are kept; the map search stays.
       if (data.refusal || !data.changed || !sent.query) {
-        setChat(data.history, data.query, data.refusal, data.model);
+        setChat(data.history, data.query, data.refusal, data.model, data.image_objects, data.image_status);
         return;
       }
 
@@ -223,7 +232,7 @@ const ChatPanel = () => {
       // The changed search replaces the old one at once: its "no results" line, its dots and the marker of a
       // place shown before go, and the summary shows the new query (setChat clears the line).
       clearLastSearch();
-      setChat(data.history, data.query, null, data.model);
+      setChat(data.history, data.query, null, data.model, data.image_objects, data.image_status);
       setSpotQuery(spotQuery);
       // A new area has to be picked again; otherwise just rerun the query.
       goToStep(
@@ -247,14 +256,38 @@ const ChatPanel = () => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
   }, [history, isPending]);
 
-  const send = (text?: string) => {
-    const message = (text ?? inputValue).trim();
+  // The conversation stays at its newest line when the list itself changes size: the area card or the
+  // result line appearing below it shrinks the list after the scroll above, which hid the photo's chips
+  // (and the tag candidates) under the card. Only while the reader is at the bottom; scrolled up, it stays.
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list || typeof ResizeObserver === "undefined") return;
+    let atBottom = true;
+    const onScroll = () => {
+      atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 8;
+    };
+    const observer = new ResizeObserver(() => {
+      if (atBottom) list.scrollTo({ top: list.scrollHeight });
+    });
+    observer.observe(list);
+    if (list.firstElementChild) observer.observe(list.firstElementChild);
+    list.addEventListener("scroll", onScroll);
+    return () => {
+      observer.disconnect();
+      list.removeEventListener("scroll", onScroll);
+    };
+  }, []);
+
+  const send = (text?: string, objects?: typeof imageObjects) => {
+    const typed = (text ?? inputValue).trim();
+    const message = typed || (photo ? PHOTO_ONLY_MESSAGE : "");
     if (!message || isPending || !chatQuery || locked) return;
     // Never the message itself: Matomo gets no free text.
     trackAction("chat", "message");
     const { spotQuery } = useSpotQueryStore.getState();
     // What the last search found goes along while the search is still the one it ran for.
     const { searchResult } = useChatStore.getState();
+    const { bounds } = useMapStore.getState();
     mutate({
       message,
       query: syncChatQuery(chatQuery, spotQuery),
@@ -262,9 +295,16 @@ const ChatPanel = () => {
       ...(searchResult && searchResult.forQuery === JSON.stringify(spotQuery)
         ? { searchResult: searchResult.result }
         : {}),
+      ...(photo ? { image: photo.image, mapView: chatMapView(bounds) } : {}),
+      ...((objects ?? imageObjects).length ? { imageObjects: objects ?? imageObjects } : {}),
     });
     if (text === undefined) setInputValue("");
+    setPhoto(null);
   };
+
+  // A tapped chip: toggle it and send a turn with the new picks (API.md, "Photo search" — the chat
+  // API rebuilds the search when `image_objects`' `in_search` differs from the current query).
+  const toggleChip = (name: string) => send(IMAGE_PICK_MESSAGE, toggleInSearch(imageObjects, name));
 
   const queryClient = useQueryClient();
   const candidates = useChatStore((state) => state.candidates);
@@ -375,6 +415,9 @@ const ChatPanel = () => {
             ))}
           </div>
         )}
+        {!isPending && imageObjects.length > 0 && !locked && (
+          <ImageChips objects={imageObjects} disabled={isPending} onToggle={toggleChip} />
+        )}
         {!isPending && <HelpCardView refusal={refusal} onReset={startOver} lastMessage={lastUserMessage} />}
         </div>
       </div>
@@ -388,6 +431,13 @@ const ChatPanel = () => {
         <SearchStatusBar />
       </div>
       <div className="flex flex-col gap-1 pt-3 border-t shrink-0">
+      <PhotoAttach
+        imageUploadEnabled={imageUploadEnabled}
+        disabled={isPending || locked}
+        photo={photo}
+        onPhoto={setPhoto}
+        onClear={() => setPhoto(null)}
+      />
       <form className="flex items-end gap-2">
         <Textarea
           placeholder={locked ? "This chat is closed" : "Refine your search, e.g. “make it 200 m”"}
@@ -403,7 +453,7 @@ const ChatPanel = () => {
           size="icon"
           className="w-10 h-10 transition-transform rounded-full shadow-md shrink-0 hover:scale-105 active:scale-95 disabled:shadow-none"
           onClick={() => send()}
-          disabled={isPending || locked || !inputValue.trim()}
+          disabled={isPending || locked || (!inputValue.trim() && !photo)}
           aria-label="Send"
         >
           <SendHorizontalIcon className="w-5 h-5" />

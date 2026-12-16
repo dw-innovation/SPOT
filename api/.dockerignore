@@ -5,3 +5,4 @@ __pycache__
 docs
 tools
 .env
+data/work

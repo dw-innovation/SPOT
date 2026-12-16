@@ -80,7 +80,7 @@ const NaturalLanguageTransformationStep = () => {
         // A place shown on the map (or a question back) leaves no old search behind either.
         clearLastSearch();
         setSpotQuery(spotQuery);
-        setChat(data.history, data.query, data.refusal, data.model);
+        setChat(data.history, data.query, data.refusal, data.model, data.image_objects, data.image_status);
         // "show me Paris" moves the map; close tag candidates become buttons.
         if (data.focus && !data.refusal) void panToPlace(data.focus);
         useChatStore.getState().setCandidates(data.refusal ? [] : candidateOptions(data.tag_candidates));
@@ -98,7 +98,7 @@ const NaturalLanguageTransformationStep = () => {
           showWarnings(data.warnings);
           // Only the chat API returns a history; it starts a new chat.
           if (data.history) {
-            setChat(data.history, data.query, null, data.model);
+            setChat(data.history, data.query, null, data.model, data.image_objects, data.image_status);
             useChatStore.getState().setCandidates(candidateOptions(data.tag_candidates));
           } else {
             resetChat();

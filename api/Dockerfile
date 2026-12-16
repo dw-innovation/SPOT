@@ -11,8 +11,12 @@ RUN useradd --system --uid 10001 --create-home --shell /usr/sbin/nologin app && 
 # libraries, several gigabytes the service never uses, since it runs on CPU.
 RUN pip install --index-url https://download.pytorch.org/whl/cpu torch
 
-COPY requirements.txt ./
+COPY requirements.txt requirements-image.txt ./
 RUN pip install -r requirements.txt
+# The photo search (SPOT_IMAGE_UPLOAD=on at run time) needs two more libraries: they are in the image only when it is built
+# with --build-arg IMAGE_UPLOAD=on (the demo's). Default: off, as before.
+ARG IMAGE_UPLOAD=off
+RUN if [ "$IMAGE_UPLOAD" = "on" ]; then pip install -r requirements-image.txt; fi
 
 COPY spot_api/ ./spot_api/
 

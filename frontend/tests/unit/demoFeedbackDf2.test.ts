@@ -100,7 +100,9 @@ describe("a new request replaces the old search on the screen", () => {
 
   it("the chat panel clears the old search before it shows a changed one, and on a new chat", () => {
     const panel = source("components/QueryPanel/ChatPanel.tsx");
-    expect(panel).toMatch(/clearLastSearch\(\);\s*setChat\(data\.history, data\.query, null, data\.model\);\s*setSpotQuery\(spotQuery\);/);
+    expect(panel).toMatch(
+      /clearLastSearch\(\);\s*setChat\(data\.history, data\.query, null, data\.model, data\.image_objects, data\.image_status\);\s*setSpotQuery\(spotQuery\);/
+    );
     // A new chat clears it through startNewChat (searchControl.test.ts).
     expect(panel).toMatch(/const startOver = \(\) => \{[^}]*startNewChat\(queryClient\);/);
     expect(source("lib/searchControl.ts")).toMatch(/startNewChat = [\s\S]*clearLastSearch\(\);/);

@@ -35,3 +35,14 @@ export const searchBox = (
   if (e === -180) e = 180;
   return [w, s, e, n];
 };
+
+/**
+ * The map's view as the chat API's `map_view` wants it, [south, west, north, east] (`images.map_view_box`):
+ * the photo's area when the message and the query name none. Only a sane box (`west < east`, no date-line
+ * wrap, which the chat API's simple box check does not read) is sent; a view that cannot be read as one plain
+ * box is left out, so the chat falls back to asking for a place.
+ */
+export const chatMapView = (bounds: MapBounds): [number, number, number, number] | null => {
+  const [west, south, east, north] = searchBox(bounds);
+  return west < east ? [south, west, north, east] : null;
+};

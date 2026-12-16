@@ -278,6 +278,47 @@ buttons that rename the entity.
 ]
 ```
 
+### Photo search (`image`, `image_objects`)
+
+Only with `SPOT_IMAGE_UPLOAD=on` (default off: a request with `image` is a 400, `map_view` and
+`image_objects` are ignored, and every answer is as before). Request fields:
+
+- `image`: one photo, base64 JPEG, PNG or WebP (a `data:image/...;base64,` URL is fine), at most 8 MB as
+  base64, at most 40 megapixels (a PNG or WebP 16: those are decoded at full size). It lives only in memory: turned upright, every metadata block dropped (EXIF with GPS: only the
+  pixels are re-encoded), downscaled to 1,024 px, sent once to `SPOT_IMAGE_MODEL`. It is never stored,
+  logged or sent back, and the chat never asks for it again.
+- `map_view`: `[south, west, north, east]` of the map, the photo's area when the message and the query
+  name none.
+- `image_objects`: the objects of the answer, sent back with every later turn (like `search_result`).
+
+The area of a photo: a place in the message ("a photo from Cologne"), else the query's area, else
+`map_view`; with none the reply asks "Where roughly was this taken? A city or region is enough." and
+searches nothing (`image_status: need_area`); the next message naming a place ("Cologne") makes the
+search from the objects already seen. Above 10 km the reply suggests a smaller area (it searches anyway).
+The counts that rank the objects come from SPOT's own query by default (`SPOT_IMAGE_COUNTS=query`: one search with a
+set per object, a Python call in the same process, so it needs no outbound Overpass), or from `SPOT_IMAGE_OVERPASS_URL`
+with `SPOT_IMAGE_COUNTS=overpass`; without an answer the objects are not ranked and the reply says so.
+
+Answer fields: `image_objects` (`name`, a SPOT descriptor; `bundle`; `key`, one of the most
+location-identifying; `in_search`) and `image_status` (`ok`, `need_area`, `nothing`, `limit`, `failed`,
+`link`, `picks`; null on a normal turn). The reply offers the objects as chips. A turn whose
+`image_objects` have `in_search` changed by the user's picks gets the search rebuilt from the picks, in the
+same area (`picks`); any other follow-up is a normal chat turn, and the user's turn in `history` carries a
+short note "(Photo attached. Recognised: ...)" so the model knows what was seen. Nano's scene sentence and
+the text it read on signs go nowhere (they can hold a name or a plate).
+
+The search is the image lab's fair rule: generic nouns dropped, the three rarest objects in the area (counts
+from one Overpass call, at most 10 km around the area's centre), and only when they return more than 50, a
+pair or triple of objects near each other. Without an Overpass answer: the first three objects, unranked.
+
+A message with a link to an image file (a URL ending in .jpg, .jpeg, .png, .webp, .gif or .heic, a query
+string allowed) gets "I can't open image links, but you can upload the photo with the attach button."
+(`image_status: link`): the link is read as text only and never opened.
+
+Limits: per user (`X-Spot-User`) 5 photos a day and 50 in 30 days, all users 500 a day or EUR 5 a day
+(settings in the README). At a limit the reply says so and nothing is searched. The API's log line gets
+`image=<status> objects=<n> in_search=<n> how=<rule|plain|picks|none> cost=<usd>`, counts only.
+
 ## POST /validate
 
 Checks and normalises a query the user edited by hand (or in a graph editor), without calling the
@@ -306,7 +347,7 @@ Every error has the same body, in the shape the other SPOT services use:
 | 400 | empty message, a `model` the server does not offer, the query you sent is invalid, or an assistant message in `history` was changed or not written by this server (`message` says what) |
 | 401 | no valid service token (`Authorization: Bearer`) and no right `X-API-Key` |
 | 411 | the request has no `Content-Length` header (browsers and HTTP libraries send it) |
-| 413 | the request is larger than 256 kB |
+| 413 | the request is larger than 256 kB (with photo search on, `/chat` takes up to 8 MB more) |
 | 422 | a field has the wrong shape: a `history` role other than `user`/`assistant`, a message over 2,000 characters, a history message over 4,000, more than 200 history messages (`message` names the fields in one line, `detail` lists them) |
 | 429 | too many messages from this user or client; the `Retry-After` header says how many seconds to wait |
 | 502 | the language model could not be reached. `message` is a fixed sentence you can show; the reason is in the server log |

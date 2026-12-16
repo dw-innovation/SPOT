@@ -16,7 +16,8 @@ from spot_api.query import QueryModule
 
 SECRET = "a-shared-secret-of-16+chars"
 SETTINGS = ("SPOT_API_KEY", "SPOT_HISTORY_SECRET", "SPOT_GUARD_MODE", "SPOT_GUARD_MODEL", "SPOT_RATE_LIMIT", "SPOT_DEBUG",
-            "SPOT_CHAT_ENABLED", "SPOT_TAG_SEARCH_URL", "LLM_TURN_TIMEOUT", "LLM_MAX_TOOL_ROUNDS", "SPOT_GUARD_TIMEOUT")
+            "SPOT_CHAT_ENABLED", "SPOT_TAG_SEARCH_URL", "LLM_TURN_TIMEOUT", "LLM_MAX_TOOL_ROUNDS", "SPOT_GUARD_TIMEOUT",
+            "SPOT_IMAGE_UPLOAD", "SPOT_IMAGE_MODEL", "SPOT_IMAGE_WIDE_KM", "SPOT_IMAGE_LIMIT_USER_DAY", "SPOT_IMAGE_COUNTS")
 
 
 @pytest.fixture
@@ -280,3 +281,49 @@ def test_the_system_prompt_is_the_old_one_byte_for_byte():
     folder = Path(package.__file__).parent
     for name, digest in PROMPT_FILES.items():
         assert hashlib.sha256((folder / name).read_bytes()).hexdigest() == digest, name
+
+
+# --- the photo path (SPOT_IMAGE_UPLOAD): off by default, its settings read at start ------------------------------------------
+
+def test_the_photo_path_is_off_by_default_and_refuses_a_photo(chat):
+    assert chat.IMAGE_UPLOAD is False and chat.image_limits is None
+    assert "image_upload" not in chat.health()
+    app = create_app([ChatModule()])
+    with TestClient(app) as client:
+        refused = client.post("/chat", json={"message": "from Cologne", "image": "aGVsbG8="})
+        assert refused.status_code == 400
+        assert refused.json()["message"] == "Photo search is switched off on this server."
+        # the body cap is the text turn's, photo or not
+        big = client.post("/chat", json={"message": "x", "image": "A" * 300_000})
+        assert big.status_code == 413 and big.json()["message"] == "The request is larger than 256000 bytes."
+
+
+def test_the_photo_path_settings_are_read_at_start(monkeypatch, chat):
+    from spot_api.chat import images
+    monkeypatch.setenv("SPOT_IMAGE_UPLOAD", "on")
+    monkeypatch.setenv("SPOT_IMAGE_MODEL", "some-model")
+    monkeypatch.setenv("SPOT_IMAGE_WIDE_KM", "4")
+    monkeypatch.setenv("SPOT_IMAGE_LIMIT_USER_DAY", "2")
+    chat.configure()
+    try:
+        assert chat.IMAGE_UPLOAD is True and chat.health()["image_upload"] == "on"
+        assert images.IMAGE_MODEL == "some-model" and images.WIDE_KM == 4.0 and images.COUNTS_SOURCE == "query"
+        assert chat.image_limits.limits == {"user_day": 2, "user_month": 50, "global_day": 500, "global_day_eur": 5.0}
+        monkeypatch.setenv("SPOT_IMAGE_WIDE_KM", "wide")
+        assert any("SPOT_IMAGE_WIDE_KM" in problem for problem in chat.startup_problems())
+    finally:
+        monkeypatch.delenv("SPOT_IMAGE_UPLOAD")
+        monkeypatch.delenv("SPOT_IMAGE_WIDE_KM")
+        chat.configure()
+    assert chat.IMAGE_UPLOAD is False and chat.image_limits is None
+
+
+def test_importing_the_photo_path_reads_no_setting(monkeypatch):
+    import subprocess
+    env = {"SPOT_IMAGE_MODEL": "other", "SPOT_IMAGE_WIDE_KM": "junk", "PATH": ""}
+    code = ("import sys; sys.path.insert(0, %r); from spot_api.chat import images, main; "
+            "print(images.IMAGE_MODEL, images.WIDE_KM, main.IMAGE_UPLOAD)"
+            % str(__import__('pathlib').Path(__file__).resolve().parents[1]))
+    run = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd="/", env=env)
+    assert run.returncode == 0, run.stderr
+    assert run.stdout.strip() == "GPT-5-nano 10.0 False"

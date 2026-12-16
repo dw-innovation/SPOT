@@ -37,21 +37,28 @@ export const AiNoteView = ({
 const AiNote = () => {
   const model = useChatStore((state) => state.model);
   const setModel = useChatStore((state) => state.setModel);
+  const setImageUploadEnabled = useChatStore((state) => state.setImageUploadEnabled);
   const setDialogData = useGlobalStore((state) => state.setDialogData);
   const toggleDialog = useGlobalStore((state) => state.toggleDialog);
 
-  // Before the first answer the page asks for the model's name once, so the note names it from the start.
+  // Before the first answer the page asks for the model's name once, so the note names it from the
+  // start; the same call also says whether the chat server has photo search on (the
+  // attach button shows only then).
   useEffect(() => {
     if (model) return;
     let live = true;
     fetch("/api/chatModel")
       .then((response) => (response.ok ? response.json() : null))
-      .then((body) => live && typeof body?.model === "string" && setModel(body.model))
+      .then((body) => {
+        if (!live) return;
+        if (typeof body?.model === "string") setModel(body.model);
+        if (typeof body?.imageUpload === "boolean") setImageUploadEnabled(body.imageUpload);
+      })
       .catch(() => undefined);
     return () => {
       live = false;
     };
-  }, [model, setModel]);
+  }, [model, setModel, setImageUploadEnabled]);
 
   const open = (page: string) => {
     trackAction("click", "ai-note", "page");

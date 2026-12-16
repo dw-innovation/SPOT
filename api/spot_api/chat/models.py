@@ -14,6 +14,8 @@ MAX_MESSAGE_CHARS = 2_000
 MAX_HISTORY_MESSAGES = 200      # the model only sees the latest ones (Settings.history_turns)
 MAX_HISTORY_CHARS = 4_000       # one message of the history: a user message or a reply
 MAX_USER_CHARS = 80             # of the X-Spot-User header, see check_rate
+MAX_IMAGE_CHARS = 8_000_000     # a photo (SPOT_IMAGE_UPLOAD=on): the base64 text, before decoding (at most 8 MB)
+MAX_IMAGE_OBJECTS = 12          # the objects a photo turn returns (the image lab's candidate cap)
 
 
 
@@ -33,6 +35,14 @@ class Message(BaseModel):
     )
 
 
+class ImageObject(BaseModel):
+    name: str = Field(max_length=120, description="A SPOT descriptor recognised in the photo.")
+    bundle: str = Field(default="", max_length=120, description="The first descriptor of its bundle.")
+    key: bool = Field(default=False, description="One of the photo's most location-identifying objects.")
+    in_search: bool = Field(default=False, description="Part of the search. A client that changes it (the user "
+                                                       "picks chips) gets the search rebuilt from the picks.")
+
+
 class ChatRequest(BaseModel):
     message: str = Field(max_length=MAX_MESSAGE_CHARS, description="What the user typed.")
     query: dict | None = Field(default=None, description="The current query; omit to start fresh.")
@@ -48,6 +58,19 @@ class ChatRequest(BaseModel):
         default=None, pattern=r"^[A-Za-z]{2}$",
         description="Where the user is, as a two-letter ISO 3166-1 code (e.g. DE). Optional; only "
                     "used to show local helplines with a self-harm reply.")
+    image: str | None = Field(
+        default=None, max_length=MAX_IMAGE_CHARS,
+        description="SPOT_IMAGE_UPLOAD=on only: one photo, base64 JPEG, PNG or WebP (a data URL is fine), at most "
+                    "8 MB as base64. Stripped of its metadata, downscaled and analysed in memory; never stored, "
+                    "logged or sent back.")
+    image_objects: list[ImageObject] | None = Field(
+        default=None, max_length=MAX_IMAGE_OBJECTS,
+        description="The objects a photo turn returned, sent back unchanged (or with `in_search` changed by the "
+                    "user's picks) so later turns need no second image call.")
+    map_view: list[float] | None = Field(
+        default=None, min_length=4, max_length=4,
+        description="The map's current view as [south, west, north, east]: the area of a photo search when "
+                    "the message and the query name none.")
 
 
 class ToolCall(BaseModel):
@@ -124,6 +147,13 @@ class ChatResponse(BaseModel):
     focus: str | None = Field(
         default=None, description="A place the message only asks to look at ('show me Paris'; CAP-c17): the "
                                   "client moves the map there. The query is not changed for it.")
+    image_objects: list[ImageObject] = Field(
+        default_factory=list, description="SPOT_IMAGE_UPLOAD=on: the objects recognised in the chat's photo, as "
+                                          "chips to pick from; `in_search` marks those in the search. Send them "
+                                          "back with the next turn.")
+    image_status: str | None = Field(
+        default=None, description="A photo turn's outcome: ok, need_area (the reply asks where the photo was "
+                                  "taken), nothing, limit, failed, link (a pasted image link), picks.")
 
 
 class ValidateRequest(BaseModel):

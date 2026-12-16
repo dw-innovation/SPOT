@@ -3,6 +3,8 @@ import { ChatSearchResult } from "@/lib/chatResult";
 import { CONSENT_HEADER } from "@/lib/consent";
 import { areaCandidates } from "@/lib/geocoding";
 import { browserCountry } from "@/lib/helpCard";
+import { ImageObject } from "@/lib/imageObjects";
+import { takePendingPhoto } from "@/lib/pendingPhoto";
 import { newRequestId, REQUEST_ID_HEADER } from "@/lib/requestContext";
 import useConsentStore from "@/stores/useConsentStore";
 import { ChatMessage, ChatQuery, ChatRefusal, ChatTurnResponse } from "@/types/chatQuery";
@@ -75,11 +77,20 @@ export const fetchNLToSpotQueryTransformation = async (
   signal?: AbortSignal
 ): Promise<any> => {
   const requestId = newRequestId();
+  // A photo attached to the very first message (before any chat exists, so before ChatPanel's own
+  // state can carry it): PromptInput sets it just ahead of the sentence that triggers this query
+  // (lib/pendingPhoto.ts), taken once here so a retried query never resends it.
+  const photo = takePendingPhoto();
   const response = await fetch("/api/transformSentence", {
     method: "POST",
     headers: jsonHeaders(requestId),
     // The country only reaches the chat API, for the self-harm reply's helplines.
-    body: JSON.stringify({ sentence: naturalLanguagePrompt, country: browserCountry() }),
+    body: JSON.stringify({
+      sentence: naturalLanguagePrompt,
+      country: browserCountry(),
+      ...(photo?.image ? { image: photo.image } : {}),
+      ...(photo?.mapView ? { mapView: photo.mapView } : {}),
+    }),
     signal,
   });
 
@@ -95,6 +106,9 @@ export const fetchChatTurn = async ({
   query,
   history,
   searchResult,
+  image,
+  imageObjects,
+  mapView,
   signal,
 }: {
   message: string;
@@ -102,6 +116,12 @@ export const fetchChatTurn = async ({
   history: ChatMessage[];
   /** What the last search found; the chat answers questions about it. */
   searchResult?: ChatSearchResult;
+  /** SPOT_IMAGE_UPLOAD=on only: one photo, base64 (no data: prefix), already downscaled in the browser. */
+  image?: string;
+  /** The objects an earlier photo turn returned, sent back unchanged or with the user's picks. */
+  imageObjects?: ImageObject[];
+  /** The map's current view, [south, west, north, east]: the photo's area when the message and the query name none. */
+  mapView?: [number, number, number, number] | null;
   /** Aborts the turn when the user stops it or starts a new chat. */
   signal?: AbortSignal;
 }): Promise<ChatTurnResponse> => {
@@ -115,6 +135,9 @@ export const fetchChatTurn = async ({
       history,
       country: browserCountry(),
       ...(searchResult ? { searchResult } : {}),
+      ...(image ? { image } : {}),
+      ...(imageObjects ? { imageObjects } : {}),
+      ...(mapView ? { mapView } : {}),
     }),
     signal,
   });

@@ -37,6 +37,8 @@ for svc in "${WANT[@]}"; do
     analytics) docker build --network host "${ADD_HOSTS[@]}" -f "$HERE/demo/analytics.Dockerfile" -t "$tag" "$repo" ;;
     monitor)   docker build --network host "${ADD_HOSTS[@]}" -f "$HERE/monitor/Dockerfile" --build-context "frontend=$ROOT/frontend" -t "$tag" "$repo" ;;
     gate)      docker build --network host -t "$tag" "$HERE/gate" ;;
+    # the demo has the photo search on (compose.yaml): its two libraries go into the API's image
+    api)       docker build --network host "${ADD_HOSTS[@]}" --build-arg IMAGE_UPLOAD=on -t "$tag" "$repo" ;;
     *)         docker build --network host "${ADD_HOSTS[@]}" -t "$tag" "$repo" ;;
   esac
   key="TAG_$(echo "$svc" | tr a-z A-Z)"

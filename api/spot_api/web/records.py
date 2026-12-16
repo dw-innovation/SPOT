@@ -15,7 +15,7 @@ from typing import Any, Mapping
 from .jsjson import UNDEFINED, is_plain_object, stringify, to_string, trim, utf16_length, utf16_slice
 
 # lib/consent.ts
-CONSENT_VERSION = "draft-2026-11-29"
+CONSENT_VERSION = "draft-2026-12-14"
 CONSENT_HEADER = "x-spot-log-consent"
 # lib/interface36.ts
 FEEDBACK_REASONS = ("place", "object", "distance", "other")

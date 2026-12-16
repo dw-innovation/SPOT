@@ -1,3 +1,4 @@
+import type { ImageObject, ImageStatus } from "@/lib/imageObjects";
 import type { TagCandidates } from "@/lib/interface36";
 import { Compass, EdgeOptions, Size, SpotQuery, Top } from "@/types/spotQuery";
 
@@ -74,4 +75,8 @@ export type ChatTurnResponse = {
   focus?: string | null;
   /** Names that are not exact descriptors, with the tag search's readings (option buttons). */
   tag_candidates?: TagCandidates[];
+  /** SPOT_IMAGE_UPLOAD=on: the objects recognised in an attached photo, as chips; sent back with the next turn. */
+  image_objects?: ImageObject[];
+  /** A photo turn's outcome (API.md, "Photo search"); null or absent on a normal turn. */
+  image_status?: ImageStatus;
 };

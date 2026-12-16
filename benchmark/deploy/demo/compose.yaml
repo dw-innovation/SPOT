@@ -127,6 +127,14 @@ services:
       LLM_BASE_URL: ${LLM_BASE_URL}
       LLM_MODEL: ${LLM_MODEL:?set LLM_MODEL}
       LLM_NO_CACHE: "1"
+      # the photo search: on in the demo (the API's own default is off); its libraries are in the image because build.sh builds the
+      # API with IMAGE_UPLOAD=on. The object counts come from the query module in the process (SPOT_IMAGE_COUNTS, default).
+      SPOT_IMAGE_UPLOAD: "on"
+      SPOT_IMAGE_MODEL: GPT-5-nano
+      SPOT_IMAGE_LIMIT_USER_DAY: "5"
+      SPOT_IMAGE_LIMIT_USER_MONTH: "50"
+      SPOT_IMAGE_LIMIT_GLOBAL_DAY: "500"
+      SPOT_IMAGE_LIMIT_GLOBAL_DAY_EUR: "5.0"
       # --- the website's routes (were in the frontend; the same values, so its sign-ins, user ids and records stay) ---
       NLP_MODEL: llmhub
       NEXTAUTH_URL: ${NEXTAUTH_URL:?set NEXTAUTH_URL}

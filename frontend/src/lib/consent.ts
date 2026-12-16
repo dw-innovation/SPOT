@@ -10,8 +10,9 @@
 // review, not final. Bump CONSENT_VERSION whenever the wording changes; every
 // record stores the version the user answered.
 
-// draft-2026-11-29: the purpose of the stored text is worded as the user decided.
-export const CONSENT_VERSION = "draft-2026-11-29";
+// draft-2026-12-14 adds the photo-objects clause below
+// (the question today says "what you type", which does not cover a photo's recognised objects).
+export const CONSENT_VERSION = "draft-2026-12-14";
 
 export const CONSENT_HEADER = "X-Spot-Log-Consent";
 /** The version of the wording the user agreed to, sent with "yes" (the NLP stores it). */
@@ -32,7 +33,7 @@ export const consentHeaders = (
 export const CONSENT_TEXT = {
   question: "May SPOT store what you type?",
   explanation:
-    "If you agree, SPOT stores your messages and the searches made from them with your pseudonymous user id, to analyse mistakes and missing functionality, improve SPOT over time, and build test cases that keep it safe. It is not used to train the language model, and never was. Messages that suggest a risk to your health are never stored as text, even if you agree: SPOT keeps only a short note that one was flagged and why. If you do not agree, SPOT still works the same, and only records that a request was made (time, duration, errors), without its text. You can change your answer at any time in the menu.",
+    "If you agree, SPOT stores your messages and the searches made from them with your pseudonymous user id, to analyse mistakes and missing functionality, improve SPOT over time, and build test cases that keep it safe, and, for photos, the list of things SPOT recognised in them (never the photo itself). It is not used to train the language model, and never was. Messages that suggest a risk to your health are never stored as text, even if you agree: SPOT keeps only a short note that one was flagged and why. If you do not agree, SPOT still works the same, and only records that a request was made (time, duration, errors), without its text. You can change your answer at any time in the menu.",
   agree: "Yes, store what I type",
   decline: "No, do not store it",
   placeholderNote: "Draft wording, pending legal review.",

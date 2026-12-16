@@ -147,7 +147,21 @@ Copy `.env.example` to `.env` and fill it in.
 | `SPOT_GUARD_MODEL` | A second model that checks every turn after the response and logs whether it agrees. Log-only; off when unset. |
 | `SPOT_GUARD_MODE` | `log` (default): the guard only logs. `block` (not decided yet): the guard reads the turn before the response and declines it with its category (violence, targeting people, crime, hate, self-harm; never off-topic) when the chat model answered; a guard that fails or takes longer than `SPOT_GUARD_TIMEOUT` (default 10 s, and never past what is left of the 49 s of the turn) never blocks. Any other value stops the start. |
 
-Requests are capped (message 2,000 characters, 200 history messages, 256 kB), `history` takes
+### Photo search
+
+| Variable | Description |
+|----------|-------------|
+| `SPOT_IMAGE_UPLOAD` | `off` (default): everything as before, a request with `image` is a 400. `on`: `/chat` takes one photo (`image`, base64 JPEG, PNG or WebP, at most 8 MB), see "Photo search" in [API.md](./API.md). Needs `requirements-image.txt` (Docker: `--build-arg IMAGE_UPLOAD=on`). Read when the API starts, like every setting here. |
+| `SPOT_IMAGE_MODEL` | The image model through the same endpoint and key (default `GPT-5-nano`, about USD 0.08 per 1,000 photos). |
+| `SPOT_IMAGE_LIMIT_USER_DAY`, `SPOT_IMAGE_LIMIT_USER_MONTH` | Photos per user (`X-Spot-User`, believed from a caller with the key or token) per day and per 30 days, default `5` and `50`; `0` = off. Counted in memory, reset by a restart. |
+| `SPOT_IMAGE_LIMIT_GLOBAL_DAY`, `SPOT_IMAGE_LIMIT_GLOBAL_DAY_EUR` | All users' photos and spend per day (UTC), default `500` and `5.0` (the spend counted in USD against it, on the safe side). At a limit the chat says so and searches nothing. |
+| `SPOT_IMAGE_WIDE_KM` | Above this side of the area (default `10` km) the reply suggests a smaller one; it still searches. |
+| `SPOT_IMAGE_MAX_FETCH_KM` | The object counts that pick the search are fetched in at most this square around the area's centre (default `10`, the size proposed by the area measurement; a 40 km box of London took longer than one try). |
+| `SPOT_IMAGE_COUNTS` | Where those counts come from: `query` (default) is SPOT's own query, a Python call in the same process (no outbound Overpass, and the counts are of the data the search runs on); `overpass` is the public Overpass API. Any other value stops the start. |
+| `SPOT_IMAGE_OVERPASS_URL`, `SPOT_IMAGE_OVERPASS_TIMEOUT` | The Overpass endpoint for those counts with `SPOT_IMAGE_COUNTS=overpass` (default `overpass-api.de`, one try of `15` s, also the query API's time limit; without an answer the search is the unranked plain list). |
+| `SPOT_IMAGE_GEOCODER_URL` | Where a place name becomes a box (Nominatim's format, default the public one; only the name is sent). |
+
+Requests are capped (message 2,000 characters, 200 history messages, 256 kB; with photo search on, `/chat` takes a body up to 8 MB more), `history` takes
 only `user` and `assistant` turns, and `model` must be one of `LLM_MODELS`. See "Going public"
 in [API.md](./API.md) for what a public deployment has to add.
 
@@ -359,6 +373,148 @@ run returns the stored answers of the first one unless it is started with `--no-
 
 The bundle lab (measuring changes to the tag bundle sheet on a local copy of the tag search) lives in
 `kid2-spot-benchmark/bundle_lab/`; see its README. The chat does not import it.
+
+## 🖼️ Image lab
+
+A research prototype for searching by photo, in `api/spot_api/chat/image_lab/`. The chat imports it only for its photo
+search (`api/spot_api/chat/images.py`, `SPOT_IMAGE_UPLOAD=on`): the scene call, the mapping and the query builder
+(`run.combo_scene_to_query`, with the user's area as `box`). Data and downloads go to `api/data/work/images/`
+(git-ignored; the test places are in `api/data/chat/image_lab/places.json`). Its extra packages are in `api/requirements-image.txt` (in the
+API's Docker image only with `--build-arg IMAGE_UPLOAD=on`; `unidecode` is GPL-licensed, for the team to note); the
+commands below run from `api/` after `pip install -r requirements-dev.txt`.
+
+- `python -m spot_api.chat.image_lab.commons search | previews | select | fetch | truth`: the test set, from
+  openly licensed, geotagged Wikimedia Commons photos (one request per second, cached), EXIF
+  stripped on download, with a seeded dev / held-out split by place.
+- `python -m spot_api.chat.image_lab.names "cafe" "tram track"`: is a name a SPOT descriptor, and its tags.
+- `python -m spot_api.chat.image_lab.osm_check --truth data/work/images/test/truth.jsonl`: counts the hand-listed
+  objects in OSM around each true spot (public Overpass API) and marks the spots inside the local
+  test extracts.
+- `python -m spot_api.chat.image_lab.score --truth … --results run.jsonl --split dev`: the score of an image
+  run (hit rate at the true location first, object F1 second, cost per 1,000 images).
+- `python -m spot_api.chat.image_lab.run --truth … --model <model> --size 1024|512 --out run.jsonl --run-query`:
+  the baseline pipeline. One structured-output call per image (downscaled, no
+  EXIF) names the scene's objects; they are mapped to SPOT entities (an exact descriptor kept,
+  else the chat's own tag search) and built into a `{area, entities}` query with `spot_api.chat.query.
+  build_query`; `--run-query` checks it against OSM in a 4 km box around the true spot (public
+  Overpass API, cached). Cost and seconds come from the call's own `usage` at `run.PRICES`'
+  list prices. Needs `LLM_API_KEY` / `LLM_BASE_URL` in `tools/chat/.env`.
+- `python -m spot_api.chat.image_lab.score_scenes --scenes scenes.json --truth … --out scored.jsonl --run-query`:
+  the same scene -> query -> hit-test mapping for scenes written outside the model call
+  (no model cost; used for model comparisons).
+- `python -m spot_api.chat.image_lab.entity_cache fetch --truth … --candidates candidates.json --cap 12`:
+  avoids re-running the Overpass hit test for every variant (30-75 s or a timeout each).
+  Fetches every candidate entity's elements in one image's 4 km box **once** (one
+  Overpass call per image, several public endpoints tried in order), caches them under
+  `api/data/work/images/cache/entities/<image id>/`, and is resumable (skips what is already cached).
+  `entity_cache.offline_is_hit`, `.offline_near` and `.offline_name_filter` then score any
+  combination of cached entities in milliseconds, no further network call.
+- `python -m spot_api.chat.image_lab.variants run --truth … --scenes run.jsonl --out variants.jsonl`:
+  entity-selection variants (drop generic structural nouns, rank by rarity, a visible-text
+  name filter, two entities combined with "near"), scored offline from `entity_cache`'s fetch;
+  each variant is kept only when it clears the baseline's run-to-run spread. The kept rule (drop
+  generic nouns, rank by rarity) is `run.tuned_scene_to_query(image_id, scene, truth, …)`, a live
+  query builder for a run once Overpass counts are cached (`scene_to_query` is
+  unchanged, so its saved runs stay reproducible).
+- `python -m spot_api.chat.image_lab.combos run --truth … --scenes run.jsonl [--distances nano_distances.jsonl]
+  --out combos.jsonl`: the plain rule (drop generic nouns, rank by rarity,
+  cap 3) is kept whenever it returns at most 50 results in the box; only above that does it search every pair and triple
+  around the rarest entity (a far/very-far landmark takes over as anchor when the image has
+  distance bands) for the "near" combination with the fewest Overpass results, reusing the
+  visible-text name filter on whichever anchor is in play. `python -m spot_api.chat.image_lab.combos
+  fetch-distances --truth … --model GPT-5-nano --out nano_distances.jsonl --budget … --spent-so-far
+  …`: one extra call per dev image with an extended scene schema (`image_lab.run.
+  EXT_SCENE_SCHEMA`) adding a distance band (close/middle/far/very_far) and a left/centre/right
+  frame direction per object; resumable and budget-aware like `image_lab.run`'s own call. The
+  bands are used only as a search radius and to pick a far landmark as anchor — the frame
+  direction is reported in the scene but never written into a query, since SPOT's own `direction`
+  field is a compass bearing that would need the photo's heading to derive. The kept rule is wired
+  into `run.combo_scene_to_query(image_id, scene, truth, descriptors, tag_search)`, a live query
+  builder in the chat's own `{area, entities, relations}` format.
+- `python -m spot_api.chat.image_lab.local_vlm run --truth … --model-dir data/work/images/models/<model> --n 10
+  --threads 4 --out run.jsonl`: a CPU check of a free, open model.
+  `HuggingFaceTB/SmolVLM-256M-Instruct` (downloaded once into `api/data/work/images/models/`, its own folder,
+  untrusted: read only through `transformers`), loaded with
+  `AutoModelForVision2Seq` on float32, `torch.set_num_threads(4)` (run under `taskset -c 0-3` too,
+  standing in for a small vCPU server). No JSON schema (the model is too small to hold one): a
+  plain-language prompt, parsed back into object words by `parse_objects`. Scored offline through
+  `image_lab.combos.best_rule` over `entity_cache`'s cached dev-image candidates (no live query
+  per image). On 10 dev images: ~25 s/image, up to 3.6 GB RSS, object F1 0.069 against GPT-5-nano's
+  0.144 on the same 10 and no hit (GPT-5-nano: 9/10 loose hits on the
+  same set), so it is too weak to replace GPT-5-nano.
+- `python -m spot_api.chat.image_lab.diagnose fetch-ground --truth data/work/images/test/truth.jsonl`: the ground truth.
+  One cached Overpass call per image, everything OSM has within the true spot's
+  hit radius, mapped to SPOT bundles by `image_lab.osm_tags` (an element's tags to bundle ids, the
+  reverse of `osm_check.overpass_filters`); detached and resumable, under `api/data/work/images/cache/
+  ground/`. `python -m spot_api.chat.image_lab.diagnose run --truth … --out data/work/images/diagnosis`: scores
+  the saved runs against that ground truth and classifies every miss into one fixed-order
+  cause (not mapped / object not seen / tag mis-mapped / right objects but not picked / picked but
+  the radius too small or too large / picked and near but no combination narrows to 50), with an
+  oracle that tries every size of AND-combination over the objects really there (real distances plus
+  a margin, never the true spot itself) to bound how far a better search could reach. Writes
+  `rows.jsonl`, `summary.json` (cause shares, by category) and `pair_distances.json` (real distances
+  between bundles seen near the same spot, for a future radius-from-data search). Across the 60 dev
+  + held-out images (3 runs each): hit 0.400 dev / 0.533 held-out; "right objects but not
+  picked" is the largest miss cause on both (0.356 dev, 0.222 held-out); no mis-mapped word found.
+- `python -m spot_api.chat.image_lab.search compare --truth … --diagnosis data/work/images/diagnosis --out
+  compare.json`: search methods that never look at the true spot while picking
+  objects, radii or a result (only to score the final set) -- greedy AND of any size
+  (`greedy_and`), any number of objects with a per-object penalty (`any_number_penalty`), a
+  ranked list of places from IDF-weighted co-occurrence over the candidates' own points
+  (`co_occurrence`, reports top-1/5/10), the top-k AND combinations merged by vote on the same
+  grid (`multi_query_vote`), "near" radii read from other images' real distances for that bundle
+  pair (`radius_from_real_data`, leave-one-place-out: neither an image's own ground truth nor its
+  sibling photo's at the same place informs its radius), and a visible-text name anchor tried as a
+  rescue on top of the baseline, folded through `unidecode` so a non-Latin sign can match a Latin OSM name (`text_first`). Tag fixes are
+  not included, since the diagnosis found no mis-mapped word to fix. Scored over the same 60 dev + held-out
+  images (3 runs each): the baseline (the plain rule plus the rescue) hit mean 0.439 / min 0.383;
+  `text_first` 0.456 / 0.400 (its only gains are on `signage`, 0.222 -> 0.389, and one held-out
+  image; unchanged everywhere else, since it only replaces the baseline when that is already over
+  the cap and the rescue narrows further); `co_occurrence` top-1 0.267 / 0.233, top-5 0.394 / 0.316,
+  top-10 0.467 / 0.434 (a ranked list, so the chat would show up to the top 5 places on the map,
+  never one query); `multi_query_vote` top-1 0.222 / 0.183, top-5 0.234 / 0.217, top-10 0.234 /
+  0.217 (also ranked, the top 5 or so places on the map); `greedy_and` /
+  `radius_from_real_data` 0.272 / 0.233 and `any_number_penalty` 0.228 / 0.200 (worse than the
+  baseline: an unconditional AND of every rarity-ranked candidate, without the rule of "only search
+  when the plain top-3 already fails", narrows past the true spot about as often as
+  past the clutter). Kept: `text_first`, wired into
+  `run.search_scene_to_query(image_id, scene, truth, descriptors, tag_search)` as the live query
+  builder (replacing `combo_scene_to_query` as the recommended one); the others are reported, not
+  wired in, since none beat the baseline beyond the 3-run spread. The diagnosis' oracle bound (every
+  size of AND-combination over the bundles really there, by real distance) stays at about 0.867 on
+  both labels: no method here reaches past "right objects but not picked" or "the radius too
+  small or too large" on images where the model's own candidates never include a right object at a
+  narrowing combination, since that would need picking the right subset out of generic structural
+  words the model already named, which none of these methods can invent from nothing.
+
+**Result:** GPT-5-nano, 1,024 px, scored per run on
+only its own fetched candidates (not the union across runs, which inflates the
+figures) — dev hit rate 0.400 with the plain entity rule (drop generic nouns, rank by rarity,
+cap 3; USD 0.076/1,000 images), 0.356 with the schema extended for distance bands (USD
+0.16-0.19/1,000, twice the cost); held-out (15 images, run once): hit 0.533, object F1 0.245. The
+pair/triple "combo" rescue and the distance bands add no measured hit once the rescue's check on
+the true location is removed; the plain schema is the cheaper, equally good default unless
+far-landmark (countryside/coast) photos are common. Limits per user and day are in the settings above.
+
+- **Second held-out set** (`api/data/work/images/heldout2/`, git-ignored): 27 openly licensed,
+  geotagged Commons photos at 27 new places in 21 countries (no overlap with the original 36
+  places) — non_latin 7, signage 6, coast 3, countryside 3, interior 3, city 5 — built the same way
+  as the original set (Commons search, hand lists checked against `image_lab.names` by looking at
+  the previews, EXIF stripped), with the OSM-checkability check confirming all
+  27 have a hand-listed object in OSM within the hit radius. Kept separate from
+  `api/data/work/images/test/` and untouched by any method or model call. A prompt-change trial (a prompt asking
+  the model to read every sign and shop name as exact, verbatim text; no longer in `run.py`) was
+  tried on the original 60 images because it targets `text_first`'s own input; it gave `text_first` the
+  identical hit rate to the baseline (0 of 60 images changed) and was not kept, so
+  `run.search_scene_to_query` stays unchanged.
+
+**Scoring footing:** every method is scored on its own
+narrowed result (`combos.best_rule`'s rescue on its narrowed anchor, as `text_first` always was;
+adding the partners' whole-box points instead would mean the rescue could never count as a hit).
+On that footing, the 60 dev images give baseline 0.495 (min 0.417) and `text_first` 0.505 (min
+0.417), still within the run-to-run spread; the second held-out 27, run once with 3 runs, give
+0.333 (0.296-0.370) for both, `co_occurrence` top-10 0.395. **Every image figure assumes the search
+area is a 4 x 4 km box around the true spot**; a real photo has no such box.
 
 ---
 

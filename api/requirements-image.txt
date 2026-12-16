@@ -1,0 +1,5 @@
+# The chat's photo search (SPOT_IMAGE_UPLOAD=on) and its image lab (spot_api/chat/image_lab/) with their tests, on top of
+# requirements.txt. In the Docker image only with --build-arg IMAGE_UPLOAD=on.
+pillow>=10.0
+# image_lab.search's text_first: folds a non-Latin sign to Latin letters before the OSM name match
+unidecode>=1.3

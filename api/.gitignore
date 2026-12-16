@@ -3,3 +3,5 @@ __pycache__/
 .pytest_cache/
 *.pyc
 uv.lock
+# the image lab's working folder (test photos, caches, results)
+data/work/
