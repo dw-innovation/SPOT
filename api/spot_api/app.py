@@ -68,6 +68,9 @@ def create_app(modules: Iterable[Module] = (), settings: Callable[[], Settings] 
                guarded: Callable[[str], bool] | None = None) -> FastAPI:
     ctx = Context(settings=settings, mongo=MongoStore(settings), health=HealthRegistry())
     modules = list(modules)
+    own = {path for module in modules for path in getattr(module, "own_auth_paths", ())}  # routes with a check of their own
+    if guarded is None and own:
+        guarded = lambda path: path not in own  # noqa: E731
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -112,6 +115,6 @@ def create_app(modules: Iterable[Module] = (), settings: Callable[[], Settings] 
         module.mount(app, ctx)
         for name, run, critical in getattr(module, "health_checks", lambda c: ())(ctx):
             ctx.health.add(module.name, name, run, critical)
-        for key, run in getattr(module, "health_extras", lambda c: ())(ctx):
-            ctx.health.add_extra(key, run)
+        for extra in getattr(module, "health_extras", lambda c: ())(ctx):
+            ctx.health.add_extra(*extra)   # (key, run) or (key, run, override)
     return app

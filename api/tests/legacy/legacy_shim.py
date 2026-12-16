@@ -8,7 +8,8 @@ touched: everything else imports as it did. `SPOT_LEGACY_COMPAT` may name a modu
 that is called after the aliases (a service whose tests use its web framework's test client), and a `loaded(alias,
 module)` that is called each time an alias is imported (what the old module did at import and the API's does at start).
 
-`SPOT_LEGACY_FRESH` is `package:entry` (`spot_api.nlp:main`): the old tests read their settings from the environment at
+`SPOT_LEGACY_FRESH` is `package:entry` (`spot_api.nlp:main`), or `package:entry:alone` (`spot_api.chat:api:alone`: only the entry module
+is made again, for a service whose old file alone read its settings at import and whose other modules the tests hold on to): the old tests read their settings from the environment at
 import, so they pop the old module names from `sys.modules` and import them again to get a service started with other
 settings. Importing the entry alias when its module is already loaded makes a new start: the package's modules are dropped
 (all of them together, so that they agree on their classes) and the API's settings are read again. Any other alias of the
@@ -43,6 +44,8 @@ class AliasFinder(importlib.abc.MetaPathFinder):
     def __init__(self, aliases: dict[str, str], fresh: str = "", loaded=None) -> None:
         self.aliases = aliases
         self.fresh, _, self.entry = fresh.partition(":")
+        self.entry, _, mode = self.entry.partition(":")
+        self.alone = mode == "alone"  # only the entry module is made again (the old file read its settings at import; the rest did not)
         self.loaded = loaded
         self.seen: set[str] = set()  # the aliases imported since the last fresh start
 
@@ -64,7 +67,9 @@ class AliasFinder(importlib.abc.MetaPathFinder):
         for old, new in self.aliases.items():
             if fullname == old or fullname.startswith(old + "."):
                 real = new + fullname[len(old):]
-                if self.fresh and real.startswith(self.fresh + "."):
+                if self.fresh and self.alone and fullname == self.entry:
+                    sys.modules.pop(real, None)
+                elif self.fresh and not self.alone and real.startswith(self.fresh + "."):
                     if fullname == self.entry and real in sys.modules:
                         self.purge()
                     elif fullname in self.seen:

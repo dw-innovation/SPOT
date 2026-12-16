@@ -25,3 +25,7 @@ langchain-core==1.8.5
 langchain-openai==1.8.5
 inflect==7.5.0
 pyyaml==6.0.2
+# The chat (spot_api.chat): the model client (the OpenAI-compatible hub), the YAML of the queries and the .env of a developer.
+# (pyyaml is above.)
+openai==3.70.0
+python-dotenv==1.2.2

@@ -66,7 +66,9 @@ class NlpModule:
             from . import main
             return main.prompt_report()
 
-        return [("model", model), ("stores", stores), ("prompt", prompt)]
+        # `model` is the old body's key; in the one body the chat's model name takes it (the website's note above the chat
+        # reads it), so the NLP's is also under `nlpModel`
+        return [("model", model), ("nlpModel", model), ("stores", stores), ("prompt", prompt)]
 
     async def startup(self, ctx) -> None:
         """What the old service did at start: the debug log file, and the index the pruning sorts by (in the background:

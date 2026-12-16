@@ -5,10 +5,10 @@ name: Tests (api)
 
 on:
   push:
-    paths: ['api/**', 'apis/osmtagsearch/**', 'apis/osmquery/**', 'apis/kid2-spot-central-nlp-api/**', '.github/workflows/api-tests.yml']
+    paths: ['api/**', 'apis/osmtagsearch/**', 'apis/osmquery/**', 'apis/kid2-spot-central-nlp-api/**', 'apis/chatapi/**', '.github/workflows/api-tests.yml']
     branches: [main, staging]
   pull_request:
-    paths: ['api/**', 'apis/osmtagsearch/**', 'apis/osmquery/**', 'apis/kid2-spot-central-nlp-api/**', '.github/workflows/api-tests.yml']
+    paths: ['api/**', 'apis/osmtagsearch/**', 'apis/osmquery/**', 'apis/kid2-spot-central-nlp-api/**', 'apis/chatapi/**', '.github/workflows/api-tests.yml']
 
 permissions:
   contents: read
@@ -49,3 +49,6 @@ jobs:
 
       - name: The NLP's own tests, against the API (the model, the tag search and MongoDB are replaced in them)
         run: python tests/legacy/run.py nlp
+
+      - name: The chat's own tests, against the API (the model and the tag search are replaced in them)
+        run: python tests/legacy/run.py chat

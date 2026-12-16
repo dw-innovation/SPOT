@@ -50,10 +50,17 @@ class HealthRegistry:
         self.add_module(module)
         self._checks.append(Check(module, name, run, critical))
 
-    def add_extra(self, key: str, run: Callable[[], Any]) -> None:
+    def add_extra(self, key: str, run: Callable[[], Any], override: bool = False) -> None:
         """A top-level key of the report that a module keeps from its old service's body (the NLP's `prompt`, `stores`
         and `model`). `run` is a function or a coroutine function; it never raises into the report (an error becomes
-        `{"error": ...}`) and is bounded by the same timeout as a check."""
+        `{"error": ...}`) and is bounded by the same timeout as a check. A key that two modules both keep goes to the one
+        that adds it with `override` (the chat's `model`: the website reads it as the chat's model name), whatever the
+        order of the modules; otherwise to the first."""
+        for i, (known, _) in enumerate(self._extras):
+            if known == key:
+                if override:
+                    self._extras[i] = (key, run)
+                return
         self._extras.append((key, run))
 
     @property

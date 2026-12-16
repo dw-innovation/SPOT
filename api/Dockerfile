@@ -32,6 +32,10 @@ COPY apis/kid2-spot-central-nlp-api/app/schemas/ /app/nlp/schemas/
 COPY apis/kid2-spot-central-nlp-api/data/ /app/nlp/data/
 ENV SPOT_NLP_ASSETS=/app/nlp
 
+# The chat's data (the tag list and the colour table), read from the old service's folder until it goes.
+COPY apis/chatapi/data/SPOT_OSM-tag-bundles.csv apis/chatapi/data/spot_colours.csv /app/chat/data/
+ENV SPOT_CHAT_ASSETS=/app/chat
+
 EXPOSE 8080
 USER app
 

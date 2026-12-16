@@ -83,5 +83,25 @@ SERVICES: dict[str, Legacy] = {
         # `assets.prompt_file()` and checks its hash)
         "tests/test_opening_hours_capc4.py::test_the_prompt_teaches_the_need_and_no_longer_refuses_open_right_now",
     )),
-    "chat": Legacy("apis/chatapi", ("-q",), "3.12"),
+    "chat": Legacy("apis/chatapi", ("-q",), "3.12", {
+        # the order matters: the first match wins. The tests import `api` (the module with the routes) and the package
+        # `spot_chat`; its `service_auth` and the tag search's client are the API's
+        "spot_chat.service_auth": "spot_api.common.service_auth",
+        "service_auth": "spot_api.common.service_auth",
+        "spot_chat": "spot_api.chat",
+        "api": "spot_api.chat.main",
+    }, compat="chat_compat", fresh="spot_api.chat:api:alone", deselect=(
+        # the old module's own /health route and its body ({"status", "chat", "model"} and, in debug mode, more); in the API
+        # /health is the one route that adds the modules up, with the chat's keys beside the others (`chat`, `model`, `chatModel` and,
+        # with SPOT_DEBUG in the environment at start, `chatDebug`; tests/test_chat.py says so)
+        "tests/test_api.py::test_health",
+        "tests/test_api.py::test_internals_are_hidden_without_debug",
+        "tests/test_interface_session36.py::test_health_names_the_model_without_debug",
+        # starts a child process that imports the old file (`import api`) with a wrong SPOT_GUARD_MODE; in the API nothing
+        # raises at import: `startup_problems()` names the setting and the start is refused (tests/test_chat.py)
+        "tests/test_guard_block.py::test_a_wrong_mode_stops_the_start",
+        # the tag search's HTTP client (an address, a cache, a back-off after a failure, urllib's urlopen): the search is a
+        # Python call in the API, with the same cache and back-off (tests/test_chat.py)
+        "tests/test_search_and_guidelines.py::test_tag_search_client_caches_and_backs_off",
+    )),
 }

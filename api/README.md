@@ -24,6 +24,16 @@ module shares; the modules move in one by one, each in its own step.
                              `mongodb` with the old body's `model`, `stores` and `prompt`; the tag search is a Python call
                              (`spot_api.tagsearch.search`), run in a thread; the LLM client, the prompt, the Mongo client and the
                              debug log are made on first use or at the start, never at import
+    spot_api/chat/           the chat (step 97): `POST /chat` and `POST /validate` behind the chat's own key (`SPOT_API_KEY`) or a
+                             service token (the shared token check leaves these two paths to it), the health keys `chat`,
+                             `model` and `chatModel` (the chat's model name, which the website reads; the NLP's is
+                             `nlpModel`) and, with `SPOT_DEBUG` set, `chatDebug`; the tag search is a Python call
+                             (`tag_search.py`: `spot_api.tagsearch.search`, in a thread, with the old cache and two-minute back-off);
+                             the query has a Python interface too (`spot_api.query.run(path, imr)`, put on the context as
+                             `ctx.services["query"]`; the chat does not call it yet, it builds its queries itself). The settings are
+                             read when the service starts (`main.configure()`), never at import. **The rate limit (`SPOT_RATE_LIMIT`,
+                             30 chat calls a minute and user) is counted in the memory of the one process**: the API runs as one
+                             process, so it is the API's limit; with more workers or containers each counts alone
     tools/build_index/       fills the Elasticsearch indices (not part of the service or its image); its own
                              requirements, the only place that needs docarray
 
@@ -45,6 +55,8 @@ and checked when the service starts, and a bad one stops the start with all of t
 | `LLMHUB_ENDPOINT`, `LLMHUB_MODEL`, `LLMHUB_KEY` (required), `LLMHUB_TIMEOUT_SECONDS`, `LLMHUB_NO_CACHE`, `MAX_RETRIES`, `REQUEST_BUDGET_SECONDS`, `MAX_SENTENCE_CHARS`, `LOG_WAIT_SECONDS`, `LOG_DISK_LIMIT`, `LOG_PRUNE_INTERVAL_SECONDS`, `NLP_RECORD_TEXT`, `PROMPT_FILE`, `TAG_SEARCH_TIMEOUT_SECONDS` (the NLP; `SPOT_MONGO_URI`, `SPOT_MONGO_DB` and `SPOT_MONGO_COLLECTION` are required with it) | unchanged (NLP); `SPOT_NLP_ASSETS` names the folder with `schemas/` and `data/` (the image sets it); `SEARCH_ENDPOINT`, `COLOR_BUNDLE_SEARCH` and `TAG_SEARCH_VERIFY_TLS` are not read any more (the tag search is in the process) | as the NLP's README |
 | `SEARCH_ENGINE_HOST` (`ELASTICSEARCH_URL`), `SEARCH_ENGINE_USER`, `SEARCH_ENGINE_PASSWORD`, `MANUAL_MAPPING`, `COLOR_MAPPING`, `SEARCH_FUSION_WEIGHT`, `SEARCH_NO_MATCH`, `SENT_TRANSFORMER`, `BUNDLE_LIST` | unchanged (tag search) | as the tag search's README; `PORT` is the container's |
 
+| `SPOT_API_KEY`, `SPOT_HISTORY_SECRET`, `SPOT_DEBUG`, `SPOT_RATE_LIMIT`, `SPOT_CHAT_ENABLED`, `SPOT_GUARD_MODEL`, `SPOT_GUARD_MODE`, `SPOT_GUARD_TIMEOUT`, `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, `LLM_MODELS`, `LLM_TEMPERATURE`, `LLM_REASONING_EFFORT`, `LLM_MAX_TOOL_ROUNDS`, `LLM_TIMEOUT`, `LLM_TURN_TIMEOUT`, `LLM_NO_CACHE`, `SPOT_TAG_CANDIDATES`, `SPOT_EXAMPLES`, `SPOT_MAX_ENTITIES`, `SPOT_MAX_PROPERTIES`, `SPOT_BUNDLES_PATH`, `SPOT_COLOURS_PATH` (the chat) | unchanged (chat); `SPOT_CHAT_ASSETS` names the folder with `data/` (the image sets it); `SPOT_TAG_SEARCH_URL`: only the empty value means something now (it switches the tag search off), an address is ignored; `SPOT_TAG_SEARCH_TIMEOUT` (4) and `SPOT_TAG_SEARCH_COLD_TIMEOUT` (60, for the call that loads the model); `SPOT_CORS_ORIGINS` is not read any more (no CORS) | as the chat's README |
+
 A module adds its own settings the same way (`config.read`), so that the aliases work alike everywhere.
 
 ## Tests
@@ -61,7 +73,7 @@ Each old service's own tests run against the API, one pytest process per service
 A service that has not moved in has no aliases yet, so its suite runs against its own code (the baseline). When a step
 moves a service in, it fills that service's `aliases` in `tests/legacy/services.py` and the same suite tests the API.
 The tag search's suite needs torch (CPU wheel first: `pip install --index-url https://download.pytorch.org/whl/cpu torch`) and runs
-against the API since step 94; the tag list check is `python -m spot_api.tagsearch.bundle_sheet --check` (from `api/`). The NLP's suite runs against the API since step 96 (`tests/legacy/nlp_compat.py` opens the debug log that the old module opened at import; `services.py` lists the 17 tests left out, each with its reason). The query's suite runs against the API since step 95 (its tests use Flask's test client and `flask.g`: `tests/legacy/query_compat.py` stands in for them); with `QUERY_API_TEST_DB` set (a PostGIS server, `apis/osmquery/scripts/test-db.sh`) its database tests run too.
+against the API since step 94; the tag list check is `python -m spot_api.tagsearch.bundle_sheet --check` (from `api/`). The NLP's suite runs against the API since step 96 (`tests/legacy/nlp_compat.py` opens the debug log that the old module opened at import; `services.py` lists the 17 tests left out, each with its reason). The chat's suite runs against the API since step 97 (`tests/legacy/chat_compat.py` configures the module each time an old test imports `api`, as its import did; the `fresh` rule `spot_api.chat:api:alone` makes only that module again; `services.py` lists the 5 tests left out, each with its reason). The query's suite runs against the API since step 95 (its tests use Flask's test client and `flask.g`: `tests/legacy/query_compat.py` stands in for them); with `QUERY_API_TEST_DB` set (a PostGIS server, `apis/osmquery/scripts/test-db.sh`) its database tests run too.
 
 ## Image
 
