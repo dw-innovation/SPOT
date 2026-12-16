@@ -21,6 +21,11 @@ COPY api/spot_api/ ./spot_api/
 COPY apis/osmtagsearch/datasets/SPOT_OSM-tag-bundles.csv /app/datasets/SPOT_OSM-tag-bundles.csv
 ENV BUNDLE_LIST=/app/datasets/SPOT_OSM-tag-bundles.csv
 
+# The query's two files (the IMR schema and the opening hours function), read from the old service's folder until it goes.
+COPY apis/osmquery/app/schemas/ /app/query/schemas/
+COPY apis/osmquery/app/sql/ /app/query/sql/
+ENV SPOT_QUERY_ASSETS=/app/query
+
 EXPOSE 8080
 USER app
 

@@ -5,10 +5,10 @@ name: Tests (api)
 
 on:
   push:
-    paths: ['api/**', 'apis/osmtagsearch/**', '.github/workflows/api-tests.yml']
+    paths: ['api/**', 'apis/osmtagsearch/**', 'apis/osmquery/**', '.github/workflows/api-tests.yml']
     branches: [main, staging]
   pull_request:
-    paths: ['api/**', 'apis/osmtagsearch/**', '.github/workflows/api-tests.yml']
+    paths: ['api/**', 'apis/osmtagsearch/**', 'apis/osmquery/**', '.github/workflows/api-tests.yml']
 
 permissions:
   contents: read
@@ -43,3 +43,6 @@ jobs:
 
       - name: The tag search's own tests, against the API
         run: python tests/legacy/run.py tagsearch
+
+      - name: The query's own tests, against the API (the database ones skip themselves without a server)
+        run: python tests/legacy/run.py query

@@ -29,7 +29,9 @@ def command(service: str, extra: list[str], root: Path = ROOT) -> tuple[list[str
     env = dict(os.environ)
     env["PYTHONPATH"] = os.pathsep.join([str(API), str(API / "tools"), str(HERE)] + ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else []))
     env["SPOT_LEGACY_ALIASES"] = json.dumps(spec.aliases)
+    env["SPOT_LEGACY_COMPAT"] = spec.compat
     args = list(extra) if extra else list(spec.pytest_args)
+    args += [f"--deselect={test}" for test in spec.deselect] if not extra else []
     return [sys.executable, "-m", "pytest", "-p", "legacy_shim", *args], env, root / spec.folder
 
 

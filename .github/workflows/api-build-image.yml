@@ -5,7 +5,8 @@ name: Build image (api)
 
 on:
   pull_request:
-    paths: ['api/**', 'apis/osmtagsearch/datasets/SPOT_OSM-tag-bundles.csv', '.github/workflows/api-build-image.yml']
+    paths: ['api/**', 'apis/osmtagsearch/datasets/SPOT_OSM-tag-bundles.csv', 'apis/osmquery/app/schemas/**',
+            'apis/osmquery/app/sql/**', '.github/workflows/api-build-image.yml']
 
 permissions:
   contents: read

@@ -21,6 +21,8 @@ class Legacy:
     pytest_args: tuple[str, ...]
     python: str
     aliases: dict[str, str] = field(default_factory=dict)  # old module name -> spot_api module
+    deselect: tuple[str, ...] = ()  # tests that cannot run against the API, each with its reason where it is listed
+    compat: str = ""              # a module of this folder that makes the API's application look like the old one (see shim)
 
 
 SERVICES: dict[str, Legacy] = {
@@ -34,7 +36,18 @@ SERVICES: dict[str, Legacy] = {
         "app.search_engine": "spot_api.tagsearch",
         "search_engine": "spot_api.tagsearch",
     }),
-    "query": Legacy("apis/osmquery/app", ("-q", "tests"), "3.11"),
+    "query": Legacy("apis/osmquery/app", ("-q", "tests"), "3.11", {
+        # the order matters: the first match wins. The old tests use Flask's `g` and application context: `flask`
+        # is a stand-in made of the API's request state (query_compat)
+        "app": "spot_api.query.main",
+        "service_auth": "spot_api.common.service_auth",
+        "lib": "spot_api.query.lib",
+        "flask": "query_compat",
+    }, compat="query_compat", deselect=(
+        # starts the OLD module in a child process (`import app` without a secret): the API refuses that start in
+        # its lifespan, and its own test (tests/test_query.py) says so
+        "tests/test_service_auth_fe1.py::test_the_service_does_not_start_without_a_secret",
+    )),
     "nlp": Legacy("apis/kid2-spot-central-nlp-api", ("-q", "tests"), "3.12"),
     "chat": Legacy("apis/chatapi", ("-q",), "3.12"),
 }

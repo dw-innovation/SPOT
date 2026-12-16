@@ -10,3 +10,12 @@ huggingface_hub==0.24.7
 elasticsearch==8.9.0
 loguru==0.7.2
 numpy<2
+# The OSM query (spot_api.query). psycopg2 stays the driver of the query module: the SQL builder is psycopg2's `sql` and
+# its quoting, the old tests raise its errors, and the answers must stay as they were (step 95).
+psycopg2-binary==2.9.10
+shapely==2.1.0
+jsonschema==4.18.6
+attrs==25.3.0
+jsonschema-specifications==2024.10.1
+referencing==0.36.2
+rpds-py==0.24.0

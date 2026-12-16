@@ -4,7 +4,8 @@
 
 `import main` then gives `spot_api.tagsearch.main`, and `import main.sub` gives `spot_api.tagsearch.main.sub`. The
 aliases are installed at `pytest_configure`, before the first test file is collected, and only the names given are
-touched: everything else imports as it did.
+touched: everything else imports as it did. `SPOT_LEGACY_COMPAT` may name a module of this folder with an `install()`
+that is called after the aliases (a service whose tests use its web framework's test client).
 """
 
 from __future__ import annotations
@@ -56,3 +57,6 @@ def install(aliases: dict[str, str]) -> AliasFinder | None:
 
 def pytest_configure(config) -> None:
     install(json.loads(os.environ.get("SPOT_LEGACY_ALIASES", "") or "{}"))
+    compat = os.environ.get("SPOT_LEGACY_COMPAT", "").strip()
+    if compat:  # a module that adapts the API's application to the old tests' way of using it, once the aliases are in
+        importlib.import_module(compat).install()
