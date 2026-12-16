@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { compactSpotQuery, MAX_QUERY_CHARS, summariseOutline } from "@/lib/errorRecord";
 
@@ -63,59 +63,4 @@ describe("an error record keeps the area as a box and a hash", () => {
     expect(compact.clipped).toBe(true);
     expect(compact.json.length).toBeLessThanOrEqual(MAX_QUERY_CHARS + 1);
   });
-});
-
-// ---- the stored record and the route, with a fake database ----
-
-const inserted: Record<string, unknown>[] = [];
-const counted: Record<string, unknown>[] = [];
-let recentCount = 0;
-vi.mock("@/lib/db", () => ({
-  connectToDatabase: async () => ({
-    collection: () => ({
-      insertOne: async (doc: Record<string, unknown>) => {
-        inserted.push(doc);
-        return { acknowledged: true };
-      },
-      countDocuments: async (filter: Record<string, unknown>) => {
-        counted.push(filter);
-        return recentCount;
-      },
-      // The users of these tests agreed that what they type is stored, to the
-      // current wording (an agreement to an older one no longer counts).
-      findOne: async () => ({
-        _id: "user",
-        agreed: true,
-        version: (await import("@/lib/consent")).CONSENT_VERSION,
-      }),
-    }),
-  }),
-  ensureIndexes: async () => undefined,
-}));
-
-describe("error records are capped", () => {
-  beforeEach(() => {
-    inserted.length = 0;
-    counted.length = 0;
-    recentCount = 0;
-  });
-  afterEach(() => vi.unstubAllEnvs());
-
-  it("stores the record of a server route with the outline summarised", async () => {
-    const { persistErrorReport } = await import("@/lib/errorReporting.server");
-    await persistErrorReport({
-      errorType: "upstreamError",
-      severity: "error",
-      source: "server",
-      spotQuery: AREA_QUERY,
-      consent: { agreed: true, version: "draft" },
-    });
-    expect(inserted).toHaveLength(1);
-    const stored = JSON.stringify(inserted[0]);
-    expect(stored.length).toBeLessThan(2_000);
-    expect(inserted[0].spotQuery).toMatchObject({ area: { value: "Bonn", geometry: { points: 20_000 } } });
-  });
-
-  // The route (/api/trackError: only signed-in users, at most 16 KB counted in bytes, the query summarised under the
-  // user's id, 30 a minute counted in the database) is in the one API now: api/tests/test_web.py runs these cases.
 });

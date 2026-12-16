@@ -1,17 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-const persisted: Record<string, unknown>[] = [];
-vi.mock("@/lib/errorReporting.server", () => ({
-  persistErrorReport: vi.fn(async (report: Record<string, unknown>) => {
-    persisted.push(report);
-    return "stored";
-  }),
-}));
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/lib/apiErrors";
 import { fetchOSMData, validateSpotQuery } from "@/lib/apiServices";
 import { crashContext } from "@/lib/errorContext";
-import { proxyUpstream } from "@/lib/proxyUpstream";
 import { queryRequest, REQUEST_ID_HEADER, requestIdFrom } from "@/lib/requestContext";
 import useSpotQueryStore from "@/stores/useSpotQueryStore";
 import { SpotQuery } from "@/types/spotQuery";
@@ -45,9 +36,6 @@ const recordFetch = (status: number, body: unknown) => {
 };
 
 describe("errors carry the prompt and one request id on both sides", () => {
-  beforeEach(() => {
-    persisted.length = 0;
-  });
   afterEach(() => {
     vi.unstubAllGlobals();
   });
@@ -88,23 +76,7 @@ describe("errors carry the prompt and one request id on both sides", () => {
     expect(JSON.parse(String(calls[0].init.body)).prompt).toBe("cafes in Bonn");
   });
 
-  it("records a server error with the prompt and the request id, and answers with the id", async () => {
-    const calls = recordFetch(500, { status: "error", errorType: "internalError", message: "boom" });
-    const response = await proxyUpstream({
-      route: "/api/queryOSM",
-      url: "http://query-api.invalid/run-spot-query",
-      body: QUERY,
-      session: null,
-      prompt: "cafes in Bonn",
-      spotQuery: QUERY,
-      requestId: "req-123",
-    });
-    expect(response.status).toBe(500);
-    expect(await response.json()).toMatchObject({ errorType: "internalError", requestId: "req-123" });
-    expect(new Headers(calls[0].init.headers).get(REQUEST_ID_HEADER)).toBe("req-123");
-    expect(persisted).toHaveLength(1);
-    expect(persisted[0]).toMatchObject({ prompt: "cafes in Bonn", requestId: "req-123" });
-  });
+  // The server side (an error recorded with the prompt and the request id) is in the one API now.
 
   it("gives a crash report the prompt and the query", () => {
     useSpotQueryStore.setState({ naturalLanguageSentence: "cafes in Bonn", spotQuery: QUERY });

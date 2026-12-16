@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { fetchAreas } from "@/lib/apiServices";
-import { lookupAreas, resetAreaLookupForTests } from "@/lib/areaLookup.server";
 import {
   areaCandidates,
   followUpQuery,
@@ -78,36 +77,23 @@ describe("the area picker offers the place the user meant", () => {
   });
 });
 
-describe("fetchAreas asks Nominatim with the address details", () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.unstubAllEnvs();
-  });
+describe("fetchAreas asks the app's server for the areas", () => {
+  afterEach(() => vi.unstubAllGlobals());
 
-  it("sends addressdetails=1 and makes the second lookup", async () => {
-    resetAreaLookupForTests();
-    vi.stubEnv("NEXT_PUBLIC_NOMINATIM_API", "https://nominatim.example/search");
+  // /api/areas (the Nominatim details, the cache, the pace) is in the one API now: api/tests runs its cases.
+  it("makes the second lookup for a settlement known only as a point", async () => {
     const urls: string[] = [];
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) => {
-        // The browser asks the app's server, which asks Nominatim.
-        if (url.startsWith("/api/areas")) {
-          const asked = new URL(url, "http://app.example").searchParams.get("q") ?? "";
-          return Response.json(await lookupAreas(asked, { sleep: async () => undefined }));
-        }
         urls.push(url);
-        const q = new URL(url).searchParams.get("q") ?? "";
+        const q = new URL(url, "http://app.example").searchParams.get("q") ?? "";
         return new Response(JSON.stringify(ANSWERS[q] ?? []), { status: 200 });
       })
     );
     const areas = await fetchAreas("Athens, Greece", 0);
     expect(areas[0].address?.country).toBe("Greece");
     expect(urls).toHaveLength(2);
-    for (const url of urls) {
-      const params = new URL(url).searchParams;
-      expect(params.get("addressdetails")).toBe("1");
-      expect(params.get("polygon_geojson")).toBe("1");
-    }
+    for (const url of urls) expect(url.startsWith("/api/areas?q=")).toBe(true);
   });
 });

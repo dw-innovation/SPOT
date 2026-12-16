@@ -75,16 +75,8 @@ Copy `.env.example` to `.env.local` and fill it in, or pull the real values with
 
 | Variable | Description |
 |----------|-------------|
-| `NLP_API` | Base URL of the [Central NLP API](https://github.com/dw-innovation/kid2-spot-central-nlp-api) (sentence → IMR). |
-| `NLP_MODEL` | Model key sent to the NLP API (default `llmhub`, the only one it has; `t5` is gone and answered with a 400). |
 | `SPOT_API_URL` | Base URL of the one SPOT API (`api/`), **read when the site is built** (`next build`, and when `next dev` starts): every `/api/*` path except next-auth's `/api/auth/*` that the website has no route for goes there (a fallback rewrite in `next.config.js`). The consent, saved sessions, feedback, signals, flag reports and error records are answered by the API now (it reads the same session cookie, so it needs this site's `NEXTAUTH_SECRET`, `NEXTAUTH_URL`, `APP_SALT` and `MONGODB_*`). Default `http://127.0.0.1:8080`. |
-| `SPOT_CHAT_API` | Optional base URL of the [SPOT Chat API](https://github.com/dw-innovation/kid2-spot-chat). When set, it replaces `NLP_API` for sentence → query. |
-| `SERVICE_TOKEN_SECRET` | **Secret**, 16 characters or more, the same as the NLP, chat, tag search and query APIs have. Every call from this app's server to them carries a short-lived token signed with it (`src/lib/serviceToken.server.ts`); the user's session token is no longer forwarded. |
-| `SERVICE_AUTH` | `on` (default) or `off`: send no token (local development against services that run with `SERVICE_AUTH=off`). |
-| `SPOT_CHAT_API_KEY` | The older `X-API-Key` for the SPOT Chat API; sent next to the token when set, no longer needed. |
-| `SPOT_TAG_SEARCH_URL` | Tag search used to turn the chat API's entity names into OSM filters (default `https://tags.findthatspot.io/api/search`). |
-| `OSM_API` | Base URL of the [OSM Query API](https://github.com/dw-innovation/kid2-spot-osm-query-api) (run/validate a Spot query). |
-| `ENVIRONMENT` | Runtime environment forwarded to the NLP API (`development`, `production`). |
+| Moved to the API | The website's server routes are in the one API now (`api/`, `spot_api.web`), and so are the settings they read: `SPOT_TRANSFORM_PATH` (in place of `SPOT_CHAT_API`: `chat`, the default, or `oneshot`), `NLP_MODEL`, `ENVIRONMENT`, `SPOT_CHAT_API_KEY`, `UPSTREAM_TIMEOUT_MS`, `TAG_SEARCH_TIMEOUT_MS`, `GEOCODER`, `NOMINATIM_API` (or `NEXT_PUBLIC_NOMINATIM_API`), `MAPTILER_KEY`, `HEALTH_TOKEN`, `REQUEST_LOG` and the retention days; see `api/README.md`. `NLP_API`, `OSM_API`, `SPOT_CHAT_API`, `SPOT_TAG_SEARCH_URL` and `SERVICE_TOKEN_SECRET` are not read by the website any more (the services are modules of the API). |
 | `MONGODB_URI` | MongoDB connection string for saved sessions and error reports (the API writes those now; the website still uses it for sign-in, the request records and the error records of its own routes). |
 | `MONGODB_DBNAME` | MongoDB database name. |
 | `MONGODB_MAX_POOL_SIZE` | Connections of the one shared MongoDB client per server instance (default 10). |
@@ -93,8 +85,6 @@ Copy `.env.example` to `.env.local` and fill it in, or pull the real values with
 | `REQUEST_LOG` | One record per sentence turned into a search, both paths, in `requests`: `consent` (default: the prompt and the search for users who agreed that what they type is stored, no text for the others), `meta` (never any text: time, path, status, error type, duration, request id, user id, prompt length), `full` (text for everyone, agreed or not: **the local stack only**), `off`. Every record carries `consent` and `consentVersion`; error records (`errors`) keep the prompt and the search by the same rule. |
 | `REQUEST_LOG_TTL_DAYS` | Optional extra: days a request record is kept; unset = no expiry. A zero, negative or junk value of this, `ERROR_RECORD_TTL_DAYS`, `SESSION_TTL_DAYS`, `UPSTREAM_TIMEOUT_MS`, `TAG_SEARCH_TIMEOUT_MS`, `MONGODB_SERVER_SELECTION_TIMEOUT_MS` or `MONGODB_MAX_POOL_SIZE` stops the start with a message naming it. Unsetting one of the three day settings (or `SESSION_TTL_DAYS=keep`) drops the expiry index (`date_ttl`) an earlier start made, with a log line, so records are no longer deleted by age. |
 | `LOG_DISK_LIMIT` | The disk limit of every store that keeps records (`requests`, `errors`, `sessions`, `feedback`, `flag_reports`, `signals`, `consents`, `signin_attempts`), each by itself: a share of the disk the database runs on (`5%`, the default) or a size (`5GB`, `500MB`). Records have no expiry; when a store reaches its limit the oldest are deleted first (by `date`, in batches) and the newest stay, so a new record is always stored and a write never waits for the cap. Measured as MongoDB's data size (`collStats.size`). Zero, negative or junk stops the start. `LOG_PRUNE_INTERVAL_SECONDS` (default 30) is how often a store is checked after writes. `/api/health` lists every store's size, limit and share used. The same name is used by the NLP API. |
-| `UPSTREAM_TIMEOUT_MS` / `TAG_SEARCH_TIMEOUT_MS` | A call to the NLP, chat or query API ends after `50000` ms (a 504 `timeout`), a tag search lookup after `10000` ms (a 503 `tagSearchUnavailable`); both inside one 55 s budget the chat route shares between the chat call and its tag lookups (a lookup gets at most what is left of it), before the routes' 60 s limit. `MONGODB_SERVER_SELECTION_TIMEOUT_MS` (default 5000) is how long a request looks for the database before its call fails (the driver's own 30 s held every request of a down database). |
-| `MAPTILER_KEY` | MapTiler key used by the `/api/geocode` route. |
 
 ### Authentication
 
@@ -129,9 +119,6 @@ Copy `.env.example` to `.env.local` and fill it in, or pull the real values with
 | `NEXT_PUBLIC_PROTOMAPS_LANG` | Basemap label language (e.g. `en`, `de`). |
 | `NEXT_PUBLIC_TOMTOM_KEY` | TomTom key for the satellite tile layer. |
 | `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | Google Maps key for the Street View pane. |
-| `NOMINATIM_API` | Nominatim endpoint for the area lookups, called by the app's server (`/api/areas`; signed-in users only, cached for an hour, at most one call per second per instance, a User-Agent); falls back to `NEXT_PUBLIC_NOMINATIM_API`. |
-| `GEOCODER` | `maptiler` (default, needs `MAPTILER_KEY`) or `nominatim`: `/api/geocode` (the address box and "show me X" in the chat) then asks Nominatim (`NOMINATIM_API`) through the app's server, cached and paced to one call a second, and answers in the same shape. For a deployment without a MapTiler key. |
-| `NEXT_PUBLIC_NOMINATIM_API` | The older name of `NOMINATIM_API` (the browser no longer calls Nominatim). |
 | `NEXT_PUBLIC_TAG_INFO_API` | taginfo endpoint used for OSM tag autocomplete. |
 | `NEXT_PUBLIC_MATOMO_URL`, `NEXT_PUBLIC_MATOMO_SITE_ID` | Matomo analytics: off for every user until they switch it on in the privacy text (an older stored "on" is reset once); events carry fixed names only, never what the user typed, session, area or place names. |
 

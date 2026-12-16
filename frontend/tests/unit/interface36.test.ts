@@ -35,8 +35,6 @@ import useChatStore from "@/stores/useChatStore";
 import useMapStore from "@/stores/useMapStore";
 import useResultsStore from "@/stores/useResultsStore";
 
-import { GET as chatModel, modelFromHealth } from "../../src/app/api/chatModel/route";
-
 const source = (file: string) => readFileSync(path.join(__dirname, "..", "..", "src", file), "utf8");
 const results = (): FeatureCollection => ({
   type: "FeatureCollection",
@@ -236,24 +234,7 @@ describe("reasons of a thumbs-down, undo and hand edits", () => {
 });
 
 describe("the model's name before the first answer", () => {
-  it("is read from the chat API's health and passed on as the name only", async () => {
-    expect(modelFromHealth({ status: "ok", model: "gpt-oss-120b" })).toBe("gpt-oss-120b");
-    expect(modelFromHealth({ model: "<script>alert(1)</script>" })).toBeNull();
-    expect(modelFromHealth({ model: 7 })).toBeNull();
-    expect(modelFromHealth(null)).toBeNull();
-
-    vi.stubEnv("SPOT_CHAT_API", "http://chat.example");
-    const fetchMock = vi.fn(async () => Response.json({ status: "ok", chat: "on", model: "m-1", secret: "x" }));
-    vi.stubGlobal("fetch", fetchMock);
-    const body = await (await chatModel()).json();
-    expect(body).toEqual({ model: "m-1" });
-    expect(fetchMock).toHaveBeenCalledWith("http://chat.example/health", expect.anything());
-    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("down"); }));
-    expect(await (await chatModel()).json()).toEqual({ model: null });
-    vi.unstubAllEnvs();
-    expect(await (await chatModel()).json()).toEqual({ model: null });
-  });
-
+  // The route (/api/chatModel: the name from the chat API's health, the name only) is in the one API now.
   it("is asked by the note on every screen, so it shows before sign-in", async () => {
     const { AiNoteView } = await import("@/components/AiNote/AiNote");
     expect(renderToStaticMarkup(React.createElement(AiNoteView, { model: "m-1", onOpen: () => undefined }))).toContain("Model: m-1.");

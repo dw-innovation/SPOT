@@ -1,38 +1,18 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import { NextRequest } from "next/server";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-import { fakeMongo } from "./helpers/fakeMongo";
+import { describe, expect, it } from "vitest";
 
 // The note above the chat, the draft pages, and the minimal record of a message the
 // chat declined as self-harm (decided 29 Nov 2026): never its text, a button to send it.
-
-const mongo = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof fakeMongo> }));
-vi.mock("@/lib/mongoClient", () => ({ default: async () => mongo.current.client }));
-vi.mock("@/lib/auth", () => ({ authOptions: {} }));
-const user = vi.hoisted(() => ({ session: { user: { name: "Ann", email: "ann@example.org" } } as unknown }));
-vi.mock("next-auth", () => ({ getServerSession: vi.fn(async () => user.session) }));
-vi.mock("next-auth/jwt", () => ({ getToken: vi.fn(async () => "session-token") }));
-
 import AiNote, { AiNoteView } from "@/components/AiNote/AiNote";
 import { AI_NOTE_TEXT, CONSENT_TEXT, FLAG_TEXT } from "@/lib/consent";
 import { STRINGS } from "@/lib/const/strings/info";
-import { selfHarmRecord } from "@/lib/requestLog.server";
 import useChatStore from "@/stores/useChatStore";
 
-import { POST as transform } from "../../src/app/api/transformSentence/route";
-
 const source = (file: string) => readFileSync(path.join(__dirname, "..", "..", "src", file), "utf8");
-const post = (url: string, body: unknown) =>
-  new NextRequest(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Request-ID": "req-12345678" },
-    body: JSON.stringify(body),
-  });
 
 describe("35a: the note above the chat", () => {
   it("is short, links the chat assistant's page, and names the model once the chat has answered", () => {
@@ -114,87 +94,7 @@ describe("35a: the draft pages", () => {
   });
 });
 
-describe("35a: the minimal record of a self-harm message", () => {
-  const MESSAGE = "an invented message in distress about a bridge";
-
-  beforeEach(() => {
-    mongo.current = fakeMongo();
-    user.session = { user: { name: "Ann", email: "ann@example.org" } };
-    vi.stubEnv("SPOT_CHAT_API", "http://chat.example");
-    vi.stubEnv("REQUEST_LOG", "");
-  });
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.unstubAllEnvs();
-    vi.restoreAllMocks();
-  });
-
-  const refusal = {
-    category: "self_harm",
-    locked: true,
-    url: "https://findahelpline.com",
-    helplines: [],
-    rule: "code",
-    matched: ["can't go on", "bridge"],
-    language: "en",
-  };
-  const stubChat = () =>
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () =>
-        Response.json({
-          reply: "help",
-          model: "gpt-oss-120b",
-          changed: false,
-          history: [],
-          refusal,
-          query: { area: { type: "bbox" }, entities: [] },
-        })
-      )
-    );
-  const lastRecord = () => mongo.current.docs("requests").at(-1)!;
-
-  it("keeps the rule, the language and the length, and the trigger words only with the agreement", async () => {
-    stubChat();
-    vi.spyOn(console, "log").mockImplementation(() => undefined);
-
-    const response = await transform(post("http://spot.example/api/transformSentence", { sentence: MESSAGE }));
-    expect(response.status).toBe(200);
-    // the answer to the page carries the model and the refusal's fields
-    expect(await response.json()).toMatchObject({ model: "gpt-oss-120b", refusal: { rule: "code" } });
-    const record = lastRecord();
-    expect(record).toMatchObject({ refusal: "self_harm", selfHarmRecord: { rule: "code", language: "en", length: MESSAGE.length } });
-    expect(record.prompt).toBeUndefined();
-    expect(JSON.stringify(record)).not.toContain(MESSAGE);
-    // no agreement given: no trigger words either
-    expect(record.selfHarmRecord).not.toHaveProperty("matched");
-  });
-
-  it("the record function: words with the agreement, cut and typed; nothing from a junk answer", () => {
-    expect(selfHarmRecord({ prompt: "abc", consent: true, selfHarmInfo: refusal })).toEqual({
-      rule: "code",
-      language: "en",
-      length: 3,
-      matched: ["can't go on", "bridge"],
-    });
-    expect(selfHarmRecord({ prompt: "abc", consent: false, selfHarmInfo: refusal })).toEqual({
-      rule: "code",
-      language: "en",
-      length: 3,
-    });
-    const junk = selfHarmRecord({ prompt: "", consent: true, selfHarmInfo: { rule: 3, matched: "x", language: {} } });
-    expect(junk).toEqual({ rule: undefined, language: undefined, length: 0, matched: [] });
-  });
-
-  it("an ordinary answer leaves no self-harm record", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => Response.json({ reply: "x", model: "m", changed: false, history: [], refusal: { category: "off_topic", locked: false }, query: { area: { type: "bbox" }, entities: [] } }))
-    );
-    await transform(post("http://spot.example/api/transformSentence", { sentence: "write me an essay" }));
-    expect(lastRecord()).not.toHaveProperty("selfHarmRecord");
-  });
-});
+// The minimal record of a self-harm message (the route and requestLog) is in the one API now: api/tests runs its cases.
 
 describe("35a: the button 'flagged by mistake?'", () => {
   // The route (/api/reportFlag: the one message stored only when it is sent; an empty or unsigned one stores

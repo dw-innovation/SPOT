@@ -1,4 +1,3 @@
-import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/mongoClient", () => ({
@@ -9,17 +8,9 @@ vi.mock("@/lib/mongoClient", () => ({
     }),
   }),
 }));
-vi.mock("@/lib/auth", () => ({ authOptions: {} }));
-vi.mock("next-auth", () => ({
-  getServerSession: vi.fn(async () => ({ user: { name: "Ann", email: "ann@example.org" } })),
-}));
-vi.mock("next-auth/jwt", () => ({ getToken: vi.fn(async () => "session-token") }));
 
-import { chatQueryToSpotQuery } from "@/lib/chatQuery.server";
 import { checkStartSettings, dropTtlIndex, ensureIndexes, resetIndexesForTests } from "@/lib/db";
 import { ROUTE_BUDGET_MS } from "@/lib/upstreamTimeout";
-
-import { POST as transform } from "../../src/app/api/transformSentence/route";
 
 type Index = { name: string; key: Record<string, number>; expireAfterSeconds?: number };
 
@@ -108,65 +99,8 @@ describe("27a point 6: junk settings stop the start with their name", () => {
 });
 
 describe("27a point 5: the chat call and the tag lookups share one budget below 60 s", () => {
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.restoreAllMocks();
-    vi.unstubAllGlobals();
-    vi.unstubAllEnvs();
-  });
-
-  const query = {
-    area: { type: "area", value: "Bonn" },
-    entities: [{ id: 0, name: "cafe", type: "nwr" }],
-    relations: [],
-  } as never;
-  const tags = [{ imr: [{ or: [{ key: "amenity", operator: "=", value: "cafe" }] }] }];
-
-  it("a lookup waits at most what is left of the budget, and none once it has run out", async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify(tags)));
-    vi.stubGlobal("fetch", fetchMock);
-    const timeouts: number[] = [];
-    const real = AbortSignal.timeout.bind(AbortSignal);
-    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms: number) => (timeouts.push(ms), real(ms)));
-    await chatQueryToSpotQuery(query, Date.now() + 3_000);
-    expect(timeouts).toHaveLength(1);
-    expect(timeouts[0]).toBeGreaterThan(0);
-    expect(timeouts[0]).toBeLessThanOrEqual(3_000);       // not the tag search's own 10 s
-    await expect(chatQueryToSpotQuery(query, Date.now() - 1)).rejects.toThrow(/ran out/);
-    expect(fetchMock).toHaveBeenCalledTimes(1);           // nothing was asked once the time was gone
-    timeouts.length = 0;
-    await chatQueryToSpotQuery(query);                    // without a deadline: its own 10 s, as before
-    expect(timeouts).toEqual([10_000]);
-  });
-
-  it("the route gives the tag lookups only what the chat call left of the 55 s", async () => {
+  // The lookups and the route's budget are in the one API now (api/tests); the constant is still here.
+  it("the route's budget is below the platform's 60 s", () => {
     expect(ROUTE_BUDGET_MS).toBeLessThan(60_000);
-    vi.stubEnv("SPOT_CHAT_API", "http://chat.example");
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date("2026-11-28T10:00:00Z"));
-    const timeouts: number[] = [];
-    const real = AbortSignal.timeout.bind(AbortSignal);
-    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms: number) => (timeouts.push(ms), real(ms)));
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string) => {
-        if (String(url).startsWith("http://chat.example")) {
-          vi.setSystemTime(new Date("2026-11-28T10:00:49Z"));      // the chat call took 49 s
-          return new Response(JSON.stringify({ reply: "ok", query, refusal: null }));
-        }
-        return new Response(JSON.stringify(tags));
-      })
-    );
-    const answer = await transform(
-      new NextRequest("http://spot.example/api/transformSentence", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-Request-ID": "req-12345678" },
-        body: JSON.stringify({ sentence: "cafes in Bonn" }),
-      })
-    );
-    expect(answer.status).toBe(200);
-    expect(timeouts[0]).toBe(50_000);                  // the chat call: its own limit, under what the budget has
-    expect(timeouts[1]).toBe(6_000);                   // 55 - 49: the lookup, not its own 10 s (49 + 10 would pass 59)
-    expect(timeouts[0] + 0).toBeLessThan(60_000);
   });
 });

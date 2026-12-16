@@ -26,7 +26,8 @@ from typing import Any, Callable, Mapping
 
 from fastapi import FastAPI, Request
 
-from .routes import PATHS, Web, router
+from . import upstream
+from .routes import PATHS as SESSION_PATHS, Web, router
 from .session import SessionSettings
 from .store import WebStore, start_problems
 
@@ -48,14 +49,18 @@ class WebModule:
     name = "web"
     # every path under /api/ answers to the sign-in session, never to a service token (an unknown one is a 404)
     own_auth_prefixes = ("/api/",)
-    paths = PATHS
+    paths = SESSION_PATHS + upstream.PATHS
 
     def __init__(self, env: Mapping[str, str] | None = None, client_factory: Callable[..., Any] | None = None,
-                 clock: Callable[[], float] = time.time) -> None:
+                 clock: Callable[[], float] = time.time, **hooks: Any) -> None:
         self._env = env
         self._factory = client_factory
         self._clock = clock
+        self._hooks = hooks  # for the tests: query_run, dispatch, http, searcher (see upstream.Upstream)
         self.web: Web | None = None
+        self.upstream: upstream.Upstream | None = None
+        self.app: FastAPI | None = None
+        self.ctx = None
 
     def environment(self) -> Mapping[str, str]:
         return dict(os.environ if self._env is None else self._env)
@@ -92,7 +97,13 @@ class WebModule:
             self.web.store.close()
 
     def mount(self, app: FastAPI, ctx) -> None:
+        self.app, self.ctx = app, ctx
+        self.upstream = upstream.Upstream(self.current, lambda: self.app, ctx=lambda: self.ctx, **self._hooks)
         app.include_router(router(self.current))
+        app.include_router(upstream.router(lambda: self.upstream))
+        # a search's answer can be large: compressed for a client that asks, as the query module's own paths are
+        from ..query.module import GzipOnPaths
+        app.add_middleware(GzipOnPaths, paths=("/api/queryOSM",))
 
         @app.middleware("http")
         async def security_headers(request: Request, call_next):

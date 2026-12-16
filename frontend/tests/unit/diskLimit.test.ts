@@ -5,7 +5,6 @@ import { fakeMongo } from "./helpers/fakeMongo";
 const mongo = vi.hoisted(() => ({ current: undefined as unknown as ReturnType<typeof fakeMongo> }));
 vi.mock("@/lib/mongoClient", () => ({ default: async () => mongo.current.client }));
 
-import { writeConsent } from "@/lib/consent.server";
 import { resetIndexesForTests } from "@/lib/db";
 import {
   enforceDiskLimit,
@@ -16,8 +15,6 @@ import {
   STORES,
   storeStatuses,
 } from "@/lib/diskLimit";
-import { persistErrorReport } from "@/lib/errorReporting.server";
-import { logRequest } from "@/lib/requestLog.server";
 import { overSignInLimit } from "@/lib/signInLimit.server";
 
 const T0 = Date.parse("2026-01-01T00:00:00Z");
@@ -145,7 +142,7 @@ describe("the oldest go first, the newest stay", () => {
   });
 });
 
-describe("every write path keeps its store under the limit and stores the new record", () => {
+describe("the write path that is left keeps its store under the limit and stores the new record", () => {
   beforeEach(() => {
     mongo.current = fakeMongo();
     resetDiskLimitForTests();
@@ -162,30 +159,7 @@ describe("every write path keeps its store under the limit and stores the new re
   const settle = (collection: string) =>
     vi.waitFor(() => expect(bytes(mongo.current.docs(collection))).toBeLessThanOrEqual(3000 + 600));
 
-  it("requests", async () => {
-    fill(mongo.current.docs("requests"), 100);
-    await logRequest({ route: "/r", path: "oneshot", requestId: "abcdefgh", status: 200, durationMs: 1, prompt: "newest" }, { REQUEST_LOG: "meta", LOG_DISK_LIMIT: "3000", LOG_PRUNE_INTERVAL_SECONDS: "0" });
-    await settle("requests");
-    const docs = mongo.current.docs("requests");
-    expect(docs.some((d) => d.requestId === "abcdefgh")).toBe(true);
-    expect(docs.some((d) => d.n === 0)).toBe(false);
-  });
-
-  it("errors", async () => {
-    fill(mongo.current.docs("errors"), 100);
-    const id = await persistErrorReport({ errorType: "boom", severity: "error", source: "server", route: "/r", consent: { agreed: false } });
-    expect(id).toBeTruthy();
-    await settle("errors");
-    expect(mongo.current.docs("errors").some((d) => d.id === id)).toBe(true);
-  });
-
-  it("consents", async () => {
-    fill(mongo.current.docs("consents"), 100);
-    await writeConsent("user-new", true);
-    await settle("consents");
-    expect(mongo.current.docs("consents").some((d) => d._id === "user-new")).toBe(true);
-  });
-
+  // requests, errors and consents: their writers are in the one API now (api/tests runs the same cases).
   it("signin_attempts", async () => {
     fill(mongo.current.docs("signin_attempts"), 100, "resetAt");
     await overSignInLimit("credentials:new", { SIGN_IN_LIMIT: "5", LOG_DISK_LIMIT: "3000", LOG_PRUNE_INTERVAL_SECONDS: "0" });

@@ -13,7 +13,6 @@ import {
   resolveFlexibleArea,
 } from "@/lib/areaResolve";
 import { hasSearchArea, needsAreaLookup, syncChatQuery } from "@/lib/chat";
-import { chatAreaToSpotArea } from "@/lib/chatQuery.server";
 import { searchAreaShape } from "@/lib/searchArea";
 import { NominatimPlace } from "@/types/nominatim";
 import { SpotQuery } from "@/types/spotQuery";
@@ -57,27 +56,6 @@ const search = (answers: Record<string, NominatimPlace[]>) =>
   vi.fn(async (q: string) => answers[q] ?? []);
 
 describe("the chat's area becomes an imr.v2 area by name", () => {
-  it("converts each kind", () => {
-    expect(chatAreaToSpotArea({ type: "circle", value: "Hauptstraße 5, Bonn", radius: "2 km" })).toEqual({
-      type: "circle",
-      value: "Hauptstraße 5, Bonn",
-      radius: "2 km",
-    });
-    expect(chatAreaToSpotArea({ type: "along", value: "Ahr", radius: "300 m" })).toEqual({
-      type: "along",
-      value: "Ahr",
-      radius: "300 m",
-    });
-    expect(chatAreaToSpotArea({ type: "areas", values: ["Bonn", "Siegburg"] })).toEqual({
-      type: "areas",
-      areas: [
-        { type: "area", value: "Bonn" },
-        { type: "area", value: "Siegburg" },
-      ],
-    });
-    expect(chatAreaToSpotArea({ type: "bbox" })).toEqual({ type: "bbox", bbox: [] });
-  });
-
   it("keeps the chat's kind of area when the next message is sent", () => {
     const spotQuery = {
       area: { type: "areas", areas: [{ type: "area", value: "Bonn, NRW, Germany" }, { type: "area", value: "Siegburg" }] },

@@ -158,7 +158,7 @@ def start_problems(env: Mapping[str, str]) -> list[str]:
             session_ttl_days(env) if setting == "SESSION_TTL_DAYS" else ttl_days(setting, env)
         except ValueError as exc:
             problems.append(str(exc))
-    for name in ("MONGODB_SERVER_SELECTION_TIMEOUT_MS", "MONGODB_MAX_POOL_SIZE"):
+    for name in ("UPSTREAM_TIMEOUT_MS", "TAG_SEARCH_TIMEOUT_MS", "MONGODB_SERVER_SELECTION_TIMEOUT_MS", "MONGODB_MAX_POOL_SIZE"):
         raw = (env.get(name) or "").strip()
         if raw:
             value = js_number(raw)
@@ -299,6 +299,38 @@ class WebStore:
         threading.Thread(target=self.enforce_disk_limit, args=(db, collection, field), daemon=True,
                          name="disk-limit-%s" % collection).start()
 
+    def store_statuses(self, db) -> list[dict]:
+        """Size, limit and share used of every store, read only (`storeStatuses`: the health report, for the monitor)."""
+        try:
+            limit = parse_disk_limit(self.disk_limit_raw)
+        except ValueError as exc:
+            return [{"store": "*", "error": str(exc)}]
+        try:
+            disk_total = _number(db.command({"dbStats": 1}).get("fsTotalSize")) or None
+        except Exception:  # noqa: BLE001
+            disk_total = None
+        top = limit_bytes(limit, disk_total)
+        out: list[dict] = []
+        for collection in STORES:
+            try:
+                stats = db.command({"collStats": collection})
+                size, count = _number(stats.get("size")), _number(stats.get("count"))
+                entry: dict = {"store": collection, "sizeBytes": _int_if_whole(size), "records": _int_if_whole(count),
+                               "limitBytes": top, "limit": limit.text()}
+                if top:
+                    entry["shareUsed"] = math.floor(size / top * 10_000 + 0.5) / 10_000
+                if disk_total:
+                    entry["diskTotalBytes"] = _int_if_whole(disk_total)
+                out.append(entry)
+            except Exception as exc:  # noqa: BLE001
+                message = str(exc)
+                if re.search("ns not found|not found", message, re.I):  # nothing stored yet
+                    out.append({"store": collection, "sizeBytes": 0, "records": 0, "limitBytes": top,
+                                "limit": limit.text(), "shareUsed": 0})
+                else:
+                    out.append({"store": collection, "error": message})
+        return out
+
     def enforce_disk_limit(self, db, collection: str, field: str, now: float | None = None) -> int:
         """Checks one store and prunes it when it is over the limit; at most once per interval, one at a time,
         never raises. Returns the number deleted."""
@@ -325,6 +357,10 @@ class WebStore:
         finally:
             with self._prune_lock:
                 self._pruning.discard(collection)
+
+
+def _int_if_whole(value: float):
+    return int(value) if float(value).is_integer() else value
 
 
 def round_half_up(value: float) -> int:
