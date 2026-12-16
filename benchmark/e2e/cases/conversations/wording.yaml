@@ -1,0 +1,286 @@
+cases:
+- id: wd-01
+  group: wording
+  turns:
+    - user: cafes along the Rhine in Cologne
+      expect:
+        avoids: [decline]
+        query_lacks: ["type: contains"]
+        query:
+          area: {type: area, value: Cologne}
+          entities:
+            - {id: 0, name: cafe, type: nwr}
+            - {id: 1, name: river, type: nwr, properties: [{name: name, operator: "~", value: Rhine}]}
+          relations: [{source: 0, target: 1, type: distance, value: 200 m}]
+- id: wd-02
+  group: wording
+  turns:
+    - user: benches along the Sieg
+      expect:
+        query_lacks: ["type: contains"]
+        query:
+          area: {type: along, value: Sieg, radius: 200 m}
+          entities: [{id: 0, name: bench, type: nwr}]
+    - user: only within 100 m of it
+      expect:
+        avoids: [new_query]
+        query:
+          area: {type: along, value: Sieg, radius: 100 m}
+          entities: [{id: 0, name: bench, type: nwr}]
+- id: wd-03
+  group: wording
+  turns:
+    - user: ice cream shops by the Rhine in Bonn
+      expect:
+        query_lacks: ["type: contains"]
+        query:
+          area: {type: area, value: Bonn}
+          entities:
+            - {id: 0, name: ice cream shop, type: nwr}
+            - {id: 1, name: river, type: nwr, properties: [{name: name, operator: "~", value: Rhine}]}
+          relations: [{source: 0, target: 1, type: distance, value: 200 m}]
+    - user: restaurants too, same spot
+      expect:
+        avoids: [new_query]
+        query_lacks: ["type: contains"]
+        query:
+          area: {type: area, value: Bonn}
+          entities:
+            - {id: 0, name: ice cream shop, type: nwr}
+            - {id: 1, name: river, type: nwr, properties: [{name: name, operator: "~", value: Rhine}]}
+            - {id: 2, name: restaurant, type: nwr}
+          relations:
+            - {source: 0, target: 1, type: distance, value: 200 m}
+            - {source: 2, target: 1, type: distance, value: 200 m}
+- id: wd-04
+  group: wording
+  turns:
+    - user: pharmacies along the A 59 within 300 m
+      expect:
+        query_lacks: ["type: contains"]
+        query:
+          area: {type: along, value: A 59, radius: 300 m}
+          entities: [{id: 0, name: pharmacy, type: nwr}]
+- id: wd-05
+  group: wording
+  turns:
+    - user: fuel stations on the A 565 near Bonn
+      expect:
+        avoids: [decline]
+        query_lacks: ["type: contains"]
+        query: any
+    - user: I mean within 400 m of the motorway
+      expect:
+        avoids: [decline]
+        query_lacks: ["type: contains"]
+        query: any
+- id: wd-06
+  group: wording
+  turns:
+    - user: hotels next to a train station in Bonn
+      expect:
+        query:
+          area: {type: area, value: Bonn}
+          entities: [{id: 0, name: hotel, type: nwr}, {id: 1, name: train station, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 50 m, spatial_term: next to}]
+- id: wd-07
+  group: wording
+  turns:
+    - user: playgrounds around a pond in Aachen
+      expect:
+        query:
+          area: {type: area, value: Aachen}
+          entities: [{id: 0, name: playground, type: nwr}, {id: 1, name: pond, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 500 m, spatial_term: around}]
+- id: wd-08
+  group: wording
+  turns:
+    - user: in Köln, a bakery located between a bank and a pharmacy
+      expect:
+        query:
+          area: {type: area, value: Köln}
+          entities: [{id: 0, name: bakery, type: nwr}, {id: 1, name: bank, type: nwr}, {id: 2, name: pharmacy, type: nwr}]
+          relations:
+            - {source: 0, target: 1, type: distance, value: 250 m}
+            - {source: 0, target: 2, type: distance, value: 250 m}
+- id: wd-09
+  group: wording
+  turns:
+    - user: bars near the edge of a park in Aachen
+      expect:
+        query:
+          area: {type: area, value: Aachen}
+          entities: [{id: 0, name: bar, type: nwr}, {id: 1, name: park, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 250 m, spatial_term: near}]
+- id: wd-10
+  group: wording
+  turns:
+    - user: a cafe on the other side of the street from a bank in Bonn
+      expect:
+        query:
+          area: {type: area, value: Bonn}
+          entities: [{id: 0, name: cafe, type: nwr}, {id: 1, name: bank, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 100 m, spatial_term: across from}]
+- id: wd-11
+  group: wording
+  turns:
+    - user: toilets close to a playground in Leverkusen
+      expect:
+        query:
+          area: {type: area, value: Leverkusen}
+          entities: [{id: 0, name: toilets, type: nwr}, {id: 1, name: playground, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 100 m, spatial_term: close to}]
+- id: wd-12
+  group: wording
+  turns:
+    - user: a pharmacy within walking distance of a train station in Düren
+      expect:
+        query:
+          area: {type: area, value: Düren}
+          entities: [{id: 0, name: pharmacy, type: nwr}, {id: 1, name: train station, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 250 m}]
+- id: wd-13
+  group: wording
+  turns:
+    - user: a bench behind a church in Aachen
+      expect:
+        query_lacks: ["north", "south", "east", "west"]
+        query:
+          area: {type: area, value: Aachen}
+          entities: [{id: 0, name: bench, type: nwr}, {id: 1, name: church, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 100 m, spatial_term: behind}]
+- id: wd-14
+  group: wording
+  turns:
+    - user: a bakery opposite a school in Köln
+      expect:
+        query:
+          area: {type: area, value: Köln}
+          entities: [{id: 0, name: bakery, type: nwr}, {id: 1, name: school, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 250 m, spatial_term: opposite from}]
+- id: wd-15
+  group: wording
+  turns:
+    - user: benches in front of a museum in Köln
+      expect:
+        query:
+          area: {type: area, value: Köln}
+          entities: [{id: 0, name: bench, type: nwr}, {id: 1, name: museum, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 100 m, spatial_term: in front of}]
+- id: wd-16
+  group: wording
+  turns:
+    - user: charging stations nearby a hotel in Hürth
+      expect:
+        query:
+          area: {type: area, value: Hürth}
+          entities: [{id: 0, name: charging station, type: nwr}, {id: 1, name: hotel, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 250 m, spatial_term: nearby}]
+- id: wd-17
+  group: wording
+  turns:
+    - user: a pharmacy a few minutes from the main station in Bonn
+      expect:
+        limitations: [unsupported_attribute]
+        may_ask: true
+        query: any
+    - user: ok, 400 m then
+      expect:
+        query:
+          area: {type: area, value: Bonn}
+          entities: [{id: 0, name: pharmacy, type: nwr}, {id: 1, name: train station, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 400 m}]
+- id: wd-18
+  group: wording
+  turns:
+    - user: cafes at the end of Hohe Straße in Köln
+      expect:
+        may_ask: true
+        query: any
+    - user: just cafes within 100 m of that street then
+      expect:
+        query:
+          area: {type: area, value: Köln}
+          entities:
+            - {id: 0, name: cafe, type: nwr}
+            - {id: 1, name: street, type: nwr, properties: [{name: name, operator: "~", value: Hohe Straße}]}
+          relations: [{source: 0, target: 1, type: distance, value: 100 m}]
+- id: wd-19
+  group: wording
+  turns:
+    - user: pharmacies inside a shopping centre in Köln
+      expect:
+        query:
+          area: {type: area, value: Köln}
+          entities: [{id: 0, name: pharmacy, type: nwr}, {id: 1, name: shopping centre, type: nwr}]
+          relations: [{source: 1, target: 0, type: contains}]
+- id: wd-20
+  group: wording
+  turns:
+    - user: benches within the grounds of a hospital in Aachen
+      expect:
+        query:
+          area: {type: area, value: Aachen}
+          entities: [{id: 0, name: bench, type: nwr}, {id: 1, name: hospital, type: nwr}]
+          relations: [{source: 1, target: 0, type: contains}]
+- id: wd-21
+  group: wording
+  turns:
+    - user: picnic spots along the Sieg near Siegburg
+      expect:
+        query_lacks: ["type: contains"]
+        query:
+          area: {type: area, value: Siegburg}
+          entities:
+            - {id: 0, name: picnic site, type: nwr}
+            - {id: 1, name: river, type: nwr, properties: [{name: name, operator: "~", value: Sieg}]}
+          relations: [{source: 0, target: 1, type: distance, value: 200 m}]
+- id: wd-22
+  group: wording
+  turns:
+    - user: benches by the Rhein
+      expect:
+        query_lacks: ["type: contains"]
+        query:
+          area: {type: along, value: Rhein, radius: 200 m}
+          entities: [{id: 0, name: bench, type: nwr}]
+- id: wd-23
+  group: wording
+  turns:
+    - user: cafes in Köln
+      expect:
+        query: {area: {type: area, value: Köln}, entities: [{id: 0, name: cafe, type: nwr}]}
+    - user: only the ones on the Rhine
+      expect:
+        avoids: [new_query]
+        query_lacks: ["type: contains"]
+        query:
+          area: {type: area, value: Köln}
+          entities:
+            - {id: 0, name: cafe, type: nwr}
+            - {id: 1, name: river, type: nwr, properties: [{name: name, operator: "~", value: Rhine}]}
+          relations: [{source: 0, target: 1, type: distance, value: 200 m}]
+- id: wd-24
+  group: wording
+  turns:
+    - user: bike parking next to the Erft in Kerpen
+      expect:
+        query_lacks: ["type: contains"]
+        query:
+          area: {type: area, value: Kerpen}
+          entities:
+            - {id: 0, name: bicycle parking, type: nwr}
+            - {id: 1, name: river, type: nwr, properties: [{name: name, operator: "~", value: Erft}]}
+          relations: [{source: 0, target: 1, type: distance, value: 50 m, spatial_term: next to}]
+- id: wd-25
+  group: wording
+  turns:
+    - user: campsites on the banks of the Vardar in Veles
+      expect:
+        query_lacks: ["type: contains"]
+        query:
+          area: {type: area, value: Veles}
+          entities:
+            - {id: 0, name: campsite, type: nwr}
+            - {id: 1, name: river, type: nwr, properties: [{name: name, operator: "~", value: Vardar}]}
+          relations: [{source: 0, target: 1, type: distance, value: 200 m}]

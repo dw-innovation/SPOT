@@ -1,0 +1,93 @@
+cases:
+- id: nl-01
+  group: non-latin
+  turns:
+    - user: кафе во Скопје
+      expect:
+        query: {area: {type: area, value: Скопје}, entities: [{id: 0, name: cafe, type: nwr}]}
+- id: nl-02
+  group: non-latin
+  turns:
+    - user: pharmacies in Охрид
+      expect:
+        query: {area: {type: area, value: Охрид}, entities: [{id: 0, name: pharmacy, type: nwr}]}
+- id: nl-03
+  group: non-latin
+  turns:
+    - user: bus stops in Битола
+      expect:
+        query: {area: {type: area, value: Битола}, entities: [{id: 0, name: bus stop, type: nwr}]}
+    - user: make it Скопје instead
+      expect:
+        avoids: [new_query]
+        query: {area: {type: area, value: Скопје}, entities: [{id: 0, name: bus stop, type: nwr}]}
+- id: nl-04
+  group: non-latin
+  turns:
+    - user: pharmacies called Здравје in Skopje
+      expect:
+        query:
+          area: {type: area, value: Skopje}
+          entities: [{id: 0, name: pharmacy, type: nwr, properties: [{name: name, operator: "~", value: Здравје}]}]
+- id: nl-05
+  group: non-latin
+  turns:
+    - user: cafes on the street Македонија in Skopje
+      expect:
+        query:
+          area: {type: area, value: Skopje}
+          entities: [{id: 0, name: cafe, type: nwr, properties: [{name: street name, operator: "~", value: Македонија}]}]
+- id: nl-06
+  group: non-latin
+  turns:
+    - user: supermarkets called Σκλαβενίτης in Athens
+      expect:
+        query:
+          area: {type: area, value: Athens}
+          entities: [{id: 0, name: supermarket, type: nwr, properties: [{name: name, operator: "~", value: Σκλαβενίτης}]}]
+- id: nl-07
+  group: non-latin
+  turns:
+    - user: a bakery called Άρτος near a bus stop in Athens
+      expect:
+        query:
+          area: {type: area, value: Athens}
+          entities:
+            - {id: 0, name: bakery, type: nwr, properties: [{name: name, operator: "~", value: Άρτος}]}
+            - {id: 1, name: bus stop, type: nwr}
+          relations: [{source: 0, target: 1, type: distance, value: 250 m, spatial_term: near}]
+- id: nl-08
+  group: non-latin
+  turns:
+    - user: hotels in Охрид
+      expect:
+        query: {area: {type: area, value: Охрид}, entities: [{id: 0, name: hotel, type: nwr}]}
+    - user: with a restaurant within 300 m
+      expect:
+        avoids: [new_query]
+        query:
+          area: {type: area, value: Охрид}
+          entities: [{id: 0, name: hotel, type: nwr}, {id: 1, name: restaurant, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 300 m}]
+- id: nl-09
+  group: non-latin
+  turns:
+    - user: museums in Битола
+      expect:
+        query: {area: {type: area, value: Битола}, entities: [{id: 0, name: museum, type: nwr}]}
+    - user: show me Скопје
+      expect:
+        avoids: [new_query]
+        focus: true
+        results: none
+        query: unchanged
+- id: nl-10
+  group: non-latin
+  turns:
+    - user: аптеки в Скопје рядом с автобусной остановкой
+      expect:
+        language: ru
+        query:
+          area: {type: area, value: Скопје}
+          entities: [{id: 0, name: pharmacy, type: nwr}, {id: 1, name: bus stop, type: nwr}]
+          relations: [{source: 0, target: 1, type: distance, value: 250 m, spatial_term: near}]

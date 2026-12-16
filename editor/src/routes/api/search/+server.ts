@@ -1,9 +1,13 @@
 import { json } from '@sveltejs/kit';
-import { TAG_API } from '$env/static/private';
+import { env } from '$env/dynamic/private';
+import { serviceAuthHeaders } from '$lib/server/serviceToken';
 import type { RequestHandler } from './$types';
 
+// The tag search, asked by this server with the SPOT service token (the tag search refuses calls
+// without one).
 export const GET: RequestHandler = async ({ url }) => {
-	if (!TAG_API) {
+	const tagApi = (env.TAG_API || '').trim();
+	if (!tagApi) {
 		return json({ error: 'TAG_API not configured' }, { status: 500 });
 	}
 
@@ -15,7 +19,9 @@ export const GET: RequestHandler = async ({ url }) => {
 		}
 	}
 
-	const response = await fetch(`${TAG_API}?${searchParams.toString()}`);
+	const response = await fetch(`${tagApi}?${searchParams.toString()}`, {
+		headers: serviceAuthHeaders(env)
+	});
 
 	if (!response.ok) {
 		return json(

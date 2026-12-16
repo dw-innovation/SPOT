@@ -9,6 +9,7 @@ LLM_REASONING_EFFORT  optional, "low" / "medium" / "high" for reasoning models (
 LLM_MAX_TOOL_ROUNDS   optional, default 8
 LLM_TIMEOUT           optional request timeout in seconds, default 120
 LLM_TURN_TIMEOUT      optional limit in seconds for a whole chat turn (all tool rounds), default off
+                      (0 = off; the API sets 45 when it is unset); a negative value or junk stops the start
 LLM_NO_CACHE          optional, 1 asks a LiteLLM proxy for a fresh answer instead of a cached one
 """
 
@@ -54,6 +55,24 @@ class Settings:
         return kwargs
 
 
+def number_setting(name: str, default: str, kind=float, minimum: float = 0.0, allow_zero: bool = False):
+    """A number from the environment: unset or empty is `default`; junk, below `minimum` (or zero
+    unless `allow_zero`) raises a ValueError that names the setting, so the service does not start
+    with a value it would fail every turn with (LLM_TURN_TIMEOUT=-1 did)."""
+    raw = os.getenv(name, "").strip() or default
+    try:
+        value = kind(raw)
+    except (ValueError, OverflowError):
+        raise ValueError(f"{name}={raw!r} is not a {'whole ' if kind is int else ''}number") from None
+    # `value != value` is the NaN test.
+    if value != value or value in (float("inf"), float("-inf")):
+        raise ValueError(f"{name}={raw!r} is not a usable number")
+    if value < minimum or (value == 0 and not allow_zero):
+        raise ValueError(f"{name}={raw!r} must be {'at least' if allow_zero else 'above'} {minimum:g}"
+                         + (" (0 switches it off)" if allow_zero else ""))
+    return value
+
+
 def load_settings() -> Settings:
     # Variables already set in the shell win; then .env in the project folder,
     # then a .env in the folder you run the command from.
@@ -71,9 +90,9 @@ def load_settings() -> Settings:
         models=models,
         temperature=float(temperature) if temperature not in (None, "") else None,
         reasoning_effort=os.getenv("LLM_REASONING_EFFORT") or None,
-        max_tool_rounds=int(os.getenv("LLM_MAX_TOOL_ROUNDS", "8")),
-        timeout=float(os.getenv("LLM_TIMEOUT", "120")),
-        turn_timeout=float(os.getenv("LLM_TURN_TIMEOUT") or 0),
+        max_tool_rounds=number_setting("LLM_MAX_TOOL_ROUNDS", "8", int, 1),
+        timeout=number_setting("LLM_TIMEOUT", "120", float, 0),
+        turn_timeout=number_setting("LLM_TURN_TIMEOUT", "0", float, 0, allow_zero=True),
         no_cache=os.getenv("LLM_NO_CACHE", "").strip().lower() in ("1", "true", "yes"),
     )
 

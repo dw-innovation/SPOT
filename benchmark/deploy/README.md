@@ -137,6 +137,16 @@ image is built with `demo` (`demo/frontend.Dockerfile`), so the demo shows the e
 NEXT_PUBLIC_ENVIRONMENT=production` hides it again.
 
 **Update.** Build here, copy the new image, set its tag in `images.env`, `docker compose up -d` (only changed services restart).
+When `sql/speed.sql` changed since the data was prepared (the road and line numbers added `spot_ref_tokens`, the road and line numbers),
+run it once on the demo's database as well, before or after the query API's new image: copy the file
+(`scp SPOT-osm2pgsql-docker/sql/speed.sql <server>:<deploy-root>/spot-demo/`), then `docker exec -i spot-demo-db-1 psql
+-U postgres -d osm_full -v ON_ERROR_STOP=1 < <deploy-root>/spot-demo/speed.sql`. It is idempotent: on the demo's data of
+29 Nov it only builds `planet_ref_tokens_gin` (about 80 s and 7 MB on this machine for the 5 M rows, with the demo's
+`maintenance_work_mem`; reads go on meanwhile) and runs `ANALYZE`. Check: `docker exec spot-demo-db-1 psql -U postgres -d
+osm_full -Atc "SELECT obj_description('planet_ref_tokens_gin'::regclass, 'pg_class')"` prints `spot_ref_tokens <md5>`.
+The query API (`NAME_MATCH=auto`, the demo's default) reads the index once it is there (within `SPEED_CHECK_SECONDS`,
+30 s) and reads no `ref` without it, so either order is safe; never set `NAME_MATCH=wide` before it ran (every name test
+with a digit would fail). Roll back: `DROP INDEX planet_ref_tokens_gin` (the old API never reads it).
 **Roll back.** Put the previous tag back and `up -d`; for the front door remove the `import spot.caddy` line and reload Caddy.
 The gate in particular: put back the `spot.caddy` saved before it (`basic_auth`, the browser's box) and reload Caddy; the
 gate's project can then stop (`docker compose down` in `<deploy-root>/spot-gate`, no `-v`).

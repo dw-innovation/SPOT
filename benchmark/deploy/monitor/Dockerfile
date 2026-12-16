@@ -5,11 +5,11 @@
 FROM node:22.21.1-slim AS packages
 WORKDIR /pkg
 COPY --from=frontend package.json /frontend-package.json
-# the versions the frontend pins (typescript for the loader, lodash and pluralize for the chat code)
+# the frontend's own packages at the versions it pins (the chat code imports its stores, so zustand, react, turf and the
+# like; typescript for the loader). No scripts, no dev packages except typescript.
 RUN set -e; ts=$(node -p "require('/frontend-package.json').devDependencies.typescript.replace(/^[^0-9]*/,'')"); \
-    lodash=$(node -p "require('/frontend-package.json').dependencies.lodash.replace(/^[^0-9]*/,'')"); \
-    pluralize=$(node -p "require('/frontend-package.json').dependencies.pluralize.replace(/^[^0-9]*/,'')"); \
-    npm init -y >/dev/null && npm install --no-audit --no-fund typescript@$ts lodash@$lodash pluralize@$pluralize
+    cp /frontend-package.json package.json && npm install --omit=dev --ignore-scripts --legacy-peer-deps --no-audit --no-fund \
+    && npm install --no-save --ignore-scripts --legacy-peer-deps --no-audit --no-fund typescript@$ts
 
 FROM node:22.21.1-slim AS node
 FROM python:3.12-slim

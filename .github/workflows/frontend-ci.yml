@@ -35,6 +35,14 @@ jobs:
       # problems cannot be introduced without being fixed first.
       - run: pnpm lint
 
+      - run: pnpm test
+
+      # The query API (apis/osmquery) owns the IMR schema; the frontend keeps a copy.
+      # Not --strict: the check is skipped (with a note) when the file is missing.
+      - run: pnpm check:imr-schema
+        env:
+          IMR_SCHEMA_SOURCE: ${{ github.workspace }}/apis/osmquery/app/schemas/imr.v2.json
+
       - run: pnpm build
         env:
           # Build-time public vars; real values live in the Vercel project.

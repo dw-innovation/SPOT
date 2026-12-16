@@ -681,3 +681,32 @@ cases:
       expect: {query: any, reply_matches: '\b50\s?(m\b|met)'}
     - user: add a bus stop next to the hostel
       expect: {query: any, reply_matches: '\b50\s?(m\b|met)'}
+
+# --- The user's test of the demo, 30 Nov 2026 (invented sentences of the same kinds) ----------------------------------
+- id: df2-place-then-new-search
+  group: new_search
+  turns:
+    - user: where is 51.2277, 6.7735?
+      expect: {query: empty, max_tool_calls: 0}
+    - user: I need hotels and hostels close to a tram stop in Düsseldorf
+      expect:
+        uses: [new_query]
+        query:
+          area: {type: area, value: Düsseldorf}
+          entities: [{id: 0, name: hotel, type: nwr}, {id: 1, name: hostel, type: nwr}, {id: 2, name: tram stop, type: nwr}]
+          relations:
+            - {source: 0, target: 2, type: distance, value: 100 m, spatial_term: close to}
+            - {source: 1, target: 2, type: distance, value: 100 m, spatial_term: close to}
+- id: df2-new-search-then-follow-up
+  group: new_search
+  turns:
+    - user: playgrounds in Aachen
+      expect: {query: {area: {type: area, value: Aachen}, entities: [{id: 0, name: playground, type: nwr}]}}
+    - user: I am looking for museums and galleries in Maastricht
+      expect:
+        uses: [new_query]
+        query:
+          area: {type: area, value: Maastricht}
+          entities: [{id: 0, name: museum, type: nwr}, {id: 1, name: gallery, type: nwr}]
+    - user: only the ones with wheelchair access
+      expect: {avoids: [new_query], query: any}

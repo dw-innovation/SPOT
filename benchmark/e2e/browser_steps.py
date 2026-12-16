@@ -218,6 +218,11 @@ def follow_up(page, report) -> None:
 def new_search(page) -> None:
     page.get_by_role("button", name="New search").click()
     page.wait_for_timeout(500)
+    # (frontend 00f75d5): "New search" asks first when there is a conversation to discard
+    discard = page.get_by_role("button", name="Discard and start new")
+    if discard.count():
+        discard.click()
+        page.wait_for_timeout(500)
 
 
 def area_picker(page, report) -> None:

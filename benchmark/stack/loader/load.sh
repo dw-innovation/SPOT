@@ -5,7 +5,7 @@
 #   load [file.osm.pbf ...]   import the files (default: $PBF_PATH, several separated by spaces) into
 #                             `planet` with spot_loader.lua, then sql/speed.sql, ANALYZE and the stamp
 #   sql                       only sql/speed.sql and ANALYZE again (safe to repeat)
-#   version                   the loader's version (a hash of its files) and osm2pgsql's
+#   version                   the loader's version (a hash of its files, the SQL without its comment lines) and osm2pgsql's
 #   osm2pgsql ...             osm2pgsql with these arguments
 #
 # Settings:
@@ -22,7 +22,8 @@ set -eu
 HERE=/loader
 FILES="load.sh spot_loader.lua sql/speed.sql"
 
-loader_version() { (cd "$HERE" && cat $FILES | sha256sum | cut -c1-16); }
+# the SQL's comment lines are left out: a comment edit loads nothing again
+loader_version() { (cd "$HERE" && { cat load.sh spot_loader.lua; grep -v '^[[:space:]]*--' sql/speed.sql; } | sha256sum | cut -c1-16); }
 
 log() { printf '[loader] %s\n' "$*" >&2; }
 

@@ -60,6 +60,7 @@ export const getRecentErrors = async ({
           prompt: 1,
           spotQuery: 1,
           commit: 1,
+          demo: 1,
         },
       },
     ];

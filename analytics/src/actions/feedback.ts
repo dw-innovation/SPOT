@@ -17,6 +17,7 @@ export const getTextFeedbackWithThumbs = async ({
     feedbackId: string;
     thumbs: boolean | null;
     date: Date;
+    demo?: boolean;
   }[]
 > => {
   try {
@@ -87,6 +88,7 @@ export const getTextFeedbackWithThumbs = async ({
           feedbackId: "$feedback.data.feedbackId",
           thumbs: 1,
           date: 1,
+          demo: 1,
         },
       },
       {

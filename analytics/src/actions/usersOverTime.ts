@@ -2,8 +2,15 @@
 
 import { connectToDatabase } from "@/lib/db";
 import { validateDateRangeTimeUnit } from "@/lib/inputValidation";
-import { SingleResultOf } from "@/types/shared";
+import {
+  EXCLUDED_USERS,
+  beforeRequests,
+  countUsersPerDate,
+  firstRequestDate,
+  requestsMatch,
+} from "@/lib/promptStores";
 
+/** Different users per day or month: the frontend's `requests`, and the NLP log before them (lib/promptStores). */
 export const getUsersOverTime = async ({
   startDate,
   endDate,
@@ -14,89 +21,44 @@ export const getUsersOverTime = async ({
   timeUnit: "day" | "month";
 }): Promise<{ date: string; count: number }[]> => {
   try {
-    const parsedInput = validateDateRangeTimeUnit({
-      startDate,
-      endDate,
-      timeUnit,
-    });
-
     const {
       startDate: parsedStartDate,
       endDate: parsedEndDate,
       timeUnit: parsedTimeUnit,
-    } = parsedInput.data;
+    } = validateDateRangeTimeUnit({ startDate, endDate, timeUnit }).data;
+    const format = parsedTimeUnit === "day" ? "%Y-%m-%d" : "%Y-%m";
 
-    const { collection } = await connectToDatabase("nlpRequests");
-
-    const pipeline = [
-      ...(parsedStartDate && parsedEndDate
-        ? [
-            {
-              $match: {
-                timestamp: {
-                  $gte: parsedStartDate,
-                  $lte: parsedEndDate,
-                },
-              },
-            },
-          ]
-        : []),
-      {
-        $match: {
-          $and: [
-            { username: { $ne: null } },
-            { username: { $ne: "KID2-736b0" } },
-          ],
-        },
-      },
-      {
-        $addFields: {
-          isoDate: {
-            $dateFromString: {
-              dateString: "$timestamp",
-              format: "%Y-%m-%d %H:%M:%S",
-            },
-          },
-        },
-      },
-      {
-        $group: {
-          _id: {
-            date: {
-              $dateToString: {
-                format: parsedTimeUnit === "day" ? "%Y-%m-%d" : "%Y-%m",
-                date: "$isoDate",
-              },
-            },
-            username: "$username",
-          },
-        },
-      },
-      {
-        $group: {
-          _id: "$_id.date",
-          count: { $sum: 1 },
-        },
-      },
-      {
-        $sort: { _id: 1 },
-      },
-      {
-        $project: {
-          _id: 0,
-          date: "$_id",
-          count: 1,
-        },
-      },
-    ];
-
-    const result = await collection
-      .aggregate<SingleResultOf<typeof getUsersOverTime>>(pipeline)
+    const { collection: requests } = await connectToDatabase("requests");
+    const fromRequests = await requests
+      .aggregate<{ date: string; user: string }>([
+        ...requestsMatch(parsedStartDate, parsedEndDate),
+        { $match: { userId: { $ne: null } } },
+        { $group: { _id: { date: { $dateToString: { format, date: "$date" } }, user: "$userId" } } },
+        { $project: { _id: 0, date: "$_id.date", user: "$_id.user" } },
+      ])
       .toArray();
 
-    return result;
+    const { collection: nlpRequests } = await connectToDatabase("nlpRequests");
+    const fromNlp = await nlpRequests
+      .aggregate<{ date: string; user: string }>([
+        ...(parsedStartDate && parsedEndDate
+          ? [{ $match: { timestamp: { $gte: parsedStartDate, $lte: parsedEndDate } } }]
+          : []),
+        ...beforeRequests(await firstRequestDate(requests)),
+        { $match: { $and: [{ username: { $ne: null } }, { username: { $nin: EXCLUDED_USERS } }] } },
+        {
+          $addFields: {
+            isoDate: { $dateFromString: { dateString: "$timestamp", format: "%Y-%m-%d %H:%M:%S" } },
+          },
+        },
+        { $group: { _id: { date: { $dateToString: { format, date: "$isoDate" } }, user: "$username" } } },
+        { $project: { _id: 0, date: "$_id.date", user: "$_id.user" } },
+      ])
+      .toArray();
+
+    return countUsersPerDate(fromRequests, fromNlp);
   } catch (error) {
-    console.error("Error in getUsersPerDay:", error);
+    console.error("Error in getUsersOverTime:", error);
     throw new Error("Failed to fetch users per day");
   }
 };

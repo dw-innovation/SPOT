@@ -1,0 +1,1432 @@
+{
+ "about": "Hand-checked gap rows behind bundle_lab.gaps (session 5 of the tag bundles plan). Each entry becomes a change-list row written against the base sheet with the lint rows of session 4 applied; bundles are named by a unique prefix of their id. 'answers' are user phrases (generic, counts in the evidence) the row is meant to answer: a phrase another retrieval source holds is relabelled to the receiving bundle, one no source holds joins the source `gap`. A descriptor written here is never a held-out test phrase (the tool refuses). 'skipped' gives the reason a frequent wrong or missing user phrase got no row.",
+ "rows": [
+  {
+   "id": "G001",
+   "kind": "split",
+   "bundle": "e1ff0bb6",
+   "move": "cigarette shop",
+   "descriptors": "tobacco shop|tobacconist|tobacco store|cigarette shop|smoke shop|cigar shop|tobacco kiosk",
+   "tags": "shop=tobacco",
+   "area/point": "point",
+   "answers": [
+    "tobacco shop",
+    "tobacco store",
+    "tobacconist"
+   ],
+   "risk": "medium",
+   "why": "tobacco shops get their own bundle: shop=tobacco (40,659 uses after the lint fix L137) leaves the kiosk bundle, which keeps kiosks and convenience stores"
+  },
+  {
+   "id": "G002",
+   "kind": "split",
+   "bundle": "b5a91361",
+   "move": "subway stop|subway station|subway platform|subway entrance|underground station",
+   "descriptors": "subway station|metro station|subway stop|metro stop|subway platform|metro platform|subway entrance|metro entrance|underground station|tube station|u-bahn station",
+   "tags": "public_transport=platform AND subway=yes, public_transport=stop_position AND subway=yes, public_transport=station AND subway=yes, railway=station AND station=subway, railway=subway_entrance",
+   "area/point": "point",
+   "answers": [
+    "metro station",
+    "metro stop",
+    "subway stop",
+    "tube station",
+    "u-bahn station",
+    "metro entrance"
+   ],
+   "risk": "medium",
+   "why": "subway / metro stations leave the tram stop bundle; 'metro station' is the most asked wrong phrase (82 prompts), today found as the tram track bundle; railway=station AND station=subway added (the station key is not kept by the documented import)"
+  },
+  {
+   "id": "G003",
+   "kind": "split",
+   "bundle": "37254e0e",
+   "move": "pitch|sport pitch|sport field",
+   "descriptors": "pitch|sport pitch|sport field|sports pitch|playing pitch",
+   "tags": "leisure=pitch",
+   "area/point": "area",
+   "answers": [
+    "sporting ground"
+   ],
+   "risk": "medium",
+   "why": "the stadium bundle mixed three objects (session 4's open question): a pitch (leisure=pitch, 2.9 M uses) is the playing area, a stadium the venue around it"
+  },
+  {
+   "id": "G004",
+   "kind": "descriptor_move",
+   "bundle": "37254e0e",
+   "move": "sports centre",
+   "target": "15315767",
+   "risk": "medium",
+   "why": "a sports centre is a facility, often indoor, not a stadium (session 4's open question): it joins the sports facility bundle, which has 'sports center' and the sports hall tags"
+  },
+  {
+   "id": "G005",
+   "kind": "fix",
+   "bundle": "37254e0e",
+   "before": "leisure=sports_centre",
+   "tags": "",
+   "risk": "medium",
+   "why": "leisure=sports_centre (271,005 uses) leaves the stadium bundle for the sports facility bundle (next row)"
+  },
+  {
+   "id": "G006",
+   "kind": "fix",
+   "bundle": "15315767",
+   "tags": "leisure=sports_centre",
+   "risk": "medium",
+   "why": "the sports facility bundle receives the sports centre (with the row above and the move of 'sports centre')"
+  },
+  {
+   "id": "G007",
+   "kind": "split",
+   "bundle": "cdb328c1",
+   "move": "",
+   "descriptors": "pedestrian zone|pedestrian street|pedestrian precinct|car-free street|pedestrian mall",
+   "tags": "highway=pedestrian",
+   "area/point": "area",
+   "answers": [
+    "pedestrian zone",
+    "pedestrian street",
+    "pedestrian road"
+   ],
+   "risk": "medium",
+   "why": "a pedestrian street (highway=pedestrian) is not a sidewalk; the sidewalk bundle keeps footways"
+  },
+  {
+   "id": "G008",
+   "kind": "split",
+   "bundle": "a879e5d5",
+   "move": "Retail Complex|Shopping Center|Mall",
+   "descriptors": "Mall|Shopping Center|shopping centre|Retail Complex|shopping arcade|shopping gallery",
+   "tags": "shop=mall",
+   "area/point": "area",
+   "answers": [
+    "shopping centre"
+   ],
+   "risk": "medium",
+   "why": "a mall (shop=mall) is one building or complex, not a commercial district; session 1 saw 'shopping mall' map to the landuse bundle"
+  },
+  {
+   "id": "G009",
+   "kind": "split",
+   "bundle": "f28767e3",
+   "move": "cambio",
+   "descriptors": "currency exchange|money exchange|exchange office|cambio|foreign exchange office",
+   "tags": "amenity=bureau_de_change",
+   "area/point": "point",
+   "answers": [
+    "money exchange",
+    "check cashing"
+   ],
+   "risk": "medium",
+   "why": "a bureau de change (amenity=bureau_de_change) was hidden in the bank bundle under 'cambio' (session 1: no bundle for bureau de change)"
+  },
+  {
+   "id": "G010",
+   "kind": "new_core",
+   "descriptors": "one-way street|one way street|oneway street|one-way road|single direction street",
+   "tags": "highway=primary AND oneway=yes, highway=secondary AND oneway=yes, highway=tertiary AND oneway=yes, highway=unclassified AND oneway=yes, highway=residential AND oneway=yes, highway=living_street AND oneway=yes, highway=service AND oneway=yes, highway=road AND oneway=yes",
+   "answers": [
+    "one‐way street"
+   ],
+   "why": "the most asked missing phrase (36 prompts with its spellings); oneway=yes is not kept by the documented import (session 6)",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G011",
+   "kind": "new_core",
+   "descriptors": "massage parlour|massage shop|massage studio|massage salon|massage parlor|massage place",
+   "tags": "shop=massage",
+   "answers": [
+    "massage place"
+   ],
+   "why": "",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G012",
+   "kind": "new_core",
+   "descriptors": "copy shop|copyshop|photocopy shop|print shop|printing shop|copy center",
+   "tags": "shop=copyshop",
+   "answers": [
+    "copyshop",
+    "photocopy center"
+   ],
+   "why": "session 1 saw no bundle for a copy shop",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G013",
+   "kind": "new_core",
+   "descriptors": "pawnshop|pawn loan shop",
+   "tags": "shop=pawnbroker",
+   "answers": [
+    "pawn shop"
+   ],
+   "why": "",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G014",
+   "kind": "new_core",
+   "descriptors": "delicatessen|delicatessen shop|fine food shop|specialty food store",
+   "tags": "shop=deli",
+   "answers": [
+    "delicatessen"
+   ],
+   "why": "'deli' alone is left out: users also mean a sandwich restaurant",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G015",
+   "kind": "new_core",
+   "descriptors": "culvert|road culvert|drainage culvert|culvert pipe",
+   "tags": "tunnel=culvert",
+   "answers": [
+    "culvert"
+   ],
+   "why": "tunnel=culvert is set on the waterway inside the pipe",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G016",
+   "kind": "new_core",
+   "descriptors": "gift shop|souvenir shop|souvenir store|gift store|tourist shop",
+   "tags": "shop=gift",
+   "answers": [],
+   "why": "session 1 saw no bundle for a souvenir shop",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G017",
+   "kind": "new_core",
+   "descriptors": "variety store|dollar store|discount store|pound shop|one euro shop|bargain store",
+   "tags": "shop=variety_store",
+   "answers": [],
+   "why": "",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G018",
+   "kind": "new_core",
+   "descriptors": "greengrocer|fruit and vegetable shop|vegetable shop|fruit shop|produce store",
+   "tags": "shop=greengrocer",
+   "answers": [],
+   "why": "",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G019",
+   "kind": "new_core",
+   "descriptors": "stationery shop|stationery store|office supply store|stationer",
+   "tags": "shop=stationery",
+   "answers": [
+    "stationery shop"
+   ],
+   "why": "",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G020",
+   "kind": "new_core",
+   "descriptors": "tyre shop|tire shop|tire store|tyre dealer|tyre service",
+   "tags": "shop=tyres",
+   "answers": [],
+   "why": "",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G021",
+   "kind": "new_core",
+   "descriptors": "farm shop|farm stand|farm store|produce stand|farm gate shop",
+   "tags": "shop=farm",
+   "answers": [],
+   "why": "",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G022",
+   "kind": "new_core",
+   "descriptors": "ticket shop|ticket seller|box office|ticket booth|ticket counter",
+   "tags": "shop=ticket",
+   "answers": [],
+   "why": "",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G023",
+   "kind": "new_core",
+   "descriptors": "general store|general merchandise store|country store",
+   "tags": "shop=general",
+   "answers": [],
+   "why": "",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G024",
+   "kind": "new_core",
+   "descriptors": "household goods store|houseware store|kitchenware shop|homeware store",
+   "tags": "shop=houseware",
+   "answers": [],
+   "why": "",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G025",
+   "kind": "new_core",
+   "descriptors": "toy store|toy shop|toys store",
+   "tags": "shop=toys",
+   "answers": [],
+   "why": "",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G026",
+   "kind": "new_core",
+   "descriptors": "bookmaker|betting shop|betting office|bookie",
+   "tags": "shop=bookmaker",
+   "answers": [],
+   "why": "",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G027",
+   "kind": "new_core",
+   "descriptors": "vape shop|e-cigarette shop|vape store|vaping shop",
+   "tags": "shop=e-cigarette",
+   "answers": [],
+   "why": "",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G028",
+   "kind": "new_core",
+   "descriptors": "paint store|paint shop",
+   "tags": "shop=paint",
+   "answers": [],
+   "why": "",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G029",
+   "kind": "new_core",
+   "descriptors": "kitchen store|kitchen studio|kitchen design store|fitted kitchen shop",
+   "tags": "shop=kitchen",
+   "answers": [],
+   "why": "",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G030",
+   "kind": "new_core",
+   "descriptors": "appliance store|home appliance store|household appliance shop|white goods store",
+   "tags": "shop=appliance",
+   "answers": [],
+   "why": "",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G031",
+   "kind": "new_core",
+   "descriptors": "electrical supply store|electrical shop|electrical goods store",
+   "tags": "shop=electrical",
+   "answers": [],
+   "why": "",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G032",
+   "kind": "new_core",
+   "descriptors": "tea store|loose tea shop|tea merchant",
+   "tags": "shop=tea",
+   "answers": [],
+   "why": "",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G033",
+   "kind": "new_core",
+   "descriptors": "builders merchant|trade supplier|building supplies store|builder's yard",
+   "tags": "shop=trade",
+   "answers": [],
+   "why": "",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G034",
+   "kind": "new_core",
+   "descriptors": "parcel pickup point|online order pickup shop|pickup store|click and collect point",
+   "tags": "shop=outpost",
+   "answers": [],
+   "why": "",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G035",
+   "kind": "new_core",
+   "descriptors": "farm supply shop|agricultural supply store|farmers supply store",
+   "tags": "shop=agrarian",
+   "answers": [],
+   "why": "",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G036",
+   "kind": "new_core",
+   "descriptors": "bottled gas shop|gas bottle shop|propane shop|lpg shop",
+   "tags": "shop=gas",
+   "answers": [],
+   "why": "",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G037",
+   "kind": "new_core",
+   "descriptors": "insurance office|insurance agency|insurance company office|insurance broker",
+   "tags": "office=insurance",
+   "answers": [],
+   "why": "",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G038",
+   "kind": "new_core",
+   "descriptors": "IT company|software company|information technology office|tech company office|software developer office",
+   "tags": "office=it",
+   "answers": [
+    "software company"
+   ],
+   "why": "",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G039",
+   "kind": "new_core",
+   "descriptors": "accountant|accountant office|accounting firm",
+   "tags": "office=accountant",
+   "answers": [],
+   "why": "",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G040",
+   "kind": "new_core",
+   "descriptors": "architect office|architect|architecture firm|architectural office",
+   "tags": "office=architect",
+   "answers": [],
+   "why": "",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G041",
+   "kind": "new_core",
+   "descriptors": "tax advisor|tax advisor office|tax accountant",
+   "tags": "office=tax_advisor",
+   "answers": [],
+   "why": "",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G042",
+   "kind": "new_core",
+   "descriptors": "research office|research institute office|R&D office|research and development office",
+   "tags": "office=research",
+   "answers": [],
+   "why": "",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G043",
+   "kind": "new_core",
+   "descriptors": "advertising agency|marketing agency|advertising office",
+   "tags": "office=advertising_agency",
+   "answers": [],
+   "why": "",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G044",
+   "kind": "new_core",
+   "descriptors": "dumpster|garbage dumpster|waste container|trash container|refuse container|large waste bin",
+   "tags": "amenity=waste_disposal",
+   "answers": [],
+   "why": "a large bin for household waste (325,479 uses), not a litter basket",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G045",
+   "kind": "new_core",
+   "descriptors": "buffer stop|railway buffer|bumper block|track end|end of track",
+   "tags": "railway=buffer_stop",
+   "answers": [],
+   "why": "",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G046",
+   "kind": "fix",
+   "bundle": "6fbc8c6f",
+   "tags": "emergency=access_point",
+   "risk": "medium",
+   "why": "the emergency access point bundle holds the older highway=emergency_access_point; emergency=access_point (195,628 uses) is today's tag of a numbered rescue point"
+  },
+  {
+   "id": "G047",
+   "kind": "descriptor_add",
+   "bundle": "6fbc8c6f",
+   "add": "emergency rescue point|forest rescue point",
+   "answers": [],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G048",
+   "kind": "new_core",
+   "descriptors": "rapids|river rapids|whitewater",
+   "tags": "waterway=rapids",
+   "answers": [],
+   "why": "",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G049",
+   "kind": "new_core",
+   "descriptors": "proposed road|planned road|future road|road project",
+   "tags": "highway=proposed",
+   "answers": [],
+   "why": "roads that are planned only; the bundle for roads under construction exists",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G050",
+   "kind": "new_core",
+   "descriptors": "dormitory|dorm|student housing|residence hall",
+   "tags": "building=dormitory",
+   "answers": [],
+   "why": "",
+   "risk": "medium",
+   "area/point": "area"
+  },
+  {
+   "id": "G051",
+   "kind": "new_core",
+   "descriptors": "neighborhood|city quarter|quarter|urban quarter|residential quarter",
+   "tags": "place=neighbourhood, place=quarter",
+   "answers": [
+    "neighborhood"
+   ],
+   "why": "named parts of a town below the suburb; the urban area bundle stays for towns and suburbs",
+   "risk": "medium",
+   "area/point": "area"
+  },
+  {
+   "id": "G052",
+   "kind": "new_core",
+   "descriptors": "locality|named locality|unpopulated place|named spot",
+   "tags": "place=locality",
+   "answers": [],
+   "why": "the most used place value without a bundle (1,994,051); users rarely ask for it",
+   "risk": "medium",
+   "area/point": "point"
+  },
+  {
+   "id": "G053",
+   "kind": "new_core",
+   "descriptors": "administrative boundary|municipal boundary|county boundary|state boundary|national boundary|district boundary",
+   "tags": "boundary=administrative",
+   "answers": [],
+   "why": "most uses are relations, which the documented import does not import (session 6)",
+   "risk": "medium",
+   "area/point": "area"
+  },
+  {
+   "id": "G054",
+   "kind": "new_core",
+   "descriptors": "city block|urban block|housing block",
+   "tags": "place=city_block",
+   "answers": [],
+   "why": "",
+   "risk": "medium",
+   "area/point": "area"
+  },
+  {
+   "id": "G055",
+   "kind": "new_core",
+   "descriptors": "animal keeping area|livestock enclosure|horse paddock|animal pen",
+   "tags": "landuse=animal_keeping",
+   "answers": [],
+   "why": "",
+   "risk": "medium",
+   "area/point": "area"
+  },
+  {
+   "id": "G056",
+   "kind": "fix",
+   "bundle": "8c8f4d34",
+   "tags": "shop=chocolate, shop=confectionery",
+   "why": "the chocolate / candy store bundle had shop=rental, the rental shop's tag",
+   "risk": "medium",
+   "before": "shop=rental"
+  },
+  {
+   "id": "G057",
+   "kind": "fix",
+   "bundle": "4ea2a31c",
+   "tags": "shop=hardware",
+   "why": "the DIY bundle already names 'Hardware Shop'; iD's Hardware Store preset lists diy and home improvement among its terms",
+   "risk": "medium"
+  },
+  {
+   "id": "G058",
+   "kind": "fix",
+   "bundle": "e2f1917c",
+   "tags": "shop=optician",
+   "why": "the optometrist bundle already names 'optician shop', 'glasses store', 'spectacles shop'",
+   "risk": "medium"
+  },
+  {
+   "id": "G059",
+   "kind": "fix",
+   "bundle": "ae6639bf",
+   "tags": "shop=pastry",
+   "why": "the bakery bundle already names 'Pastry Shop'",
+   "risk": "medium"
+  },
+  {
+   "id": "G060",
+   "kind": "fix",
+   "bundle": "70669db4",
+   "tags": "shop=wine, shop=beverages",
+   "why": "the alcohol shop bundle already names 'Wine Shop'; beverages shops mostly sell drinks with alcohol",
+   "risk": "medium"
+  },
+  {
+   "id": "G061",
+   "kind": "fix",
+   "bundle": "00af6dcd",
+   "tags": "shop=dry_cleaning",
+   "why": "the laundry bundle already names 'Dry Cleaning Shop'",
+   "risk": "medium"
+  },
+  {
+   "id": "G062",
+   "kind": "fix",
+   "bundle": "78af1746",
+   "tags": "shop=interior_decoration",
+   "why": "the furniture bundle already names 'interior shop', 'home decor store'",
+   "risk": "medium"
+  },
+  {
+   "id": "G063",
+   "kind": "fix",
+   "bundle": "e0a21a94",
+   "tags": "shop=photo",
+   "why": "the camera shop bundle already names 'Photography Shop'",
+   "risk": "medium"
+  },
+  {
+   "id": "G064",
+   "kind": "fix",
+   "bundle": "6d993cbf",
+   "tags": "shop=telecommunication",
+   "why": "telecom shops sell phones and contracts",
+   "risk": "medium"
+  },
+  {
+   "id": "G065",
+   "kind": "fix",
+   "bundle": "e1ff0bb6",
+   "tags": "shop=newsagent",
+   "why": "the kiosk bundle already names 'news stand'",
+   "risk": "medium"
+  },
+  {
+   "id": "G066",
+   "kind": "fix",
+   "bundle": "7d967ddb",
+   "tags": "shop=perfumery",
+   "why": "perfumeries sell cosmetics too",
+   "risk": "medium"
+  },
+  {
+   "id": "G067",
+   "kind": "fix",
+   "bundle": "91f8b91f",
+   "tags": "shop=hearing_aids",
+   "why": "the audiologist bundle already names 'hearing aid clinic'",
+   "risk": "medium"
+  },
+  {
+   "id": "G068",
+   "kind": "fix",
+   "bundle": "e928f35b",
+   "tags": "building=bungalow",
+   "why": "a bungalow is a single-storey house",
+   "risk": "medium"
+  },
+  {
+   "id": "G069",
+   "kind": "fix",
+   "bundle": "42d62977",
+   "tags": "building=outbuilding",
+   "why": "minor buildings next to a main one (1,126,906 uses), like sheds",
+   "risk": "medium"
+  },
+  {
+   "id": "G070",
+   "kind": "fix",
+   "bundle": "3bef51e1",
+   "tags": "barrier=wicket_gate, barrier=sliding_gate",
+   "why": "two kinds of gate",
+   "risk": "medium"
+  },
+  {
+   "id": "G071",
+   "kind": "fix",
+   "bundle": "0d2195c4",
+   "tags": "railway=tram_crossing",
+   "why": "a path crossing a tram line",
+   "risk": "medium"
+  },
+  {
+   "id": "G072",
+   "kind": "fix",
+   "bundle": "e9214eb3",
+   "tags": "water=fishpond",
+   "why": "a pond for fish",
+   "risk": "medium"
+  },
+  {
+   "id": "G073",
+   "kind": "fix",
+   "bundle": "0e90eaab",
+   "tags": "office=association",
+   "why": "the charity / NGO office bundle; associations are non-profit organisations",
+   "risk": "medium"
+  },
+  {
+   "id": "G074",
+   "kind": "fix",
+   "bundle": "e740e297",
+   "tags": "railway=milestone",
+   "why": "the milestone bundle holds highway and waterway milestones",
+   "risk": "medium"
+  },
+  {
+   "id": "G075",
+   "kind": "descriptor_add",
+   "bundle": "8c8f4d34",
+   "add": "sweet shop|sweets shop",
+   "answers": [
+    "chocolate shop"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G076",
+   "kind": "descriptor_add",
+   "bundle": "4ea2a31c",
+   "add": "hardware store|ironmonger",
+   "answers": [],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G077",
+   "kind": "descriptor_add",
+   "bundle": "e928f35b",
+   "add": "bungalow|villa",
+   "answers": [
+    "villa"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G078",
+   "kind": "descriptor_add",
+   "bundle": "42d62977",
+   "add": "outbuilding|cottage",
+   "answers": [
+    "cottage"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G079",
+   "kind": "descriptor_add",
+   "bundle": "e2f1917c",
+   "add": "optician|opticians|eyewear store",
+   "answers": [],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G080",
+   "kind": "descriptor_add",
+   "bundle": "00af6dcd",
+   "add": "dry cleaner|dry cleaners",
+   "answers": [],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G081",
+   "kind": "descriptor_add",
+   "bundle": "70669db4",
+   "add": "beverage store|drinks store|drinks market",
+   "answers": [],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G082",
+   "kind": "descriptor_add",
+   "bundle": "7d967ddb",
+   "add": "perfumery|perfume shop|fragrance store",
+   "answers": [],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G083",
+   "kind": "descriptor_add",
+   "bundle": "91f8b91f",
+   "add": "hearing aid shop|hearing aids store",
+   "answers": [],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G084",
+   "kind": "descriptor_add",
+   "bundle": "e1ff0bb6",
+   "add": "newsagent|newspaper kiosk|newspaper shop|magazine shop|corner store|corner shop",
+   "answers": [
+    "newspaper kiosk",
+    "corner store"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G085",
+   "kind": "descriptor_add",
+   "bundle": "e740e297",
+   "add": "railway milestone|railway kilometre post",
+   "answers": [],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G086",
+   "kind": "descriptor_add",
+   "bundle": "e9214eb3",
+   "add": "fish pond|fishpond",
+   "answers": [],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G087",
+   "kind": "descriptor_add",
+   "bundle": "0e90eaab",
+   "add": "association office|non-profit association",
+   "answers": [],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G088",
+   "kind": "descriptor_add",
+   "bundle": "60ab7cb4",
+   "add": "bike lane|bike path|cycle lane|cycle track|bikeway",
+   "answers": [
+    "bike lane",
+    "bike path",
+    "cycle lane"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G089",
+   "kind": "descriptor_add",
+   "bundle": "1a8e0313",
+   "add": "market|market hall|street market|farmers market",
+   "answers": [
+    "market"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G090",
+   "kind": "descriptor_add",
+   "bundle": "9bd00072",
+   "add": "town hall|city hall|municipal hall",
+   "answers": [
+    "town hall",
+    "city hall"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G091",
+   "kind": "descriptor_add",
+   "bundle": "3be33ef8",
+   "add": "airstrip|air strip",
+   "answers": [
+    "airstrip"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G092",
+   "kind": "descriptor_add",
+   "bundle": "fe8737c2",
+   "add": "village square|plaza",
+   "answers": [
+    "village square"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G093",
+   "kind": "descriptor_add",
+   "bundle": "c6a4b0ee",
+   "add": "mobile tower|cellphone tower|telecom tower|telecommunication tower|mobile mast|cell site",
+   "answers": [
+    "mobile tower",
+    "cellphone tower",
+    "telecom tower",
+    "telecommunication tower",
+    "mobile net tower"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G094",
+   "kind": "descriptor_add",
+   "bundle": "cd588a03",
+   "add": "waste bin|garbage bin|rubbish bin|litter bin|trash can",
+   "answers": [
+    "waste bin"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G095",
+   "kind": "descriptor_add",
+   "bundle": "1134484d",
+   "add": "food court",
+   "answers": [
+    "food court"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G096",
+   "kind": "descriptor_add",
+   "bundle": "cddfa154",
+   "add": "beer bar|beer pub",
+   "answers": [
+    "beer bar"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G097",
+   "kind": "descriptor_add",
+   "bundle": "cbde6461",
+   "add": "solar park|solar field",
+   "answers": [
+    "solar park"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G098",
+   "kind": "descriptor_add",
+   "bundle": "966d3187",
+   "add": "car parking|parking lot for cars",
+   "answers": [
+    "car parking"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G099",
+   "kind": "descriptor_add",
+   "bundle": "86c3f36d",
+   "add": "izakaya",
+   "answers": [
+    "izakaya"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G100",
+   "kind": "descriptor_add",
+   "bundle": "9e550cbc",
+   "add": "strip club|strip bar|stripclub",
+   "answers": [
+    "strip club"
+   ],
+   "why": "amenity=stripclub is in this bundle; the judge expected the nightclub bundle",
+   "risk": "medium"
+  },
+  {
+   "id": "G101",
+   "kind": "descriptor_add",
+   "bundle": "371b0273",
+   "add": "taekwondo studio|martial arts school|karate school|judo club",
+   "answers": [
+    "taekwondo studio"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G102",
+   "kind": "descriptor_add",
+   "bundle": "52b6c67a",
+   "add": "swing set|swingset|swings",
+   "answers": [
+    "swingset"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G103",
+   "kind": "descriptor_add",
+   "bundle": "0ef4dd1f",
+   "add": "border crossing|border crossing point",
+   "answers": [
+    "border crossing"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G104",
+   "kind": "descriptor_add",
+   "bundle": "95ea9623",
+   "add": "carsharing station|carsharing",
+   "answers": [
+    "carsharing station"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G105",
+   "kind": "descriptor_add",
+   "bundle": "6543a44e",
+   "add": "climbing hall|bouldering hall",
+   "answers": [
+    "climbing hall"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G106",
+   "kind": "descriptor_add",
+   "bundle": "9a86e90e",
+   "add": "wind mill",
+   "answers": [
+    "wind mill"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G107",
+   "kind": "descriptor_add",
+   "bundle": "cafdd5b5",
+   "add": "wind wheel",
+   "answers": [
+    "wind wheel"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G108",
+   "kind": "descriptor_add",
+   "bundle": "4be317e0",
+   "add": "gallery|art exhibition",
+   "answers": [
+    "gallery"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G109",
+   "kind": "descriptor_add",
+   "bundle": "f4b656d7",
+   "add": "movie theatre|movie cinema",
+   "answers": [
+    "movie theatre"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G110",
+   "kind": "descriptor_add",
+   "bundle": "beec6e65",
+   "add": "event venue|events venue|event hall|event location",
+   "answers": [
+    "event venue"
+   ],
+   "why": "amenity=events_venue is in this bundle; the judge expected the music venue bundle",
+   "risk": "medium"
+  },
+  {
+   "id": "G111",
+   "kind": "descriptor_add",
+   "bundle": "aa1ed004",
+   "add": "construction work|construction works|building works",
+   "answers": [
+    "construction work"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G112",
+   "kind": "descriptor_add",
+   "bundle": "f8aa4935",
+   "add": "police department|police office",
+   "answers": [
+    "police department"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G113",
+   "kind": "descriptor_add",
+   "bundle": "98eee0ee",
+   "add": "smokestack|industrial stack|smoke chimney",
+   "answers": [
+    "smokestack",
+    "industrial stack"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G114",
+   "kind": "descriptor_add",
+   "bundle": "c3240bd0",
+   "add": "medical office|doctor's office|doctors office",
+   "answers": [
+    "medical office"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G115",
+   "kind": "descriptor_add",
+   "bundle": "7d6a1b56",
+   "add": "tramway|tram line track",
+   "answers": [
+    "tramway"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G116",
+   "kind": "descriptor_add",
+   "bundle": "27f7674c",
+   "add": "transformer station",
+   "answers": [
+    "transformer station"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G117",
+   "kind": "descriptor_add",
+   "bundle": "c56691e7",
+   "add": "bus stand",
+   "answers": [
+    "bus stand"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G118",
+   "kind": "descriptor_add",
+   "bundle": "abdc1c7b",
+   "add": "health center|health clinic",
+   "answers": [
+    "health center"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G119",
+   "kind": "descriptor_add",
+   "bundle": "b7d654e1",
+   "add": "main station|central station|main train station",
+   "answers": [
+    "main station"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G120",
+   "kind": "descriptor_add",
+   "bundle": "ffbc7c3e",
+   "add": "lookout|lookout point",
+   "answers": [
+    "lookout"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G121",
+   "kind": "descriptor_add",
+   "bundle": "c1eab172",
+   "add": "city sign|town sign|place name sign",
+   "answers": [
+    "city sign"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G122",
+   "kind": "descriptor_add",
+   "bundle": "becc840b",
+   "add": "co-working space|shared office",
+   "answers": [
+    "co-working space"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G123",
+   "kind": "descriptor_add",
+   "bundle": "91590919",
+   "add": "footbridge|foot bridge|pedestrian bridge",
+   "answers": [
+    "foot bridge"
+   ],
+   "why": "",
+   "risk": "medium"
+  },
+  {
+   "id": "G124",
+   "kind": "descriptor_add",
+   "bundle": "f0bee1b2",
+   "add": "pasture|grazing land",
+   "answers": [
+    "pasture"
+   ],
+   "why": "landuse=meadow (in this bundle) covers pastures (meadow=pasture, 80,008 uses)",
+   "risk": "medium"
+  },
+  {
+   "id": "G125",
+   "kind": "descriptor_move",
+   "bundle": "c56691e7",
+   "move": "bus terminal",
+   "target": "8f242f80",
+   "answers": [
+    "bus terminal"
+   ],
+   "why": "a bus terminal is a bus station (amenity=bus_station), not a stop"
+  },
+  {
+   "id": "G126",
+   "kind": "descriptor_move",
+   "bundle": "42d62977",
+   "move": "shelter",
+   "target": "ebd7a925",
+   "answers": [
+    "shelter"
+   ],
+   "why": "amenity=shelter is in the pergola / shelter bundle; the hut bundle keeps 'bivouac shelter' and 'wilderness hut'"
+  },
+  {
+   "id": "G127",
+   "kind": "descriptor_move",
+   "bundle": "78892b4a",
+   "move": "condominium",
+   "target": "c0d9c567",
+   "answers": [
+    "condominium"
+   ],
+   "why": "a condominium is an apartment building of any height; it sat in the skyscraper bundle"
+  }
+ ],
+ "skipped": {
+  "water fountain": "ambiguous: a decorative fountain (amenity=fountain) or a drinking fountain (amenity=drinking_water)",
+  "place": "judge error: no object",
+  "deli": "ambiguous: a delicatessen (shop=deli, a new bundle without this word) or a sandwich restaurant",
+  "forest house": "ambiguous: a forester's house or a cabin in a forest",
+  "water source": "ambiguous: spring, well, tap or drinking water",
+  "water station": "ambiguous: spring, well, tap or drinking water",
+  "major road": "a road class or an attribute, not one bundle",
+  "main street": "a road class or an attribute, not one bundle",
+  "side road": "a road class or an attribute, not one bundle",
+  "city road": "a road class or an attribute, not one bundle",
+  "two-way road": "an attribute (oneway=no): session 6",
+  "residential neighborhood": "the urban area bundle is right; 'residential area' is its descriptor",
+  "grass field": "ambiguous: grassland, meadow or a sports field",
+  "green field": "ambiguous: grassland, meadow or a sports field",
+  "light pole": "ambiguous: street lamp or utility pole",
+  "telephone post": "ambiguous: street lamp or utility pole",
+  "telephone tower": "ambiguous: communication tower or utility pole",
+  "tank": "ambiguous: storage tank or military tank",
+  "inn": "'inn' is a descriptor of the pub bundle; the judge expected a hotel",
+  "snack bar": "ambiguous: fast food or bar; 'snackbar' is in the eatery bundle",
+  "food truck": "no single tag (amenity=fast_food with a mobile vendor tag)",
+  "flat": "ambiguous",
+  "road junction": "the judge's tag (a roundabout) does not fit the phrase",
+  "highway intersection": "junction types: left",
+  "cul-de-sac": "a dead-end street, the judge's tag is the turning circle at its end: left",
+  "football club": "club bundles exist; the phrase mixes club and sport",
+  "motorcycle club": "club bundles exist; the phrase mixes club and sport",
+  "sports ground": "ambiguous: recreation ground, pitch or stadium",
+  "football area": "ambiguous: pitch or soccer field",
+  "church tower": "a church's tower: the bell tower bundle; ambiguous",
+  "army camp": "the military base bundle answers 'military base'",
+  "military object": "vague",
+  "milk farm": "a farm with an attribute",
+  "newspaper": "vague",
+  "underground space": "vague",
+  "dense vegetation": "vague land cover",
+  "lowlands": "vague land cover",
+  "menhir": "historic=menhir, low use; the memorial bundle is close",
+  "university hospital": "a hospital with an attribute",
+  "semiconductor facility": "industry of a works: no tag for the industry",
+  "machine building company": "industry of a company: no tag for the industry",
+  "startup center": "vague",
+  "labor office": "ambiguous: employment agency or a government office",
+  "regional state administration": "the government office bundle is right; a long name",
+  "boxing studio": "a fitness centre with a sport: left",
+  "public place": "vague",
+  "border": "ambiguous: boundary or border control",
+  "pedestrian road": "answered by the pedestrian zone bundle (G005)",
+  "oil base": "unclear object (oil depot or oil field)",
+  "palace": "covered: the castle bundle has 'palace' and historic=castle (castle_type=palace); judge error",
+  "chamber of commerce": "no settled tag (office=association, office=government and office=chamber, 586 uses, are all used): left to the team",
+  "oil refinery": "no settled tag (man_made=works with product=*, industrial=oil, industrial=refinery 640 uses): left to the team",
+  "no parking sign": "traffic_sign values are country codes (e.g. DE:286): needs a regex query, left",
+  "no stopping sign": "traffic_sign values are country codes (e.g. DE:283): needs a regex query, left",
+  "no parking fire lane sign": "traffic_sign values are country codes: left",
+  "bike path sign": "a sign by its content: left",
+  "pony club": "club=sport with sport=equestrian, low use: left",
+  "polo field": "sport=polo has 448 uses: left",
+  "ramp": "ambiguous: wheelchair ramp, boat ramp (leisure=slipway), loading ramp",
+  "metal structure": "an attribute (material): session 6",
+  "white building": "an attribute (colour): session 6 (judge error: an attribute, not missing)",
+  "large wooden sign": "an attribute (size, material): session 6",
+  "viking ships": "a museum ship (historic=ship), low use: left",
+  "door store": "unclear",
+  "red brick building": "an attribute of a building (colour, material, size, shape, age): session 6",
+  "green building": "an attribute of a building (colour, material, size, shape, age): session 6",
+  "large building": "an attribute of a building (colour, material, size, shape, age): session 6",
+  "new building": "an attribute of a building (colour, material, size, shape, age): session 6",
+  "blue building": "an attribute of a building (colour, material, size, shape, age): session 6",
+  "low building": "an attribute of a building (colour, material, size, shape, age): session 6",
+  "brown building": "an attribute of a building (colour, material, size, shape, age): session 6",
+  "circular building": "an attribute of a building (colour, material, size, shape, age): session 6",
+  "u-shaped building": "an attribute of a building (colour, material, size, shape, age): session 6",
+  "white building with red roof": "an attribute of a building (colour, material, size, shape, age): session 6",
+  "building with red roof": "an attribute of a building (colour, material, size, shape, age): session 6",
+  "wooden gate": "an object with an attribute (material, age, size, state, lanes): session 6",
+  "wooden tower": "an object with an attribute (material, age, size, state, lanes): session 6",
+  "barbed wire fence": "an object with an attribute (material, age, size, state, lanes): session 6",
+  "red sandstone wall": "an object with an attribute (material, age, size, state, lanes): session 6",
+  "old rock retention wall": "an object with an attribute (material, age, size, state, lanes): session 6",
+  "round tower": "an object with an attribute (material, age, size, state, lanes): session 6",
+  "old tower": "an object with an attribute (material, age, size, state, lanes): session 6",
+  "old bridge": "an object with an attribute (material, age, size, state, lanes): session 6",
+  "big tree": "an object with an attribute (material, age, size, state, lanes): session 6",
+  "olive tree": "an object with an attribute (material, age, size, state, lanes): session 6",
+  "half-timbered house": "an object with an attribute (material, age, size, state, lanes): session 6",
+  "two-story house": "an object with an attribute (material, age, size, state, lanes): session 6",
+  "two storey house": "an object with an attribute (material, age, size, state, lanes): session 6",
+  "abandoned building": "an object with an attribute (material, age, size, state, lanes): session 6",
+  "abandoned house": "an object with an attribute (material, age, size, state, lanes): session 6",
+  "abandoned manor": "an object with an attribute (material, age, size, state, lanes): session 6",
+  "abandoned hospital": "an object with an attribute (material, age, size, state, lanes): session 6",
+  "four lane road": "an object with an attribute (material, age, size, state, lanes): session 6",
+  "multi-lane road": "an object with an attribute (material, age, size, state, lanes): session 6",
+  "multilane road": "an object with an attribute (material, age, size, state, lanes): session 6",
+  "two‐lane road": "an object with an attribute (material, age, size, state, lanes): session 6",
+  "sign": "a sign by its content: traffic_sign values are country codes, left",
+  "parking sign": "a sign by its content: traffic_sign values are country codes, left",
+  "marketplace sign": "a sign by its content: traffic_sign values are country codes, left",
+  "cycleway sign": "a sign by its content: traffic_sign values are country codes, left",
+  "bicycle street sign": "a sign by its content: traffic_sign values are country codes, left",
+  "priority road sign": "a sign by its content: traffic_sign values are country codes, left"
+ }
+}

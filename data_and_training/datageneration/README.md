@@ -2,6 +2,12 @@
 
 # 🧪 SPOT Datageneration
 
+> **Legacy: this repository is no longer maintained.** Fixes made so far stay, but no new features
+> are added here. The benchmarks (the official benchmark and the end-to-end benchmark) are in
+> `kid2-spot-benchmark`; the tag list (the bundle sheet) is kept in the tag search repository
+> (`kid2-spot-osm-tag-search-api`, `datasets/SPOT_OSM-tag-bundles.csv`), edited there through pull requests;
+> the copy that was here (`datageneration/data/SPOT_OSM-tag-bundles-UPDATED.csv`) is retired.
+
 This repository contains the **synthetic data generation pipeline** for the SPOT system.  
 It creates YAML ↔ natural language sentence pairs for training and fine-tuning large language models (LLMs) on structured geospatial query generation.
 
@@ -17,7 +23,13 @@ The main steps of the data generation pipeline are the following:
 3) generate_samples_with_gpt.sh: Feed the YAML from 2) to GPT to create natural sentences for training
 4) construct_train_test_split.sh: (Optional) Split the resulting dataset into train & test for model training
 
-For benchmarking, please use the script "run_benchmarking.sh".
+### Benchmarking
+
+The official benchmark (`benchmarking/`: the scorer `evaluate_results.py`, the production model's
+runner `run_hub_predictions.py`, the gold annotations and their tests) moved, with its history, to
+its own repository, `kid2-spot-benchmark`, next to the end-to-end benchmark; run it from there
+(`./bench full`, or `python -m benchmarking.evaluate_results` as before). `scripts/run_benchmarking.sh`
+and the old tests under `datageneration/tests/benchmarking/` refer to the moved folder.
 
 ---
 

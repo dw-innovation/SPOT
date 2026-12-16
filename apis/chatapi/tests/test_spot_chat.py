@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
-from spot_chat.agent import ReplyEvent, ToolEvent, run_turn
+from spot_chat.agent import STOPPED_REPLY, ReplyEvent, ToolEvent, run_turn
 from spot_chat.compare import compare
 from spot_chat.config import Settings
 from spot_chat.descriptors import get_descriptors
@@ -84,7 +84,7 @@ needs_tables = pytest.mark.skipif(get_descriptors() is None, reason="descriptor 
     ({"name": "floors", "operator": "~", "value": "2"}, {"name": "floors", "operator": "=", "value": "2"}),
     ({"name": "height", "operator": ">=", "value": "20 meters"}, {"name": "height", "operator": ">", "value": "20 m"}),
     ({"name": "colour", "operator": "~", "value": "Dark Red"}, {"name": "colour", "operator": "=", "value": "dark red"}),
-    ({"name": "brand name", "operator": "=", "value": "Zren*"}, {"name": "brand name", "operator": "~", "value": "Zren"}),
+    ({"name": "brand name", "operator": "=", "value": "Zren*"}, {"name": "brand name", "operator": "~", "value": "Zren*"}),
     ({"name": "street name", "value": "Quellweg"}, {"name": "street name", "operator": "~", "value": "Quellweg"}),
 ])
 def test_property_types_follow_spot_table(prop, expected):
@@ -173,7 +173,29 @@ def test_text_properties_get_tilde_operator():
     query, result = run(query, "add_properties", entity_id=0,
                         properties=[{"name": "brand", "operator": "=", "value": "Zren*"}])
     assert result.ok
-    assert {"name": "brand", "operator": "~", "value": "Zren"} in query["entities"][0]["properties"]
+    assert {"name": "brand", "operator": "~", "value": "Zren*"} in query["entities"][0]["properties"]
+
+
+@pytest.mark.parametrize("value, expected", [
+    ("Zren*", "Zren*"), ("*bahnhof", "*bahnhof"), ("*Zren*", "Zren"), (" Zren ", "Zren"),
+    ("Ma*rt", "Ma*rt"), ("**", "**"), ("Lo", "Lo"),
+])
+def test_a_star_at_one_end_of_a_text_value_stays(value, expected):
+    from spot_chat.query import text_value
+
+    assert text_value(value) == expected
+
+
+def test_the_official_benchmark_reads_the_plain_value():
+    from evaluate import benchmark_yaml
+    from spot_chat.query import plain_text_values
+
+    query = cafe_query()
+    query["entities"][0]["properties"] = [{"name": "name", "operator": "~", "value": "*bahnhof"},
+                                          {"name": "height", "operator": ">", "value": "5 m"}]
+    assert plain_text_values(query)["entities"][0]["properties"][0]["value"] == "bahnhof"
+    assert query["entities"][0]["properties"][0]["value"] == "*bahnhof"      # the query itself is not changed
+    assert "*" not in benchmark_yaml(query)
 
 
 def test_failed_call_leaves_query_untouched():
@@ -299,7 +321,8 @@ def test_agent_stops_after_max_rounds():
     looping = [tool_call_message(("set_area", {"type": "bbox"})) for _ in range(3)]
     settings = Settings(api_key="x", base_url=None, model="fake", max_tool_rounds=3)
     events = list(run_turn(FakeLLM(looping), settings, [], "hi", empty_query()))
-    assert isinstance(events[-1], ReplyEvent) and "Stopped" in events[-1].text
+    # The reply says to check the search, not "(Stopped after several attempts.)"
+    assert isinstance(events[-1], ReplyEvent) and events[-1].text.endswith(STOPPED_REPLY)
 
 
 # --------------------------------------------------------------------------- #

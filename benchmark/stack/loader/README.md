@@ -20,7 +20,7 @@ Any other PostGIS (11 or later with PostGIS 3) works the same way, through the i
 `load.sh` (the image's entrypoint) runs osm2pgsql 2.x (Debian 13's, pinned) with `spot_loader.lua`,
 then `sql/speed.sql` (the indexes of the query API's speed work; a byte-identical copy of the query
 API's `app/tests/data/speed.sql`, compared by `python -m e2e schema` and the tests), `ANALYZE`, and
-writes a stamp into `spot_loader` (the loader's version, a hash of its three files; osm2pgsql's
+writes a stamp into `spot_loader` (the loader's version, a hash of its three files without the SQL's comment lines; osm2pgsql's
 version; the inputs with their sha256; the seconds). `load.sh sql` runs the SQL alone again,
 `load.sh version` prints the version. Settings: `LOADER_PROCESSES` (default 4), `LOADER_SLIM`,
 `LOADER_SLIM_ABOVE_MB`, `LOADER_CACHE_MB`, `LOADER_FLAT_NODES`, `SPOT_LOADER_OTHER_RELATIONS` (see
@@ -53,7 +53,8 @@ these columns; any importer that fills them works:
   query reads its area through it. Recommended: a GIN index on `tags` (`jsonb_ops`, for "has the
   key"), and `sql/speed.sql`, which adds the `spot_tag_tokens(tags)` GIN index for "=" and seven
   pg_trgm indexes for "~" on the name keys and an eighth on `spot_name_text(tags)` (every name key of an object,
-  CAP-c5: the query API's name test reads `alt_name` and `name:*` from it); the query API checks for the
+  the query API's name test reads `alt_name` and `name:*` from it), and a GIN index on
+  `spot_ref_tokens(tags)` (road and line numbers in `ref` and the other `*_ref` keys); the query API checks for the
   token index and the names index itself (`TAG_TOKENS=auto`, `NAME_MATCH=auto`) and runs without them, slower
   or reading the key `name` alone.
 - A view is fine: the GitHub importer (`SPOT-osm2pgsql-docker`) makes `planet` a `UNION ALL` view

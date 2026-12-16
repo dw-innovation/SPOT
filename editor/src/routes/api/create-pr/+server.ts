@@ -1,36 +1,9 @@
 import { json } from '@sveltejs/kit';
-import { GITHUB_TOKEN, GITHUB_ASSIGNEE } from '$env/static/private';
-import { escapeCsvField, isValidUuid } from '$lib/sanitize';
+import { env } from '$env/dynamic/private';
+import { isValidUuid } from '$lib/sanitize';
+import { reviewerNote, updateBundleRow } from '$lib/csv';
+import { readSettings } from '$lib/server/settings';
 import type { RequestHandler } from './$types';
-
-// CSV columns: index(0), descriptors(1), area/point(2), core/prop(3), tags(4)
-const COL_INDEX = 0;
-const COL_DESCRIPTORS = 1;
-const COL_TAGS = 4;
-
-/**
- * Parse a single CSV line respecting quoted fields.
- * Handles the format: field,field,"field with, commas",field
- */
-function parseCsvLine(line: string): string[] {
-	const fields: string[] = [];
-	let current = '';
-	let inQuotes = false;
-
-	for (let i = 0; i < line.length; i++) {
-		const ch = line[i];
-		if (ch === '"') {
-			inQuotes = !inQuotes;
-		} else if (ch === ',' && !inQuotes) {
-			fields.push(current);
-			current = '';
-		} else {
-			current += ch;
-		}
-	}
-	fields.push(current);
-	return fields;
-}
 
 /**
  * Produce a diff-fenced code block showing only the tokens that changed.
@@ -41,8 +14,14 @@ function parseCsvLine(line: string): string[] {
 function tokenDiff(oldVal: string, newVal: string, separator: RegExp): string {
 	if (oldVal === newVal) return `\`\`\`\n${oldVal}\n\`\`\``;
 
-	const oldTokens = oldVal.split(separator).map((t) => t.trim()).filter(Boolean);
-	const newTokens = newVal.split(separator).map((t) => t.trim()).filter(Boolean);
+	const oldTokens = oldVal
+		.split(separator)
+		.map((t) => t.trim())
+		.filter(Boolean);
+	const newTokens = newVal
+		.split(separator)
+		.map((t) => t.trim())
+		.filter(Boolean);
 	const oldSet = new Set(oldTokens);
 	const newSet = new Set(newTokens);
 
@@ -56,14 +35,9 @@ function tokenDiff(oldVal: string, newVal: string, separator: RegExp): string {
 	return `\`\`\`diff\n${lines.join('\n')}\n\`\`\``;
 }
 
-/**
- * Serialize fields back to a CSV line, properly escaping all fields (RFC 4180).
- */
-function serializeCsvLine(fields: string[]): string {
-	return fields.map((field) => escapeCsvField(field)).join(',');
-}
-
 export const POST: RequestHandler = async ({ request }) => {
+	const settings = readSettings(env);
+	const { githubToken: GITHUB_TOKEN, githubAssignee: GITHUB_ASSIGNEE } = settings;
 	if (!GITHUB_TOKEN) {
 		return json({ error: 'GitHub token not configured' }, { status: 500 });
 	}
@@ -79,9 +53,9 @@ export const POST: RequestHandler = async ({ request }) => {
 	}
 
 	try {
-		const owner = 'dw-innovation';
-		const repo = 'kid2-spot';
-		const filePath = 'SPOT_OSM-tag-bundles.csv';
+		const owner = settings.bundleOwner;
+		const repo = settings.bundleRepo;
+		const filePath = settings.bundleFile;
 		const branchName = `update-tags-${clusterId.substring(0, 8)}-${Date.now()}`;
 
 		// Get default branch
@@ -161,48 +135,8 @@ export const POST: RequestHandler = async ({ request }) => {
 		const currentContent = Buffer.from(fileData.content, 'base64').toString('utf-8');
 
 		// Parse CSV and update the matching row
-		const lines = currentContent.split('\n');
-		const updatedLines: string[] = [];
-		let rowUpdated = false;
-		let oldDescriptors = '';
-		let oldTags = '';
-
-		for (let i = 0; i < lines.length; i++) {
-			const line = lines[i];
-
-			// Keep header as-is
-			if (i === 0) {
-				updatedLines.push(line);
-				continue;
-			}
-
-			// Preserve empty lines (e.g. trailing newline)
-			if (!line.trim()) {
-				updatedLines.push(line);
-				continue;
-			}
-
-			const fields = parseCsvLine(line);
-
-			if (fields[COL_INDEX] === clusterId) {
-				oldDescriptors = fields[COL_DESCRIPTORS] ?? '';
-				oldTags = fields[COL_TAGS] ?? '';
-				fields[COL_TAGS] = humanReadable;
-				if (descriptors) {
-					fields[COL_DESCRIPTORS] = descriptors;
-				}
-				updatedLines.push(serializeCsvLine(fields));
-				rowUpdated = true;
-			} else {
-				updatedLines.push(line);
-			}
-		}
-
-		if (!rowUpdated) {
-			throw new Error(`Cluster ID ${clusterId} not found in CSV`);
-		}
-
-		const newContent = updatedLines.join('\n');
+		const change = updateBundleRow(currentContent, clusterId, humanReadable, descriptors);
+		const newContent = change.content;
 
 		// Update file in new branch
 		const updateFileResponse = await fetch(
@@ -231,9 +165,8 @@ export const POST: RequestHandler = async ({ request }) => {
 		}
 
 		// Build token-level diff sections for descriptors and tags
-		const newDescriptors = descriptors || oldDescriptors;
-		const descriptorsDiff = tokenDiff(oldDescriptors, newDescriptors, /[|]/);
-		const tagsDiff = tokenDiff(oldTags, humanReadable, /,\s*/);
+		const descriptorsDiff = tokenDiff(change.oldDescriptors, change.newDescriptors, /[|]/);
+		const tagsDiff = tokenDiff(change.oldTags, humanReadable, /,\s*/);
 
 		// Create pull request
 		const prResponse = await fetch(`https://api.github.com/repos/${owner}/${repo}/pulls`, {
@@ -245,7 +178,7 @@ export const POST: RequestHandler = async ({ request }) => {
 			},
 			body: JSON.stringify({
 				title: `Update OSM tag bundle (cluster ${clusterId.substring(0, 8)})`,
-				body: `This PR updates an OSM tag bundle in \`${filePath}\`\n\n**Cluster ID:** \`${clusterId}\`\n\n## Descriptors\n\n${descriptorsDiff}\n\n## Tags\n\n${tagsDiff}`,
+				body: `This PR updates an OSM tag bundle in \`${filePath}\`\n\n**Cluster ID:** \`${clusterId}\`\n\n## Descriptors\n\n${descriptorsDiff}\n\n## Tags\n\n${tagsDiff}\n\n${reviewerNote(filePath)}`,
 				head: branchName,
 				base: defaultBranch
 			})

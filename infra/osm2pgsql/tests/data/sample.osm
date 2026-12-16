@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Invented test data (not from OpenStreetMap): one object per import rule, around 7.0 E 50.0 N. -->
+<osm version="0.6" generator="hand">
+  <node id="1" version="1" lat="50.0020" lon="7.0010"><tag k="amenity" v="cafe"/><tag k="name" v="Testcafe"/><tag k="website" v="example.invalid"/></node>
+  <node id="2" version="1" lat="50.0030" lon="7.0000"><tag k="created_by" v="hand"/></node>
+  <node id="11" version="1" lat="50.0000" lon="7.0000"/>
+  <node id="12" version="1" lat="50.0000" lon="7.0020"/>
+  <node id="13" version="1" lat="50.0010" lon="7.0040"/>
+  <node id="21" version="1" lat="50.0000" lon="7.0100"/>
+  <node id="22" version="1" lat="50.0000" lon="7.0110"/>
+  <node id="23" version="1" lat="50.0010" lon="7.0110"/>
+  <node id="24" version="1" lat="50.0010" lon="7.0100"/>
+  <node id="31" version="1" lat="50.0000" lon="7.0200"/>
+  <node id="32" version="1" lat="50.0000" lon="7.0205"/>
+  <node id="33" version="1" lat="50.0005" lon="7.0205"/>
+  <node id="34" version="1" lat="50.0005" lon="7.0200"/>
+  <node id="41" version="1" lat="50.0000" lon="7.0150"/>
+  <node id="42" version="1" lat="50.0000" lon="7.0160"/>
+  <node id="43" version="1" lat="50.0008" lon="7.0155"/>
+  <node id="51" version="1" lat="50.0020" lon="7.0200"/>
+  <node id="52" version="1" lat="50.0020" lon="7.0210"/>
+  <node id="53" version="1" lat="50.0030" lon="7.0210"/>
+  <node id="54" version="1" lat="50.0030" lon="7.0200"/>
+  <node id="61" version="1" lat="50.0050" lon="7.0000"/>
+  <node id="62" version="1" lat="50.0060" lon="7.0100"/>
+  <node id="63" version="1" lat="50.0070" lon="7.0200"/>
+  <node id="71" version="1" lat="50.0000" lon="7.0300"/>
+  <node id="72" version="1" lat="50.0000" lon="7.0400"/>
+  <node id="73" version="1" lat="50.0100" lon="7.0400"/>
+  <node id="74" version="1" lat="50.0100" lon="7.0300"/>
+  <node id="81" version="1" lat="50.0040" lon="7.0340"/>
+  <node id="82" version="1" lat="50.0040" lon="7.0360"/>
+  <node id="83" version="1" lat="50.0060" lon="7.0360"/>
+  <node id="84" version="1" lat="50.0060" lon="7.0340"/>
+  <node id="91" version="1" lat="50.0000" lon="7.0500"/>
+  <node id="92" version="1" lat="50.0000" lon="7.0600"/>
+  <node id="93" version="1" lat="50.0100" lon="7.0600"/>
+  <node id="94" version="1" lat="50.0100" lon="7.0500"/>
+  <node id="101" version="1" lat="50.0040" lon="7.0200"/>
+  <node id="102" version="1" lat="50.0040" lon="7.0210"/>
+  <node id="103" version="1" lat="50.0045" lon="7.0210"/>
+  <node id="104" version="1" lat="50.0045" lon="7.0200"/>
+  <!-- an open road -->
+  <way id="101" version="1"><nd ref="11"/><nd ref="12"/><nd ref="13"/><tag k="highway" v="residential"/><tag k="name" v="Teststrasse"/><tag k="surface" v="asphalt"/></way>
+  <!-- a closed fence: a line, not an area -->
+  <way id="102" version="1"><nd ref="21"/><nd ref="22"/><nd ref="23"/><nd ref="24"/><nd ref="21"/><tag k="barrier" v="fence"/></way>
+  <!-- a closed building: an area -->
+  <way id="103" version="1"><nd ref="31"/><nd ref="32"/><nd ref="33"/><nd ref="34"/><nd ref="31"/><tag k="building" v="yes"/><tag k="name" v="Testhaus"/></way>
+  <!-- a roundabout: a closed road, a line -->
+  <way id="104" version="1"><nd ref="41"/><nd ref="42"/><nd ref="43"/><nd ref="41"/><tag k="highway" v="primary"/><tag k="junction" v="roundabout"/></way>
+  <!-- a pedestrian square with area=yes: an area -->
+  <way id="105" version="1"><nd ref="51"/><nd ref="52"/><nd ref="53"/><nd ref="54"/><nd ref="51"/><tag k="highway" v="pedestrian"/><tag k="area" v="yes"/><tag k="name" v="Testplatz"/></way>
+  <!-- an open river -->
+  <way id="106" version="1"><nd ref="61"/><nd ref="62"/><nd ref="63"/><tag k="waterway" v="river"/><tag k="name" v="Testfluss"/><tag k="width" v="40"/></way>
+  <!-- the outer and inner rings of a multipolygon, untagged -->
+  <way id="107" version="1"><nd ref="71"/><nd ref="72"/><nd ref="73"/><nd ref="74"/><nd ref="71"/></way>
+  <way id="108" version="1"><nd ref="81"/><nd ref="82"/><nd ref="83"/><nd ref="84"/><nd ref="81"/></way>
+  <!-- the ring of a boundary, untagged -->
+  <way id="109" version="1"><nd ref="91"/><nd ref="92"/><nd ref="93"/><nd ref="94"/><nd ref="91"/></way>
+  <!-- a closed pedestrian street without area=yes: a line -->
+  <way id="110" version="1"><nd ref="101"/><nd ref="102"/><nd ref="103"/><nd ref="104"/><nd ref="101"/><tag k="highway" v="pedestrian"/><tag k="name" v="Testgasse"/></way>
+  <!-- metadata only: dropped -->
+  <way id="111" version="1"><nd ref="11"/><nd ref="61"/><tag k="created_by" v="hand"/></way>
+  <relation id="201" version="1"><member type="way" ref="107" role="outer"/><member type="way" ref="108" role="inner"/><tag k="type" v="multipolygon"/><tag k="landuse" v="forest"/><tag k="name" v="Testwald"/></relation>
+  <relation id="202" version="1"><member type="way" ref="109" role="outer"/><tag k="type" v="boundary"/><tag k="boundary" v="administrative"/><tag k="admin_level" v="8"/><tag k="name" v="Testdorf"/></relation>
+  <relation id="203" version="1"><member type="way" ref="101" role=""/><tag k="type" v="route"/><tag k="route" v="bus"/><tag k="name" v="Testbus"/></relation>
+  <relation id="204" version="1"><member type="node" ref="1" role=""/><member type="way" ref="103" role=""/><tag k="type" v="site"/><tag k="name" v="Testcampus"/></relation>
+  <relation id="205" version="1"><member type="way" ref="109" role="outer"/><tag k="type" v="multipolygon"/></relation>
+  <relation id="206" version="1"><member type="way" ref="106" role="main_stream"/><tag k="type" v="waterway"/><tag k="waterway" v="river"/><tag k="name" v="Testfluss"/></relation>
+</osm>

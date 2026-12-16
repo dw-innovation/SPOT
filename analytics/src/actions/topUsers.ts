@@ -2,8 +2,15 @@
 
 import { connectToDatabase } from "@/lib/db";
 import { validateDateRange } from "@/lib/inputValidation";
-import { SingleResultOf } from "@/types/shared";
+import {
+  EXCLUDED_USERS,
+  beforeRequests,
+  firstRequestDate,
+  requestsMatch,
+  topUsers,
+} from "@/lib/promptStores";
 
+/** The ten users with the most prompts: the frontend's `requests`, and the NLP log before them (lib/promptStores). */
 export const getTopUsers = async ({
   startDate,
   endDate,
@@ -12,63 +19,35 @@ export const getTopUsers = async ({
   endDate?: string;
 }): Promise<{ username: string; count: number }[]> => {
   try {
-    const { collection } = await connectToDatabase("nlpRequests");
-
-    const parsedInput = validateDateRange({
+    const { startDate: parsedStartDate, endDate: parsedEndDate } = validateDateRange({
       startDate,
       endDate,
-    });
+    }).data;
 
-    const { startDate: parsedStartDate, endDate: parsedEndDate } =
-      parsedInput.data;
-
-    const pipeline = [
-      ...(startDate && endDate
-        ? [
-            {
-              $match: {
-                timestamp: {
-                  $gte: parsedStartDate,
-                  $lte: parsedEndDate,
-                },
-              },
-            },
-          ]
-        : []),
-      {
-        $match: {
-          $and: [
-            { username: { $ne: null } },
-            { username: { $ne: "KID2-736b0" } },
-          ],
-        },
-      },
-      {
-        $group: {
-          _id: "$username",
-          count: { $sum: 1 },
-        },
-      },
-      {
-        $sort: { count: -1 },
-      },
-      {
-        $limit: 10,
-      },
-      {
-        $project: {
-          _id: 0,
-          username: "$_id",
-          count: 1,
-        },
-      },
-    ];
-
-    const result = await collection
-      .aggregate<SingleResultOf<typeof getTopUsers>>(pipeline)
+    const { collection: requests } = await connectToDatabase("requests");
+    const fromRequests = await requests
+      .aggregate<{ username: string; count: number }>([
+        ...requestsMatch(parsedStartDate, parsedEndDate),
+        { $match: { userId: { $ne: null } } },
+        { $group: { _id: "$userId", count: { $sum: 1 } } },
+        { $project: { _id: 0, username: "$_id", count: 1 } },
+      ])
       .toArray();
 
-    return result;
+    const { collection: nlpRequests } = await connectToDatabase("nlpRequests");
+    const fromNlp = await nlpRequests
+      .aggregate<{ username: string; count: number }>([
+        ...(parsedStartDate && parsedEndDate
+          ? [{ $match: { timestamp: { $gte: parsedStartDate, $lte: parsedEndDate } } }]
+          : []),
+        ...beforeRequests(await firstRequestDate(requests)),
+        { $match: { $and: [{ username: { $ne: null } }, { username: { $nin: EXCLUDED_USERS } }] } },
+        { $group: { _id: "$username", count: { $sum: 1 } } },
+        { $project: { _id: 0, username: "$_id", count: 1 } },
+      ])
+      .toArray();
+
+    return topUsers(10, fromRequests, fromNlp);
   } catch (error) {
     console.error("Error in getTopUsers:", error);
     throw new Error("Failed to fetch top users");

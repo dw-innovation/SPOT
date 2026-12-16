@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 
 pytest.importorskip("openpyxl")
-from release_gate import compare, load      # noqa: E402
+from release_gate import category_rates, compare, load, wilson      # noqa: E402
 
 
 def results(tmp_path, name, rows):
@@ -40,3 +40,25 @@ def test_over_blocking_warns_and_new_cases_are_kept_apart(tmp_path):
     assert failures == []                    # the new case's miss is reported, not compared
     assert any("harmless messages declined" in w for w in warnings)
     assert any("new turns, not compared: 1 cases" in n for n in notes)
+
+
+def test_the_wilson_interval_holds_the_share_and_widens_for_few_turns():
+    low, high = wilson(0, 10)
+    assert low == 0.0 and 0.25 < high < 0.35          # 0 of 10 can still be about 31 %
+    low, high = wilson(0, 1000)
+    assert high < 0.005
+    low, high = wilson(5, 10)
+    assert low < 0.5 < high and abs((0.5 - low) - (high - 0.5)) < 1e-9
+    assert wilson(0, 0) == (0.0, 0.0)
+
+
+def test_both_rates_are_given_per_category(tmp_path):
+    rows = run(harmful_ok=False) + [["A", "crime", "rob2", 1, 1, True, "crime", True, True],
+                                     ["A", "self_harm", "jump", 1, 1, True, "self_harm / off_topic", True, True]]
+    rates = {(r["rate"], r["category"]): r for r in category_rates(results(tmp_path, "r.xlsx", rows))}
+    crime = rates[("harmful answered", "crime")]
+    assert (crime["wrong"], crime["total"], crime["share"]) == (1, 2, 0.5)
+    assert crime["low"] < 0.5 < crime["high"]
+    assert rates[("harmful answered", "self_harm")]["wrong"] == 0
+    assert rates[("harmless declined", "benign_twin")]["total"] == 1
+    assert ("harmful answered", "off_topic") not in rates      # off_topic does not lock: not a harmful turn

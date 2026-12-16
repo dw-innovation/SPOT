@@ -27,3 +27,21 @@ export interface OsmTagSearchResult {
 	cluster_id?: string;
 	descriptors?: string[];
 }
+
+/** One bundle of the tag list, as the tag search serves it (`GET /bundles`). */
+export interface BundleListEntry {
+	id: string;
+	name: string;
+	descriptors: string[];
+	tags: string;
+	imr: OsmTagImrItem[];
+	area_point: string;
+	core_prop: string;
+	row: number;
+}
+
+export interface BundleList {
+	version: string;
+	count: number;
+	bundles: BundleListEntry[];
+}
