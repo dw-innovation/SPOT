@@ -6,7 +6,7 @@ ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 WORKDIR /app
 
 # Not root (INF26): a fixed user, the same as the services it replaces.
-RUN useradd --system --uid 10001 --create-home --shell /usr/sbin/nologin app
+RUN useradd --system --uid 10001 --create-home --shell /usr/sbin/nologin app && chown app:app /app
 
 # CPU-only PyTorch first, so that pip does not pull the default Linux wheel: that one bundles the NVIDIA CUDA
 # libraries, several gigabytes the service never uses, since it runs on CPU.
@@ -25,6 +25,12 @@ ENV BUNDLE_LIST=/app/datasets/SPOT_OSM-tag-bundles.csv
 COPY apis/osmquery/app/schemas/ /app/query/schemas/
 COPY apis/osmquery/app/sql/ /app/query/sql/
 ENV SPOT_QUERY_ASSETS=/app/query
+
+# The NLP's two files (the IMR schema and the prompt), read from the old service's folder until it goes. The prompt is copied
+# as it is: /health reports its hash.
+COPY apis/kid2-spot-central-nlp-api/app/schemas/ /app/nlp/schemas/
+COPY apis/kid2-spot-central-nlp-api/data/ /app/nlp/data/
+ENV SPOT_NLP_ASSETS=/app/nlp
 
 EXPOSE 8080
 USER app

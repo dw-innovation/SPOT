@@ -19,3 +19,9 @@ attrs==25.3.0
 jsonschema-specifications==2024.10.1
 referencing==0.36.2
 rpds-py==0.24.0
+# The NLP (spot_api.nlp): the LLM hub client, the plural forms of object names and the model's YAML answer. (jsonschema,
+# httpx, loguru, pydantic and pymongo are above.)
+langchain-core==1.8.5
+langchain-openai==1.8.5
+inflect==7.5.0
+pyyaml==6.0.2

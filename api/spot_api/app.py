@@ -78,10 +78,18 @@ def create_app(modules: Iterable[Module] = (), settings: Callable[[], Settings] 
             raise RuntimeError("the API does not start: " + "; ".join(problems))
         for old in s.aliases_used:
             log.warning("old setting name in use (still read for this release): %s", old)
+        for module in modules:
+            hook = getattr(module, "startup", None)
+            if hook is not None:
+                await hook(ctx)
         log.info("started with modules: %s", ", ".join(ctx.health.modules) or "none")
         try:
             yield
         finally:
+            for module in reversed(modules):
+                hook = getattr(module, "shutdown", None)
+                if hook is not None:
+                    await hook(ctx)
             ctx.mongo.close()
 
     app = FastAPI(title="SPOT API", lifespan=lifespan)
@@ -104,4 +112,6 @@ def create_app(modules: Iterable[Module] = (), settings: Callable[[], Settings] 
         module.mount(app, ctx)
         for name, run, critical in getattr(module, "health_checks", lambda c: ())(ctx):
             ctx.health.add(module.name, name, run, critical)
+        for key, run in getattr(module, "health_extras", lambda c: ())(ctx):
+            ctx.health.add_extra(key, run)
     return app

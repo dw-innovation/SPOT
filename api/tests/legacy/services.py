@@ -23,6 +23,7 @@ class Legacy:
     aliases: dict[str, str] = field(default_factory=dict)  # old module name -> spot_api module
     deselect: tuple[str, ...] = ()  # tests that cannot run against the API, each with its reason where it is listed
     compat: str = ""              # a module of this folder that makes the API's application look like the old one (see shim)
+    fresh: str = ""               # the package whose modules are made again when the old tests import a service anew (see shim)
 
 
 SERVICES: dict[str, Legacy] = {
@@ -48,6 +49,39 @@ SERVICES: dict[str, Legacy] = {
         # its lifespan, and its own test (tests/test_query.py) says so
         "tests/test_service_auth_fe1.py::test_the_service_does_not_start_without_a_secret",
     )),
-    "nlp": Legacy("apis/kid2-spot-central-nlp-api", ("-q", "tests"), "3.12"),
+    "nlp": Legacy("apis/kid2-spot-central-nlp-api", ("-q", "tests"), "3.12", {
+        # the order matters: the first match wins. `app.x` (the tests' `from app import adopt_generation`) is the package
+        "main": "spot_api.nlp.main",
+        "service_auth": "spot_api.common.service_auth",
+        "health": "spot_api.nlp.health",
+        "llmhub_inference": "spot_api.nlp.llmhub_inference",
+        "adopt_generation": "spot_api.nlp.adopt_generation",
+        "imr_check": "spot_api.nlp.imr_check",
+        "disk_limit": "spot_api.nlp.disk_limit",
+        "log_consent": "spot_api.nlp.log_consent",
+        "yaml_parser": "spot_api.nlp.yaml_parser",
+        "distances": "spot_api.nlp.distances",
+        "opening_hours": "spot_api.nlp.opening_hours",
+        "app": "spot_api.nlp",
+    }, compat="nlp_compat", fresh="spot_api.nlp:main", deselect=(
+        # a setting that cannot be read raised ValueError when the old module was imported; in the API nothing raises at
+        # import, `startup_problems()` lists all of them and the start is refused (tests/test_nlp.py says so)
+        "tests/test_budgets_27a.py::test_a_junk_number_setting_stops_the_start",
+        "tests/test_disk_limit_23.py::test_a_junk_limit_stops_the_start",
+        # the old module's own /health route (`main.run_health_checks`, `health.TIMEOUT_SECONDS`); in the API /health is the
+        # one route that adds the modules' checks up, with the NLP's `stores` and `prompt` (tests/test_nlp.py)
+        "tests/test_disk_limit_23.py::test_the_health_report_lists_the_store",
+        "tests/test_disk_limit_23.py::test_a_store_that_does_not_answer_holds_up_health_only_briefly",
+        "tests/test_endpoint_errors.py::test_health_names_the_prompt",
+        # the tag search over HTTP (`SEARCH_ENDPOINT`, a client per event loop, its TLS check, an answer that is not JSON):
+        # it is a Python call in the API (tests/test_nlp.py: a failure or a timeout is a TagSearchError, a 503)
+        "tests/test_fail_fast_23.py::test_a_tag_search_answer_that_is_not_json_is_a_503_not_a_502",
+        "tests/test_fail_fast_23.py::test_an_unset_search_endpoint_is_a_503",
+        "tests/test_tag_lookups_nlp22.py::test_lookups_share_one_client_that_checks_tls",
+        "tests/test_tag_lookups_nlp22.py::test_the_default_client_verifies_certificates",
+        # reads the prompt beside the module's file; the prompt stays in the old folder (tests/test_nlp.py reads it by
+        # `assets.prompt_file()` and checks its hash)
+        "tests/test_opening_hours_capc4.py::test_the_prompt_teaches_the_need_and_no_longer_refuses_open_right_now",
+    )),
     "chat": Legacy("apis/chatapi", ("-q",), "3.12"),
 }

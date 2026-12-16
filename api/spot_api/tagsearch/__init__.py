@@ -27,3 +27,9 @@ def color(word: str) -> list | dict:
     """What `GET /color_mapping?color=` answers."""
     from . import main
     return main.func_color_mapping(word)
+
+
+def check() -> str:
+    """Whether the search index answers (what the NLP's health check asks), without loading the model."""
+    from . import main
+    return main._check_elasticsearch()

@@ -5,10 +5,10 @@ name: Tests (api)
 
 on:
   push:
-    paths: ['api/**', 'apis/osmtagsearch/**', 'apis/osmquery/**', '.github/workflows/api-tests.yml']
+    paths: ['api/**', 'apis/osmtagsearch/**', 'apis/osmquery/**', 'apis/kid2-spot-central-nlp-api/**', '.github/workflows/api-tests.yml']
     branches: [main, staging]
   pull_request:
-    paths: ['api/**', 'apis/osmtagsearch/**', 'apis/osmquery/**', '.github/workflows/api-tests.yml']
+    paths: ['api/**', 'apis/osmtagsearch/**', 'apis/osmquery/**', 'apis/kid2-spot-central-nlp-api/**', '.github/workflows/api-tests.yml']
 
 permissions:
   contents: read
@@ -46,3 +46,6 @@ jobs:
 
       - name: The query's own tests, against the API (the database ones skip themselves without a server)
         run: python tests/legacy/run.py query
+
+      - name: The NLP's own tests, against the API (the model, the tag search and MongoDB are replaced in them)
+        run: python tests/legacy/run.py nlp

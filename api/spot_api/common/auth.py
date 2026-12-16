@@ -53,5 +53,7 @@ class ServiceTokenMiddleware:
                         "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]})
             await send({"type": "http.response.body", "body": body})
             return
-        scope.setdefault("state", {})["caller"] = claims["sub"]
+        state = scope.setdefault("state", {})
+        state["caller"] = claims["sub"]
+        state["scope"] = claims.get("scope")  # a monitor token may carry another subject: its scope still says so
         await self.app(scope, receive, send)

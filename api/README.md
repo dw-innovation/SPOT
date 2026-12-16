@@ -20,6 +20,10 @@ module shares; the modules move in one by one, each in its own step.
     spot_api/query/          the OSM query (step 95): `/validate-spot-query`, `/get-pg-query`, `/run-spot-query` and the health
                              check `database`; `lib/` is the old service's SQL builder, moved as it was; `request_state.py` is
                              the old `flask.g`; `module.py` wires it without importing the driver; the driver stays psycopg2
+    spot_api/nlp/            the NLP (step 96): `POST /transform-sentence-to-imr`, the health checks `tagSearch`, `llmHub` and
+                             `mongodb` with the old body's `model`, `stores` and `prompt`; the tag search is a Python call
+                             (`spot_api.tagsearch.search`), run in a thread; the LLM client, the prompt, the Mongo client and the
+                             debug log are made on first use or at the start, never at import
     tools/build_index/       fills the Elasticsearch indices (not part of the service or its image); its own
                              requirements, the only place that needs docarray
 
@@ -38,6 +42,7 @@ and checked when the service starts, and a bad one stops the start with all of t
 | `SPOT_HEALTH_TIMEOUT_SECONDS` | `HEALTH_TIMEOUT_SECONDS` | 5 |
 | `SPOT_LOG_LEVEL`, `SPOT_LOG_FILE` | `LOG_LEVEL`, `LOG_FILE` | INFO, standard error |
 | `DATABASE_NAME`, `DATABASE_USER`, `DATABASE_PASSWORD`, `DATABASE_HOST`, `DATABASE_PORT`, `TABLE_VIEW`, `TIMEOUT` (required; a start without them is refused, all named), and the old query's others (`MAX_AREA`, `AREA_COUNT*`, `TAG_TOKENS`, `NAME_MATCH`, `OPENING_HOURS*`, `TEMP_TABLES`, `TEMP_BUFFERS`, `RESPONSE_AREA`, `ENVIRONMENT`, ...) | unchanged (query); `JWT_SECRET` and `AUTH_ENABLED` are read as before; `SPOT_QUERY_ASSETS` names the folder with `schemas/` and `sql/` (the image sets it) | as the query's README |
+| `LLMHUB_ENDPOINT`, `LLMHUB_MODEL`, `LLMHUB_KEY` (required), `LLMHUB_TIMEOUT_SECONDS`, `LLMHUB_NO_CACHE`, `MAX_RETRIES`, `REQUEST_BUDGET_SECONDS`, `MAX_SENTENCE_CHARS`, `LOG_WAIT_SECONDS`, `LOG_DISK_LIMIT`, `LOG_PRUNE_INTERVAL_SECONDS`, `NLP_RECORD_TEXT`, `PROMPT_FILE`, `TAG_SEARCH_TIMEOUT_SECONDS` (the NLP; `SPOT_MONGO_URI`, `SPOT_MONGO_DB` and `SPOT_MONGO_COLLECTION` are required with it) | unchanged (NLP); `SPOT_NLP_ASSETS` names the folder with `schemas/` and `data/` (the image sets it); `SEARCH_ENDPOINT`, `COLOR_BUNDLE_SEARCH` and `TAG_SEARCH_VERIFY_TLS` are not read any more (the tag search is in the process) | as the NLP's README |
 | `SEARCH_ENGINE_HOST` (`ELASTICSEARCH_URL`), `SEARCH_ENGINE_USER`, `SEARCH_ENGINE_PASSWORD`, `MANUAL_MAPPING`, `COLOR_MAPPING`, `SEARCH_FUSION_WEIGHT`, `SEARCH_NO_MATCH`, `SENT_TRANSFORMER`, `BUNDLE_LIST` | unchanged (tag search) | as the tag search's README; `PORT` is the container's |
 
 A module adds its own settings the same way (`config.read`), so that the aliases work alike everywhere.
@@ -56,7 +61,7 @@ Each old service's own tests run against the API, one pytest process per service
 A service that has not moved in has no aliases yet, so its suite runs against its own code (the baseline). When a step
 moves a service in, it fills that service's `aliases` in `tests/legacy/services.py` and the same suite tests the API.
 The tag search's suite needs torch (CPU wheel first: `pip install --index-url https://download.pytorch.org/whl/cpu torch`) and runs
-against the API since step 94; the tag list check is `python -m spot_api.tagsearch.bundle_sheet --check` (from `api/`). The query's suite runs against the API since step 95 (its tests use Flask's test client and `flask.g`: `tests/legacy/query_compat.py` stands in for them); with `QUERY_API_TEST_DB` set (a PostGIS server, `apis/osmquery/scripts/test-db.sh`) its database tests run too.
+against the API since step 94; the tag list check is `python -m spot_api.tagsearch.bundle_sheet --check` (from `api/`). The NLP's suite runs against the API since step 96 (`tests/legacy/nlp_compat.py` opens the debug log that the old module opened at import; `services.py` lists the 17 tests left out, each with its reason). The query's suite runs against the API since step 95 (its tests use Flask's test client and `flask.g`: `tests/legacy/query_compat.py` stands in for them); with `QUERY_API_TEST_DB` set (a PostGIS server, `apis/osmquery/scripts/test-db.sh`) its database tests run too.
 
 ## Image
 

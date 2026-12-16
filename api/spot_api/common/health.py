@@ -40,6 +40,7 @@ class HealthRegistry:
     def __init__(self) -> None:
         self._checks: list[Check] = []
         self._modules: list[str] = []
+        self._extras: list[tuple[str, Callable[[], Any]]] = []
 
     def add_module(self, module: str) -> None:
         if module not in self._modules:
@@ -48,6 +49,12 @@ class HealthRegistry:
     def add(self, module: str, name: str, run: Callable[[], Any], critical: bool = True) -> None:
         self.add_module(module)
         self._checks.append(Check(module, name, run, critical))
+
+    def add_extra(self, key: str, run: Callable[[], Any]) -> None:
+        """A top-level key of the report that a module keeps from its old service's body (the NLP's `prompt`, `stores`
+        and `model`). `run` is a function or a coroutine function; it never raises into the report (an error becomes
+        `{"error": ...}`) and is bounded by the same timeout as a check."""
+        self._extras.append((key, run))
 
     @property
     def modules(self) -> tuple[str, ...]:
@@ -70,10 +77,21 @@ class HealthRegistry:
         return {"ok": ok, "latencyMs": int((time.monotonic() - started) * 1000), "detail": detail,
                 "critical": check.critical}
 
+    async def _extra(self, run: Callable[[], Any], timeout: float) -> Any:
+        try:
+            if inspect.iscoroutinefunction(run):
+                return await asyncio.wait_for(run(), timeout=timeout)
+            return await asyncio.wait_for(asyncio.to_thread(run), timeout=timeout)
+        except asyncio.TimeoutError:
+            return {"error": f"no answer in {timeout:g} s"}
+        except Exception as exc:  # noqa: BLE001
+            return {"error": f"{type(exc).__name__}: {exc}"}
+
     async def report(self, timeout: float = 5.0) -> tuple[dict, bool]:
         """The report and whether the service is healthy (every critical check passed)."""
         started = time.monotonic()
-        results = await asyncio.gather(*(self._run(c, timeout) for c in self._checks))
+        results, extras = await asyncio.gather(asyncio.gather(*(self._run(c, timeout) for c in self._checks)),
+                                               asyncio.gather(*(self._extra(run, timeout) for _, run in self._extras)))
         modules: dict[str, dict] = {m: {"status": "ok", "checks": {}} for m in self._modules}
         warnings: list[str] = []
         healthy = True
@@ -99,6 +117,8 @@ class HealthRegistry:
             "checks": flat,
             "modules": modules,
         }
+        for (key, _), value in zip(self._extras, extras):
+            report[key] = value
         if warnings:
             report["warnings"] = warnings
         return report, healthy
