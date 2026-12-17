@@ -155,7 +155,13 @@ Please see [CONTRIBUTING.md](../shared_docs/CONTRIBUTING.md) to get started.
 
 ## 🛡 License
 
-This project is licensed under the **GNU AGPLv3**.  
+Everything in this repository is licensed under the **GNU AGPLv3** (see [LICENSE](LICENSE)), unless a file or folder says otherwise.  
 If you improve SPOT, please share your changes with the community.
 
-© Deutsche Welle Research & Cooperation Projects · [AGPLv3 License](../LICENSE)
+Third-party material that keeps its own licence:
+
+- `benchmark/deploy/gate/inter-latin.woff2`: the Inter font, SIL Open Font License 1.1, copyright The Inter Project Authors; the licence text is in [`benchmark/deploy/gate/OFL-Inter.txt`](benchmark/deploy/gate/OFL-Inter.txt).
+- `data_and_training/datageneration/datageneration/data/countries+states+cities.json` (and the copy under `tests/data/`): a list of countries, states and cities that comes from the open countries-states-cities database (github.com/dr5hn/countries-states-cities-database), which is published under the Open Database License (ODbL 1.0), not AGPLv3.
+- `analytics/public/*.svg` (file, globe, next, vercel, window): the default files of the Next.js project template (MIT licence); the Next.js and Vercel logos are trademarks of Vercel. They are not used by the app.
+
+© Deutsche Welle Research & Cooperation Projects · [AGPLv3 License](LICENSE)
