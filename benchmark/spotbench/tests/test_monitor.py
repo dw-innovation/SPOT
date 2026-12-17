@@ -52,6 +52,13 @@ class Fake:
         self.server.server_close()
 
 
+@pytest.fixture(autouse=True)
+def no_real_nightly_run(monkeypatch):
+    """A test never starts a real `./bench` child: tick() starts the nightly run once the clock is past the
+    hour, and that child inherits LODESTAR_WORK and deletes the scorer's report of the run that is testing."""
+    monkeypatch.setattr(Monitor, "nightly", lambda self, kind="offline": {})
+
+
 @pytest.fixture
 def settings(tmp_path):
     s = config.load(environ={"MONITOR_FOLDER": str(tmp_path), "MONITOR_TOKEN": "invented-monitor-token"},

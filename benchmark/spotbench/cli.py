@@ -401,24 +401,11 @@ def contract_copies(output: str, code: int, settings: BenchSettings | None = Non
     return "ok", f"contract copies: {same} equal the query API's" + (f" ({', '.join(absent)} not checked out)" if absent else "")
 
 
-KNOWN_FAILURES = REPO / "known-failures.txt"
-
-
-def known_failures(path: Path | None = None) -> set[str]:
-    """The names of the cases that fail today and are listed in known-failures.txt (one per line, # for a
-    comment). `./bench offline` fails on a case that is not in the list, not on one that is."""
-    path = path or KNOWN_FAILURES
-    if not path.exists():
-        return set()
-    return {line.strip() for line in path.read_text().splitlines() if line.strip() and not line.startswith("#")}
-
-
 def offline_checks(settings: BenchSettings | None = None, repos: bool = True) -> tuple[dict, list[dict]]:
     """({layer: (status, text)}, regression results) of everything that needs no hub; layers 1, 2 and
     the services of layer 4 run when the stack is up and are shown as not run otherwise."""
     from .cases import layer_verdict
     settings = settings or BenchSettings()
-    known = known_failures()
     units = settings.work / "bench" / "_units"
     hf = Path(os.getenv("HF_HOME", Path.home() / ".cache" / "huggingface")) / "hub" / "models--cross-encoder--nli-deberta-v3-base"
     hf_env = {"HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"} if hf.exists() else {}
@@ -442,16 +429,16 @@ def offline_checks(settings: BenchSettings | None = None, repos: bool = True) ->
     results = run_cases(settings, repos=repos, own_reports=[units / "bench-scorer.xml", units / "bench-harness.xml"])
 
     def merged(layer: int, ok: bool, text: str) -> tuple[str, str]:
-        status, cases = layer_verdict(results, layer, known)
+        status, cases = layer_verdict(results, layer)
         if not ok:
             return "fail", f"{text}; {cases}"
         return (status if status != "none" else "ok"), f"{text}; regression cases: {cases}"
 
-    four_status, four_text = layer_verdict(results, 4, known)
+    four_status, four_text = layer_verdict(results, 4)
     four = ("fail" if "fail" in (copies_status, four_status) else
             "ok" if "ok" in (copies_status, four_status) else "none",
             f"{copies}; services alone and regression cases: {four_text}")
-    return {"1": layer_verdict(results, 1, known), "2": layer_verdict(results, 2, known),
+    return {"1": layer_verdict(results, 1), "2": layer_verdict(results, 2),
             "3": merged(3, ok3, f"scorer tests: {text3}"), "4": four,
             "5": merged(5, ok5, f"harness and scorer tests: {text5}"),
             "6": ("ok" if ok5 else "fail", "the dialogue code is in the same tests")}, results

@@ -195,9 +195,7 @@ CI: `.github/workflows/bench-offline.yml` runs `./bench offline --no-repos`, the
 the hub. The other SPOT repositories' CI jobs check this repository out next to theirs and run
 `./bench offline --repo <name>`.
 
-`./bench offline` fails on a regression case only if it is not listed in `known-failures.txt` (the cases that already
-failed on `main` when the repositories were joined); a listed case that fails is counted and named in the summary, and one
-that passes needs no change to the file. The file goes when the last listed case passes.
+`./bench offline` fails on any failing case.
 
 ---
 
