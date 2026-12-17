@@ -21,11 +21,28 @@ COLOURS = "color_mappings"
 TRIES = 3            # descriptors tried per bundle before it counts as not findable
 
 
+# Where the list is: the one repository's folder, the old sibling checkout. (Not the folder the tag search was imported as,
+# apis/osmtagsearch: the review steps between 17 and 79 change its list before the copies, so they differ there by design.)
+TAG_SEARCH_FOLDERS = ("api/data/tagsearch", "kid2-spot-osm-tag-search-api")
+# The copies of the list in the one repository (the umbrella's and the chat's).
+LIST_COPIES = ("SPOT_OSM-tag-bundles.csv", "api/data/chat/data/SPOT_OSM-tag-bundles.csv")
+
+
 def repo(ctx) -> Path:
+    """The tag search checkout next to the others (the cases that run its code and its index need it)."""
     path = Path(ctx.e2e.root) / "kid2-spot-osm-tag-search-api"
     if not (path / "datasets" / "SPOT_OSM-tag-bundles.csv").exists():
         raise CaseSkipped(f"no tag search checkout with datasets/SPOT_OSM-tag-bundles.csv at {path}")
     return path
+
+
+def list_folder(ctx) -> Path:
+    """The folder that holds datasets/SPOT_OSM-tag-bundles.csv, in whichever layout the checkout has."""
+    root = Path(ctx.e2e.root)
+    for folder in TAG_SEARCH_FOLDERS:
+        if (root / folder / "datasets" / "SPOT_OSM-tag-bundles.csv").exists():
+            return root / folder
+    raise CaseSkipped("no tag list (datasets/SPOT_OSM-tag-bundles.csv) in " + ", ".join(TAG_SEARCH_FOLDERS) + f" under {root}")
 
 
 def sheet(ctx) -> dict[str, list[str]]:
@@ -100,15 +117,24 @@ def _(ctx):
 def _(ctx):
     """The umbrella's and the chat's tag lists are copies of the one list, byte for byte; the
     datageneration copy is retired (a pointer in its place)."""
-    rows = schema.check(ctx.e2e, "tag_list")
-    bad = [f"{repository}: {state}" for repository, _, state in rows[1:] if state != "same"]
-    check(rows[0][2] == "source", f"no tag list at {rows[0][1]}")
+    source = list_folder(ctx)
+    if source.name == "kid2-spot-osm-tag-search-api":      # separate checkouts: the copies are in their repositories
+        rows = schema.check(ctx.e2e, "tag_list")
+        bad = [f"{repository}: {state}" for repository, _, state in rows[1:] if state != "same"]
+        check(rows[0][2] == "source", f"no tag list at {rows[0][1]}")
+        copies = len(rows) - 1
+    else:                                                  # the one repository: the copies that exist
+        want = (source / "datasets" / "SPOT_OSM-tag-bundles.csv").read_bytes()
+        root = Path(ctx.e2e.root)
+        here = [name for name in LIST_COPIES if (root / name).exists()]
+        bad = [f"{name}: differs" for name in here if (root / name).read_bytes() != want]
+        copies = len(here)
     check(not bad, "copies not equal to the list: " + "; ".join(bad) + " (python3 scripts/tag_list.py there)")
     datagen = Path(ctx.e2e.root) / "kid2-spot-datageneration" / "datageneration" / "data"
     if datagen.exists():
         check(not (datagen / "SPOT_OSM-tag-bundles-UPDATED.csv").exists(), "the datageneration copy is back")
         check((datagen / "SPOT_OSM-tag-bundles-UPDATED.txt").exists(), "the datageneration pointer is gone")
-    return f"{len(rows) - 1} copies equal the list" + ("; datageneration copy retired" if datagen.exists() else "")
+    return f"{copies} copies equal the list" + ("; datageneration copy retired" if datagen.exists() else "")
 
 
 @case("taglist-endpoint-serves-the-list", layer=2, target="tag list", bugs=("TagList-endpoint",), needs=("stack",))
