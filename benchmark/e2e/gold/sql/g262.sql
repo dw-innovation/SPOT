@@ -1,0 +1,7 @@
+-- g262: the 3 biggest parks in Bonn
+-- {area} = the recorded outline of the area, {utm} = its UTM zone
+WITH area AS MATERIALIZED (SELECT {area} AS g),
+n0 AS MATERIALIZED (SELECT p.primitive_type || '/' || p.node_id AS osm_id, p.geom FROM planet p, area WHERE ST_Intersects(p.geom, area.g) AND ((lower((tags->>'landuse')) = lower('recreation_ground') OR lower('recreation_ground') = ANY(regexp_split_to_array(lower((tags->>'landuse')), '\s*;\s*'))) OR (lower((tags->>'landuse')) = lower('village_green') OR lower('village_green') = ANY(regexp_split_to_array(lower((tags->>'landuse')), '\s*;\s*'))) OR (lower((tags->>'leisure')) = lower('park') OR lower('park') = ANY(regexp_split_to_array(lower((tags->>'leisure')), '\s*;\s*'))) OR (lower((tags->>'leisure')) = lower('common') OR lower('common') = ANY(regexp_split_to_array(lower((tags->>'leisure')), '\s*;\s*'))))),
+u0 AS MATERIALIZED (SELECT osm_id AS uid, geom, ARRAY[osm_id] AS members FROM n0),
+result AS ((SELECT * FROM (SELECT 0 AS node, uid, members FROM u0 ORDER BY ST_Area(u0.geom::geography) DESC NULLS LAST, uid LIMIT 3) t0))
+SELECT json_build_object('ids', coalesce((SELECT json_object_agg(node, ids) FROM (SELECT node, json_agg(DISTINCT m ORDER BY m) AS ids FROM result, unnest(members) m GROUP BY node) a), '{}'), 'units', coalesce((SELECT json_object_agg(node, n) FROM (SELECT node, count(DISTINCT uid) AS n FROM result GROUP BY node) b), '{}'));

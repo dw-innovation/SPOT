@@ -1,0 +1,11 @@
+# Serves the basemap (a PMTiles archive) from /srv, with the range requests the map needs. No outside tile service.
+{
+	admin off
+	auto_https off
+}
+:8080 {
+	root * /srv
+	file_server
+	header Cache-Control "public, max-age=86400"
+	header X-Content-Type-Options nosniff
+}

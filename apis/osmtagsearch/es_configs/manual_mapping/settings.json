@@ -1,0 +1,16 @@
+{
+   "analysis":{
+      "analyzer":{
+         "name_search":{
+            "type":"custom",
+            "tokenizer":"standard",
+            "filter":[
+               "lowercase",
+               "asciifolding",
+               "snowball",
+               "word_delimiter_graph"
+            ]
+         }
+      }
+   }
+}

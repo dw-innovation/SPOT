@@ -1,0 +1,270 @@
+# Local SPOT stack for the end-to-end benchmark. Start and stop it with `e2e/stack.sh up` and
+# `e2e/stack.sh down` (the script sets the paths and secrets below); see e2e/README.md.
+#
+# Every service is built from the sibling checkout of its repository (LODESTAR_ROOT/<repo>), so
+# the benchmark measures the code on those branches, not the published images.
+#
+# All containers use the host network and listen on 127.0.0.1 only: on the machine this was
+# built on, ports published from a Docker bridge network cannot be reached from the host, and
+# containers on a bridge network have no DNS. Ports:
+#   PostGIS 55433, Elasticsearch 9202 (transport 9302), MongoDB 27018,
+#   tag search 5810, query API 5811, central NLP 5812, chat API 5813.
+# Every service but /health needs the service token (SERVICE_TOKEN_SECRET, LODESTAR_SERVICE_SECRET,
+# default lodestar-local-only); Elasticsearch runs with security on (LODESTAR_ES_PASSWORD).
+
+name: spot-lodestar
+
+services:
+  db:
+    image: postgis/postgis:16-3.4@sha256:44126d872ac91993766c341e369c539e8196614321765d36a6f1bab0419a5fa5
+    container_name: spot-lodestar-db
+    network_mode: host
+    shm_size: 1g
+    environment:
+      POSTGRES_PASSWORD: ${LODESTAR_PG_PASSWORD:-lodestar}
+      PGPORT: "55433"
+    command: >-
+      postgres -c listen_addresses=127.0.0.1 -c port=55433
+      -c shared_buffers=2GB -c maintenance_work_mem=1GB -c work_mem=64MB
+      -c max_wal_size=4GB -c checkpoint_timeout=30min
+    volumes:
+      - spot-lodestar-pgdata:/var/lib/postgresql/data
+      - ./sql/init.sql:/docker-entrypoint-initdb.d/10-lodestar.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-p", "55433", "-U", "postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  es:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.6.2@sha256:1c53c89d04f207beb99d56cc4a1cc23516bd9c386858843d5082a98257c04d1c
+    container_name: spot-lodestar-es
+    network_mode: host
+    user: "1000:1000"
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=true      # INF8: as a server runs it; the tag search signs in
+      - ELASTIC_PASSWORD=${LODESTAR_ES_PASSWORD:-lodestar-local-only}
+      - network.host=127.0.0.1
+      - http.port=9202
+      - transport.port=9302
+      - ES_JAVA_OPTS=-Xms1g -Xmx1g   # as the umbrella compose (TS18); disk watermarks on
+    volumes:
+      - spot-lodestar-esdata:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "-o", "/dev/null", "-u", "elastic:${LODESTAR_ES_PASSWORD:-lodestar-local-only}", "http://127.0.0.1:9202/_cluster/health?wait_for_status=yellow&timeout=2s"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+
+  mongo:
+    image: mongo:7.0.14@sha256:0032d2ca20db5fa34926f196c8a43b74e34ed239a7f2453ff1505b6f12ba8ea6
+    container_name: spot-lodestar-mongo
+    network_mode: host
+    command: ["mongod", "--bind_ip", "127.0.0.1", "--port", "27018"]
+    volumes:
+      - spot-lodestar-mongodata:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--port", "27018", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  tagsearch:
+    build:
+      context: ${LODESTAR_ROOT:-../..}/kid2-spot-osm-tag-search-api
+      network: host
+    image: spot-lodestar-tagsearch
+    container_name: spot-lodestar-tagsearch
+    network_mode: host
+    command: ["sh", "-c", "exec uvicorn main:app --port 5810 --host 127.0.0.1"]
+    environment: &tagsearch-env
+      SEARCH_ENGINE_HOST: http://127.0.0.1:9202
+      SEARCH_ENGINE_PASSWORD: ${LODESTAR_ES_PASSWORD:-lodestar-local-only}
+      SERVICE_TOKEN_SECRET: &service-secret ${LODESTAR_SERVICE_SECRET:-lodestar-local-only}
+      SENT_TRANSFORMER: /hfmodel/snapshots/${LODESTAR_MPNET_SNAPSHOT:-e8c3b32edf5434bc2275fc9bab85f82640a19130}
+      SEARCH_CONFIDENCE: "0.5"
+      # How a word is scored (TS1, TS4): empty = the service's default (norm, no match below 0.425)
+      SEARCH_FUSION: ${LODESTAR_SEARCH_FUSION:-}
+      SEARCH_NO_MATCH: ${LODESTAR_SEARCH_NO_MATCH:-}
+      MANUAL_MAPPING: manual_mapping_v5
+      COLOR_MAPPING: color_mappings
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+    volumes:
+      - ${LODESTAR_HF_HUB:?set by stack.sh}/models--sentence-transformers--all-mpnet-base-v2:/hfmodel:ro
+    depends_on:
+      es:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5810/health', timeout=4)"]
+      interval: 5s
+      timeout: 6s
+      retries: 60
+
+  # One-off: fills the tag search index from LODESTAR_TAG_INDEX (built from the bundle sheet) and
+  # the colour index from the repository's colour_bundles.csv, with the repository's own scripts.
+  tagsearch-index:
+    profiles: ["setup"]
+    image: spot-lodestar-tagsearch
+    container_name: spot-lodestar-tagsearch-index
+    network_mode: host
+    working_dir: /src
+    environment:
+      <<: *tagsearch-env
+    volumes:
+      - ${LODESTAR_HF_HUB:?set by stack.sh}/models--sentence-transformers--all-mpnet-base-v2:/hfmodel:ro
+      - ${LODESTAR_ROOT:-../..}/kid2-spot-osm-tag-search-api:/src:ro
+      - ${LODESTAR_TAG_INDEX:?set by stack.sh}:/e2e/manual_mapping.jsonl:ro
+    command:
+      - sh
+      - -c
+      - >-
+        python -m app.search_engine.index --index_manual_mappings
+        --index_name manual_mapping_v5 --fpath /e2e/manual_mapping.jsonl
+        --config_settings es_configs/manual_mapping/settings.json
+        --config_mappings es_configs/manual_mapping/mappings.json
+        && python -m app.search_engine.index_colors
+    depends_on:
+      es:
+        condition: service_healthy
+
+  osmquery:
+    build:
+      context: ${LODESTAR_ROOT:-../..}/kid2-spot-osm-query-api
+      network: host
+    image: spot-lodestar-osmquery
+    container_name: spot-lodestar-osmquery
+    network_mode: host
+    command: ["gunicorn", "-c", "gunicorn.conf.py", "-b", "127.0.0.1:5811", "app:app"]
+    environment:
+      DATABASE_NAME: ${LODESTAR_DB:-osm_full}
+      TABLE_VIEW: planet
+      DATABASE_USER: postgres
+      DATABASE_PASSWORD: ${LODESTAR_PG_PASSWORD:-lodestar}
+      DATABASE_HOST: 127.0.0.1
+      DATABASE_PORT: "55433"
+      SERVICE_TOKEN_SECRET: *service-secret
+      TIMEOUT: "20000"
+      ENVIRONMENT: production
+      # the frontend draws the search area from its own outline (QA21)
+      RESPONSE_AREA: summary
+      # an area above MAX_AREA is counted first (CAP-c3); LODESTAR_AREA_COUNT=off for the fixed cap
+      AREA_COUNT: ${LODESTAR_AREA_COUNT:-on}
+      # "open now" (CAP-c4) is a fixed Monday morning here, so the gold ids of the cases are the same every day
+      OPENING_HOURS_NOW: ${LODESTAR_OPENING_NOW:-2026-11-30T10:30:00}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5811/health', timeout=4)"]
+      interval: 5s
+      timeout: 6s
+      retries: 30
+
+  nlp:
+    build:
+      context: ${LODESTAR_ROOT:-../..}/kid2-spot-central-nlp-api
+      network: host
+    image: spot-lodestar-nlp
+    container_name: spot-lodestar-nlp
+    network_mode: host
+    command: ["sh", "-c", "exec uvicorn main:app --port 5812 --host 127.0.0.1"]
+    environment:
+      LLMHUB_ENDPOINT: ${LLM_BASE_URL:?set by stack.sh from the chat .env}
+      LLMHUB_KEY: ${LLM_API_KEY:?set by stack.sh from the chat .env}
+      LLMHUB_MODEL: ${LODESTAR_NLP_MODEL:-GPT-oss-120b}
+      LLMHUB_NO_CACHE: "1"       # fresh answers from the hub, as the chat's LLM_NO_CACHE
+      SERVICE_TOKEN_SECRET: *service-secret
+      SEARCH_ENDPOINT: http://127.0.0.1:5810/search_osm_tag_v2
+      COLOR_BUNDLE_SEARCH: http://127.0.0.1:5810/color_mapping
+      MONGO_URI: mongodb://127.0.0.1:27018/
+      MONGO_DB_NAME: KID2OverpassQueries
+      MONGO_COLLECTION_NAME: nlpRequests
+    depends_on:
+      mongo:
+        condition: service_healthy
+      tagsearch:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5812/health', timeout=4)"]
+      interval: 5s
+      timeout: 6s
+      retries: 30
+
+  chat:
+    build:
+      context: ${SPOT_CHATBOT_DIR:-../../../Spot-Chatbot}
+      network: host
+    image: spot-lodestar-chat
+    container_name: spot-lodestar-chat
+    network_mode: host
+    command: ["uvicorn", "api:app", "--host", "127.0.0.1", "--port", "5813"]
+    environment:
+      LLM_API_KEY: ${LLM_API_KEY:?set by stack.sh from the chat .env}
+      LLM_BASE_URL: ${LLM_BASE_URL:?set by stack.sh from the chat .env}
+      LLM_MODEL: ${LLM_MODEL:?set by stack.sh from the chat .env}
+      LLM_NO_CACHE: "1"
+      SPOT_RATE_LIMIT: "0"       # the benchmark sends many turns from one client
+      SPOT_TAG_SEARCH_URL: http://127.0.0.1:5810/search_osm_tag_v2
+      SPOT_API_KEY: ${LODESTAR_CHAT_KEY:-lodestar-local-only}   # the older key still works next to the token
+      SERVICE_TOKEN_SECRET: *service-secret
+      SPOT_CORS_ORIGINS: http://127.0.0.1:3000
+    depends_on:
+      tagsearch:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5813/health', timeout=4)"]
+      interval: 5s
+      timeout: 6s
+      retries: 30
+
+  # One-off imports (profile "import"), run by `stack.sh import`. osm_full, the database every
+  # measurement runs on, is loaded by the benchmark's own loader (stack/loader: the whole OSM data,
+  # all tags, every kind of object, into the table the query API reads; its README has the
+  # contract). osm_prod, kept only for the old figures, is the GitHub importer's image
+  # (SPOT-osm2pgsql-docker: its filter.lua and 47-key allowed_tags.txt, then its sql/planet.sql).
+  loader:
+    profiles: ["import"]
+    build:
+      context: ../stack/loader
+      network: host
+    image: spot-lodestar-loader
+    container_name: spot-lodestar-loader
+    network_mode: host
+    environment:
+      PGHOST: 127.0.0.1
+      PGPORT: "55433"
+      PGUSER: postgres
+      PGPASSWORD: ${LODESTAR_PG_PASSWORD:-lodestar}
+      PGDATABASE: osm_full
+      PBF_PATH: /osm/koeln-regbez-261125.osm.pbf /osm/macedonia-261125.osm.pbf
+      LOADER_PROCESSES: ${LODESTAR_LOADER_PROCESSES:-4}
+    volumes:
+      - ${LODESTAR_OSM:?set by stack.sh}:/osm:ro
+
+  import-prod:
+    profiles: ["import"]
+    build:
+      context: ${LODESTAR_ROOT:-../..}/SPOT-osm2pgsql-docker
+      network: host
+    image: spot-lodestar-import-prod
+    container_name: spot-lodestar-import-prod
+    network_mode: host
+    environment:
+      PGHOST: 127.0.0.1
+      PGPORT: "55433"
+      PGUSER: postgres
+      PGPASSWORD: ${LODESTAR_PG_PASSWORD:-lodestar}
+      PGDATABASE: osm_prod
+      PBF_PATH: /osm/koeln-regbez-261125.osm.pbf /osm/macedonia-261125.osm.pbf
+    volumes:
+      - ${LODESTAR_OSM:?set by stack.sh}:/osm:ro
+
+volumes:
+  spot-lodestar-pgdata:
+    name: spot-lodestar-pgdata
+  spot-lodestar-esdata:
+    name: spot-lodestar-esdata
+  spot-lodestar-mongodata:
+    name: spot-lodestar-mongodata

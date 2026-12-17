@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# The SPOT benchmark in one command: ./bench quick | full | offline | compare | summary | baseline | stack
+# (Python 3.11+ on the host, standard library only; uv and Docker for the parts that need them.)
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PYTHONPATH="$here${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m spotbench "$@"

@@ -1,0 +1,5 @@
+tests
+**/__pycache__
+*.pbf
+*.md
+*.py
